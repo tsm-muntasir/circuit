@@ -12,6 +12,8 @@ export interface AuthField {
 
 interface AuthFormProps {
   title: string;
+  /** A line of explanation under the title. */
+  intro?: string;
   submitLabel: string;
   fields: readonly AuthField[];
   /** Throws an ApiError with field errors on a 422. */
@@ -24,6 +26,7 @@ interface AuthFormProps {
 /** A sign-in or registration form. Server field errors appear under their field; other errors above the button. */
 export function AuthForm({
   title,
+  intro,
   submitLabel,
   fields,
   onSubmit,
@@ -67,6 +70,7 @@ export function AuthForm({
       <h1 id={`${baseId}-title`} className="h4 mb-3">
         {title}
       </h1>
+      {intro !== undefined && <p className="small text-secondary">{intro}</p>}
       <form onSubmit={(event) => void submit(event)} noValidate>
         {fields.map((field) => {
           const id = `${baseId}-${field.name}`;

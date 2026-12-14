@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactElement, useCallback, useId, useRef, useState } from 'react';
 import Modal from 'react-bootstrap/Modal';
+import { useT } from '../../i18n';
 
 export interface TextPromptOptions {
   /** The dialog's heading, for example "New project". */
@@ -60,12 +61,13 @@ function TextPromptDialog({
   title,
   label,
   initial = '',
-  submitLabel = 'OK',
+  submitLabel,
   required = true,
   maxLength,
   hint,
   onDone,
 }: TextPromptOptions & { onDone: (value: string | null) => void }) {
+  const t = useT();
   const baseId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(initial);
@@ -75,12 +77,12 @@ function TextPromptDialog({
     event.preventDefault();
     const trimmed = value.trim();
     if (required && trimmed === '') {
-      setError(`${label} cannot be empty.`);
+      setError(t('prompt.empty', { label }));
       input.current?.focus();
       return;
     }
     if (maxLength !== undefined && trimmed.length > maxLength) {
-      setError(`Use at most ${maxLength} characters.`);
+      setError(t('prompt.tooLong', { max: maxLength }));
       input.current?.focus();
       return;
     }
@@ -107,7 +109,7 @@ function TextPromptDialog({
       }}
     >
       <form onSubmit={submit} noValidate>
-        <Modal.Header closeButton closeLabel="Cancel">
+        <Modal.Header closeButton closeLabel={t('prompt.cancel')}>
           <Modal.Title id={`${baseId}-title`} as="h2" className="h5">
             {title}
           </Modal.Title>
@@ -142,10 +144,10 @@ function TextPromptDialog({
         </Modal.Body>
         <Modal.Footer>
           <button type="button" className="btn btn-outline-secondary" onClick={() => onDone(null)}>
-            Cancel
+            {t('prompt.cancel')}
           </button>
           <button type="submit" className="btn btn-primary">
-            {submitLabel}
+            {submitLabel ?? t('prompt.ok')}
           </button>
         </Modal.Footer>
       </form>

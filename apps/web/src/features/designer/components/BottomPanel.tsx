@@ -6,6 +6,7 @@ import { ResultsView } from '../../analysis/components/ResultsView';
 import { summarise } from '../../analysis/logic/run';
 import { useAnalysisStore } from '../../analysis/store/analysisStore';
 import { useDesignerStore } from '../store/designerStore';
+import { SaveResultButton } from '../../runs/SaveResultButton';
 import { ConnectionsForm } from './ConnectionsForm';
 
 type Tab = 'problems' | 'parts' | 'results';
@@ -103,12 +104,15 @@ export function BottomPanel({
               and press Solve.
             </p>
           ) : (
-            <ResultsView
-              analysisId={outcomeId}
-              summary={summary}
-              circuit={compiled.circuit}
-              stale={ranOn !== document}
-            />
+            <>
+              <SaveResultButton />
+              <ResultsView
+                analysisId={outcomeId}
+                summary={summary}
+                circuit={compiled.circuit}
+                stale={ranOn !== document}
+              />
+            </>
           )}
         </div>
       ) : tab === 'problems' ? (

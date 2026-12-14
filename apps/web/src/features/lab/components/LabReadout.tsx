@@ -1,5 +1,6 @@
 import { formatValue } from '@eee/circuit-engine';
 import type { TransientSolved } from '@eee/circuit-engine';
+import { useT, useTranslator } from '../../../i18n';
 import type { LabFrame } from '../logic/playback';
 
 /**
@@ -17,6 +18,8 @@ export function LabReadout({
   probed: ReadonlySet<string>;
   onToggle: (ref: string) => void;
 }) {
+  const t = useT();
+  const { number } = useTranslator();
   const refs = Object.keys(frame.elements).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }),
   );
@@ -24,20 +27,20 @@ export function LabReadout({
     <div className="table-responsive">
       <table className="table table-sm small mb-1">
         <caption className="visually-hidden">
-          Voltage, current and power of each part at {formatValue(frame.time, 's')}
+          {t('lab.table.caption', { time: formatValue(frame.time, 's') })}
         </caption>
         <thead>
           <tr>
-            <th scope="col">Plot</th>
-            <th scope="col">Part</th>
+            <th scope="col">{t('lab.table.plot')}</th>
+            <th scope="col">{t('lab.table.part')}</th>
             <th scope="col" className="text-end">
-              Voltage
+              {t('lab.table.voltage')}
             </th>
             <th scope="col" className="text-end">
-              Current
+              {t('lab.table.current')}
             </th>
             <th scope="col" className="text-end">
-              Power absorbed
+              {t('lab.table.power')}
             </th>
           </tr>
         </thead>
@@ -50,7 +53,7 @@ export function LabReadout({
                   <input
                     type="checkbox"
                     className="form-check-input"
-                    aria-label={`Plot ${ref}`}
+                    aria-label={t('lab.table.plotPart', { part: ref })}
                     checked={probed.has(ref)}
                     onChange={() => onToggle(ref)}
                   />
@@ -66,13 +69,13 @@ export function LabReadout({
         <tfoot>
           <tr>
             <th scope="row" colSpan={4}>
-              Stored in capacitors and inductors
+              {t('lab.table.stored')}
             </th>
             <td className="text-end mono">{formatValue(frame.storedEnergy, 'J')}</td>
           </tr>
           <tr>
             <th scope="row" colSpan={4}>
-              Delivered by sources, and absorbed by the rest
+              {t('lab.table.balance')}
             </th>
             <td className="text-end mono">
               {formatValue(frame.delivered, 'W')} / {formatValue(frame.absorbed, 'W')}
@@ -81,8 +84,10 @@ export function LabReadout({
         </tfoot>
       </table>
       <p className="small text-secondary mb-0">
-        Estimated error {(result.estimatedError.voltage * 100).toPrecision(2)} % of the peak
-        voltage, {(result.estimatedError.current * 100).toPrecision(2)} % of the peak current.
+        {t('lab.error', {
+          voltage: `${number(result.estimatedError.voltage * 100, { maximumSignificantDigits: 2 })} %`,
+          current: `${number(result.estimatedError.current * 100, { maximumSignificantDigits: 2 })} %`,
+        })}
       </p>
     </div>
   );

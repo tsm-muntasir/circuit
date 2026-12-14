@@ -1,6 +1,9 @@
 import { COMPONENT_DEFS, COMPONENT_TYPES } from '@eee/circuit-engine';
 import type { ComponentCategory, ComponentType } from '@eee/circuit-engine';
 import { useMemo, useState } from 'react';
+import { useT } from '../../../i18n';
+import { useFavoritesStore } from '../../favorites/favoritesStore';
+import { FavoriteStar } from '../../favorites/FavoriteStar';
 import { useDesignerStore } from '../store/designerStore';
 import { ComponentSymbol } from './ComponentSymbol';
 
@@ -14,10 +17,12 @@ const CATEGORIES: readonly { key: ComponentCategory; label: string }[] = [
 /** Component library (docs/06 section 3): searchable, collapsible categories, click or drag to place. */
 export function Palette() {
   const [query, setQuery] = useState('');
-  const [collapsed, setCollapsed] = useState<ReadonlySet<ComponentCategory>>(new Set());
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const placing = useDesignerStore((s) => s.placing);
   const armPlacing = useDesignerStore((s) => s.armPlacing);
+  const t = useT();
   const [announcement, setAnnouncement] = useState('');
+  const favourites = useFavoritesStore((s) => s.components);
 
   /** Enter on a part places it at once, in the middle of the view, for people not using a pointer (NFR-10). */
   const placeNow = (type: ComponentType): void => {
@@ -32,22 +37,29 @@ export function Palette() {
 
   const grouped = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return CATEGORIES.map((category) => ({
+    const matches = (type: ComponentType): boolean => {
+      const def = COMPONENT_DEFS[type];
+      return (
+        needle === '' ||
+        def.label.toLowerCase().includes(needle) ||
+        type.includes(needle) ||
+        def.refPrefix.toLowerCase() === needle
+      );
+    };
+    // The user's starred parts come first, and also stay in their own category.
+    const starred = COMPONENT_TYPES.filter((type) => favourites.includes(type) && matches(type));
+    const groups = CATEGORIES.map((category) => ({
       ...category,
-      items: COMPONENT_TYPES.filter((type) => {
-        const def = COMPONENT_DEFS[type];
-        if (def.category !== category.key) return false;
-        return (
-          needle === '' ||
-          def.label.toLowerCase().includes(needle) ||
-          type.includes(needle) ||
-          def.refPrefix.toLowerCase() === needle
-        );
-      }),
+      items: COMPONENT_TYPES.filter(
+        (type) => COMPONENT_DEFS[type].category === category.key && matches(type),
+      ),
     })).filter((category) => category.items.length > 0);
-  }, [query]);
+    return starred.length === 0
+      ? groups
+      : [{ key: 'favourites' as const, label: t('fav.group'), items: starred }, ...groups];
+  }, [query, favourites, t]);
 
-  const toggle = (key: ComponentCategory): void => {
+  const toggle = (key: string): void => {
     setCollapsed((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
@@ -150,6 +162,7 @@ function PaletteItem({ type, active, standard, onPick, onPlace }: PaletteItemPro
         </svg>
         <span className="palette__label">{def.label}</span>
       </button>
+      <FavoriteStar kind="component" id={type} name={def.label} className="palette__star" />
     </li>
   );
 }

@@ -1,6 +1,12 @@
 import { Route, Routes } from 'react-router';
 import { AppShell } from '../components/layout/AppShell';
-import { RegisterPage, SignInPage } from '../features/auth/components/AuthPages';
+import {
+  ForgotPasswordPage,
+  RegisterPage,
+  ResetPasswordPage,
+  SignInPage,
+  VerifyEmailPage,
+} from '../features/auth/components/AuthPages';
 import { RequireAuth } from '../features/auth/components/RequireAuth';
 import { DashboardPage } from '../pages/DashboardPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -32,6 +38,9 @@ export function App() {
         <Route path="/calculators/:id" element={<CalculatorPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route
           path="/projects"
           element={

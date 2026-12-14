@@ -2,22 +2,36 @@ import {
   CSRF_HEADER,
   CSRF_HEADER_VALUE,
   authResponseSchema,
+  dashboardSummarySchema,
   draftSavedSchema,
+  favoritesSchema,
   folderSchema,
   healthResponseSchema,
   lessonProgressSchema,
+  noteSchema,
   practiceTopicScoreSchema,
   problemDetailsSchema,
   projectDetailSchema,
   projectPageSchema,
   projectSummarySchema,
   readyResponseSchema,
+  recentToolSchema,
+  runComparisonSchema,
+  runDetailSchema,
+  runSummarySchema,
   schematicDocumentSchema,
+  sessionSchema,
   userSchema,
   versionResponseSchema,
   versionSummarySchema,
 } from '@eee/schemas';
-import type { AuthResponse, ProblemDetails, UpdateProfileRequest, User } from '@eee/schemas';
+import type {
+  AuthResponse,
+  CreateRunRequest,
+  ProblemDetails,
+  UpdateProfileRequest,
+  User,
+} from '@eee/schemas';
 import type { SchematicDocument } from '@eee/circuit-engine';
 import { z } from 'zod';
 
@@ -217,6 +231,19 @@ export const api = {
     }
   },
 
+  /** Always succeeds from the caller's point of view: the answer does not say whether the address has an account. */
+  forgotPassword: (email: string) =>
+    request('/auth/forgot-password', null, { method: 'POST', body: { email } }),
+  resetPassword: (token: string, password: string) =>
+    request('/auth/reset-password', null, { method: 'POST', body: { token, password } }),
+  verifyEmail: (token: string) =>
+    request('/auth/verify-email', null, { method: 'POST', body: { token } }),
+  sendVerification: () => request('/auth/send-verification', null, authed({ method: 'POST' })),
+  listSessions: () => request('/auth/sessions', z.array(sessionSchema), authed()),
+  endSession: (id: string) => request(`/auth/sessions/${id}`, null, authed({ method: 'DELETE' })),
+  endOtherSessions: () =>
+    request('/auth/sessions', z.object({ ended: z.number().int() }), authed({ method: 'DELETE' })),
+
   me: () => request('/users/me', userSchema, authed()),
   updateProfile: (patch: UpdateProfileRequest): Promise<User> =>
     request('/users/me', userSchema, authed({ method: 'PATCH', body: patch })),
@@ -304,6 +331,48 @@ export const api = {
     request(`/folders/${id}`, folderSchema, authed({ method: 'PATCH', body: patch })),
   deleteFolder: (id: string, cascade = false) =>
     request(`/folders/${id}${cascade ? '?cascade=true' : ''}`, null, authed({ method: 'DELETE' })),
+
+  listRuns: (projectId: string) =>
+    request(`/projects/${projectId}/simulations`, z.array(runSummarySchema), authed()),
+  saveRun: (
+    projectId: string,
+    body: Omit<CreateRunRequest, 'options'> & { options?: Record<string, unknown> },
+  ) =>
+    request(
+      `/projects/${projectId}/simulations`,
+      runDetailSchema,
+      authed({ method: 'POST', body }),
+    ),
+  getRun: (id: string) => request(`/simulations/${id}`, runDetailSchema, authed()),
+  deleteRun: (id: string) => request(`/simulations/${id}`, null, authed({ method: 'DELETE' })),
+  compareRun: (id: string) =>
+    request(`/simulations/${id}/compare`, runComparisonSchema, authed({ method: 'POST' })),
+
+  listNotes: (filter: { projectId?: string; lessonSlug?: string } = {}) =>
+    request(`/notes${query({ ...filter })}`, z.array(noteSchema), authed()),
+  createNote: (body: {
+    title: string;
+    body: string;
+    projectId?: string | null;
+    lessonSlug?: string | null;
+  }) => request('/notes', noteSchema, authed({ method: 'POST', body })),
+  updateNote: (id: string, patch: { title?: string; body?: string }) =>
+    request(`/notes/${id}`, noteSchema, authed({ method: 'PATCH', body: patch })),
+  deleteNote: (id: string) => request(`/notes/${id}`, null, authed({ method: 'DELETE' })),
+
+  favorites: () => request('/favorites', favoritesSchema, authed()),
+  setFavoriteTool: (toolId: string, on: boolean) =>
+    request(`/favorites/tools/${toolId}`, null, authed({ method: on ? 'PUT' : 'DELETE' })),
+  setFavoriteComponent: (componentType: string, on: boolean) =>
+    request(
+      `/favorites/components/${componentType}`,
+      null,
+      authed({ method: on ? 'PUT' : 'DELETE' }),
+    ),
+  recordToolUse: (toolId: string) =>
+    request('/tools/use', null, authed({ method: 'POST', body: { toolId } })),
+  recentTools: () => request('/tools/recent', z.array(recentToolSchema), authed()),
+  dashboard: () => request('/dashboard/summary', dashboardSummarySchema, authed()),
 
   progress: () => request('/learning/progress', z.array(lessonProgressSchema), authed()),
   updateProgress: (slug: string, status: 'not_started' | 'in_progress' | 'completed') =>

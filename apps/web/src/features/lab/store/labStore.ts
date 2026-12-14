@@ -2,6 +2,7 @@ import { formatValue, suggestTransientSettings } from '@eee/circuit-engine';
 import type { Circuit, Diagnostic, SchematicDocument, TransientSolved } from '@eee/circuit-engine';
 import { create } from 'zustand';
 import { findAnalysis } from '../../analysis/logic/catalog';
+import type { AnalysisRequest } from '../../analysis/logic/catalog';
 import { createAnalysisClient } from '../../analysis/worker/analysisClient';
 import type { AnalysisClient } from '../../analysis/worker/analysisClient';
 import { PLAYBACK_SECONDS, defaultProbes } from '../logic/playback';
@@ -21,6 +22,8 @@ export interface LabState {
   result: TransientSolved | null;
   /** The drawing the result belongs to. A different drawing means the result is out of date. */
   resultDoc: SchematicDocument | null;
+  /** The request the result was solved for, so the run can be saved. */
+  request: AnalysisRequest | null;
   /** Engine diagnostics when the circuit could not be simulated. */
   diagnostics: Diagnostic[];
   error: string | null;
@@ -38,6 +41,12 @@ export interface LabState {
   setField: (key: 'stop' | 'step', value: string) => void;
   setInitial: (value: 'zero' | 'specified' | 'dc') => void;
   suggest: (circuit: Circuit | undefined) => void;
+  /** Show a result that was solved earlier (a saved run) as if it had just been solved. It starts paused at 0. */
+  loadRun: (
+    result: TransientSolved,
+    document: SchematicDocument,
+    options: { stopTime: number; timeStep: number; initial: 'zero' | 'specified' | 'dc' },
+  ) => void;
   /** Solve if there is no up-to-date result, then play from the current time (from the start if it is at the end). */
   run: (circuit: Circuit, document: SchematicDocument) => Promise<void>;
   play: () => void;
@@ -65,6 +74,7 @@ export function createLabStore(client: AnalysisClient = createAnalysisClient()) 
     status: 'idle',
     result: null,
     resultDoc: null,
+    request: null,
     diagnostics: [],
     error: null,
 
@@ -134,6 +144,7 @@ export function createLabStore(client: AnalysisClient = createAnalysisClient()) 
           status: 'ready',
           result: outcome.result,
           resultDoc: document,
+          request: built.request,
           diagnostics: outcome.result.diagnostics,
           error: null,
           time: 0,
@@ -148,6 +159,23 @@ export function createLabStore(client: AnalysisClient = createAnalysisClient()) 
       }
     },
 
+    loadRun: (result, document, options) =>
+      set({
+        status: 'ready',
+        result,
+        resultDoc: document,
+        request: { kind: 'transient', options: { ...options } },
+        stop: formatValue(options.stopTime, 's'),
+        step: formatValue(options.timeStep, 's'),
+        initial: options.initial,
+        diagnostics: result.diagnostics,
+        error: null,
+        note: null,
+        playing: false,
+        time: 0,
+        probes: defaultProbes(result),
+      }),
+
     play: () => {
       const { result, time } = get();
       if (result === null) return;
@@ -161,6 +189,7 @@ export function createLabStore(client: AnalysisClient = createAnalysisClient()) 
         status: 'idle',
         result: null,
         resultDoc: null,
+        request: null,
         diagnostics: [],
         error: null,
         playing: false,

@@ -363,3 +363,20 @@
 .designer__banner > * {
   pointer-events: auto;
 }
+
+/* A star on each library part, for the signed-in user's favourites. */
+.palette__list > li {
+  position: relative;
+}
+
+.palette__star {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  color: var(--text-2);
+  line-height: 1;
+}
+
+.palette__star[aria-pressed='true'] {
+  color: var(--warn);
+}

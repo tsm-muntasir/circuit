@@ -7,6 +7,7 @@ import { ApiError, api, errorMessage } from '../../../services/apiClient';
 import { useAuthStore } from '../../../stores/authStore';
 import { useThemeStore } from '../../../stores/themeStore';
 import { downloadText } from '../../designer/services/documentStorage';
+import { EmailPanel, SessionsPanel } from './EmailAndSessions';
 
 const THEME_LABELS: Record<(typeof THEMES)[number], string> = {
   system: 'Match the system',
@@ -328,7 +329,9 @@ export function SettingsPage() {
     <div style={{ maxWidth: '40rem' }}>
       <h1 className="h4 mb-3">Settings</h1>
       <Profile user={user} />
+      <EmailPanel user={user} />
       <ChangePassword />
+      <SessionsPanel />
       <YourData />
     </div>
   );

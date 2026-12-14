@@ -200,3 +200,49 @@ describe('lab store: playback', () => {
     expect(store.getState().time).toBe(0);
   });
 });
+
+describe('lab store: showing a saved run', () => {
+  it('loads a result solved earlier, paused at the start, with its settings in the fields', async () => {
+    const { store, doc, circuit } = setup();
+    store.getState().suggest(circuit);
+    await store.getState().run(circuit, doc);
+    const solved = store.getState().result!;
+
+    const other = createLabStore(inline);
+    other.getState().loadRun(solved, doc, {
+      stopTime: solved.stopTime,
+      timeStep: solved.timeStep,
+      initial: 'zero',
+    });
+    const s = other.getState();
+    expect(s).toMatchObject({
+      status: 'ready',
+      playing: false,
+      time: 0,
+      initial: 'zero',
+      error: null,
+    });
+    expect(s.result).toBe(solved);
+    expect(s.resultDoc).toBe(doc);
+    expect(s.stop).toMatch(/ms$/);
+    expect(s.request).toEqual({
+      kind: 'transient',
+      options: { stopTime: solved.stopTime, timeStep: solved.timeStep, initial: 'zero' },
+    });
+    expect(s.probes).toHaveLength(1);
+
+    // It can then be played like any other run, without solving.
+    other.getState().play();
+    other.getState().advance(4);
+    expect(other.getState().time).toBeCloseTo(solved.stopTime / 2, 12);
+  });
+
+  it('remembers the request that was solved, so that it can be saved', async () => {
+    const { store, doc, circuit } = setup();
+    store.getState().suggest(circuit);
+    await store.getState().run(circuit, doc);
+    expect(store.getState().request?.kind).toBe('transient');
+    store.getState().reset();
+    expect(store.getState().request).toBeNull();
+  });
+});

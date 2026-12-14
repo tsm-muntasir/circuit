@@ -21,6 +21,7 @@ import {
   ProjectControls,
   useDesignerProject,
 } from '../features/projects/components/DesignerProject';
+import { NotesPanel } from '../features/notes/NotesPanel';
 import { useCloudAutosave } from '../features/projects/hooks/useCloudAutosave';
 import {
   CLOUD_STATUS_TEXT,
@@ -53,7 +54,8 @@ export function DesignerPage() {
           ? 'Not opened'
           : (autosave.error ?? LOCAL_STATUS_TEXT[autosave.status]);
   const canvasArea = useRef<HTMLDivElement>(null);
-  const [rightTab, setRightTab] = useState<'properties' | 'analysis'>('properties');
+  const [rightTab, setRightTab] = useState<'properties' | 'analysis' | 'notes'>('properties');
+  const cloudProject = useCloudProjectStore((s) => s.project);
   const outcome = useAnalysisStore((s) => s.outcome);
   const ranOn = useAnalysisStore((s) => s.ranOn);
   const highlight = useAnalysisStore((s) => s.highlight);
@@ -156,7 +158,10 @@ export function DesignerPage() {
       </div>
       <div className="designer__props">
         <div className="nav nav-tabs mb-2" role="tablist" aria-label="Side panel">
-          {(['properties', 'analysis'] as const).map((tab) => (
+          {(cloudProject === null
+            ? (['properties', 'analysis'] as const)
+            : (['properties', 'analysis', 'notes'] as const)
+          ).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -165,12 +170,14 @@ export function DesignerPage() {
               className={`nav-link${rightTab === tab ? ' active' : ''}`}
               onClick={() => setRightTab(tab)}
             >
-              {tab === 'properties' ? 'Properties' : 'Analysis'}
+              {tab === 'properties' ? 'Properties' : tab === 'analysis' ? 'Analysis' : 'Notes'}
             </button>
           ))}
         </div>
         {rightTab === 'properties' ? (
           <PropertyEditor />
+        ) : rightTab === 'notes' && cloudProject !== null ? (
+          <NotesPanel scope={{ projectId: cloudProject.id }} />
         ) : (
           <AnalysisPanel circuit={compiled.circuit} document={doc} />
         )}

@@ -1,7 +1,7 @@
 import type { Circuit, SchematicDocument } from '@eee/circuit-engine';
 import { create } from 'zustand';
 import { defaultValues, findAnalysis } from '../logic/catalog';
-import type { FieldSpec } from '../logic/catalog';
+import type { AnalysisRequest, FieldSpec } from '../logic/catalog';
 import type { AnalysisOutcome } from '../logic/run';
 import { createAnalysisClient } from '../worker/analysisClient';
 import type { AnalysisClient } from '../worker/analysisClient';
@@ -18,6 +18,8 @@ export interface AnalysisState {
   outcome: AnalysisOutcome | null;
   /** The analysis that produced `outcome`. */
   outcomeId: string | null;
+  /** The request that produced `outcome`, for saving it as a run. */
+  request: AnalysisRequest | null;
   /** The document the outcome was computed for. A different document means the result is out of date. */
   ranOn: SchematicDocument | null;
   error: string | null;
@@ -55,6 +57,7 @@ export function createAnalysisStore(client: AnalysisClient = createAnalysisClien
     status: 'idle',
     outcome: null,
     outcomeId: null,
+    request: null,
     ranOn: null,
     error: null,
     highlight: new Set<string>(),
@@ -85,7 +88,7 @@ export function createAnalysisStore(client: AnalysisClient = createAnalysisClien
       set({ status: 'running', error: null, picking: null });
       try {
         const outcome = await client.run(circuit, built.request);
-        set({ status: 'done', outcome, outcomeId: id, ranOn: document });
+        set({ status: 'done', outcome, outcomeId: id, request: built.request, ranOn: document });
       } catch (error) {
         set({
           status: 'error',
@@ -98,6 +101,7 @@ export function createAnalysisStore(client: AnalysisClient = createAnalysisClien
       set({
         outcome: null,
         outcomeId: null,
+        request: null,
         ranOn: null,
         status: 'idle',
         error: null,

@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { compile, createRcStepDocument, solveTransient } from '@eee/circuit-engine';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../app/App';
+import { api } from '../../../services/apiClient';
+import { useAuthStore } from '../../../stores/authStore';
+import { useCloudProjectStore } from '../../projects/store/cloudProjectStore';
 import { useDesignerStore } from '../../designer/store/designerStore';
 import { useLabStore } from '../store/labStore';
 
@@ -169,5 +173,105 @@ describe('Simulation Lab', () => {
     expect(useLabStore.getState().speed).toBe(2);
     expect(useLabStore.getState().loop).toBe(true);
     expect(useLabStore.getState().result).not.toBeNull();
+  });
+});
+
+describe('Simulation Lab: saved runs', () => {
+  const signedIn = {
+    id: 'u1',
+    email: 'a@b.co',
+    displayName: 'A',
+    role: 'student' as const,
+    institution: null,
+    theme: 'system' as const,
+    symbolStandard: 'ANSI' as const,
+    emailVerified: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  function savedRun(kind = 'transient') {
+    const { doc } = createRcStepDocument();
+    const result = solveTransient(compile(doc).circuit!, {
+      stopTime: 5e-3,
+      timeStep: 2e-5,
+      initial: 'zero',
+    });
+    return {
+      doc,
+      run: {
+        id: 'r1',
+        projectId: 'p1',
+        versionId: 'v1',
+        kind,
+        status: 'completed' as const,
+        verified: true,
+        engineVersion: '0.0.1',
+        durationMs: 5,
+        createdAt: '2026-03-01T10:00:00.000Z',
+        config: { options: { stopTime: 5e-3, timeStep: 2e-5, initial: 'zero' } },
+        result,
+        diagnostics: [],
+      },
+    };
+  }
+
+  beforeEach(() => {
+    useAuthStore.setState({ status: 'signedIn', user: signedIn });
+    useCloudProjectStore.setState({ project: null });
+  });
+  afterEach(() => {
+    useAuthStore.setState({ status: 'signedOut', user: null });
+    useCloudProjectStore.setState({ project: null });
+  });
+
+  it('opens a saved run from the address, drawn from the saved version and paused at the start', async () => {
+    const { doc, run } = savedRun();
+    vi.spyOn(api, 'getRun').mockResolvedValue(run as never);
+    const version = vi.spyOn(api, 'getVersion').mockResolvedValue({ document: doc } as never);
+    render(
+      <MemoryRouter initialEntries={['/simulation?run=r1']}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Transient run' })).toBeInTheDocument();
+    expect(version).toHaveBeenCalledWith('p1', 'v1');
+    expect(useLabStore.getState().playing).toBe(false);
+    expect(useLabStore.getState().time).toBe(0);
+    expect(screen.getAllByText('Verified').length).toBeGreaterThan(0);
+    expect(await screen.findByText('Opened a saved run.')).toBeInTheDocument();
+  });
+
+  it('says so when the run cannot be played in the Lab', async () => {
+    const { run } = savedRun('dc');
+    vi.spyOn(api, 'getRun').mockResolvedValue(run as never);
+    render(
+      <MemoryRouter initialEntries={['/simulation?run=r1']}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('The saved run could not be opened.')).toBeInTheDocument();
+    expect(useLabStore.getState().result).toBeNull();
+  });
+
+  it('offers to save the run once a project is open, with the settings that were solved', async () => {
+    vi.spyOn(api, 'listRuns').mockResolvedValue([]);
+    const save = vi.spyOn(api, 'saveRun').mockResolvedValue({ ...savedRun().run } as never);
+    useCloudProjectStore.setState({ project: { id: 'p1', name: 'RC' } as never });
+    await solveRc();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save this run' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const [projectId, body] = save.mock.calls[0]!;
+    expect(projectId).toBe('p1');
+    expect(body).toMatchObject({ kind: 'transient', options: { initial: 'zero' } });
+    expect((body.options as { stopTime: number }).stopTime).toBeGreaterThan(0);
+  });
+
+  it('asks to open a project when none is open, and offers nothing to save', async () => {
+    vi.spyOn(api, 'listRuns').mockResolvedValue([]);
+    await solveRc();
+    expect(
+      await screen.findByText('Open a project from My Projects to save runs.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save this run' })).not.toBeInTheDocument();
   });
 });

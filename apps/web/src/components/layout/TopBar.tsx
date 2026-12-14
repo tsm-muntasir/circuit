@@ -1,5 +1,6 @@
 import Dropdown from 'react-bootstrap/Dropdown';
 import { Link, useNavigate } from 'react-router';
+import { useT } from '../../i18n';
 import { useCloudProjectStore } from '../../features/projects/store/cloudProjectStore';
 import { useAuthStore } from '../../stores/authStore';
 import { ThemeSwitcher } from './ThemeSwitcher';
@@ -13,6 +14,7 @@ interface TopBarProps {
 
 /** The signed-in user's menu, or a sign-in link. */
 function UserMenu() {
+  const t = useT();
   const status = useAuthStore((s) => s.status);
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
@@ -20,7 +22,7 @@ function UserMenu() {
   if (status !== 'signedIn' || user === null) {
     return status === 'unknown' ? null : (
       <Link to="/signin" className="btn btn-sm btn-outline-primary">
-        Sign in
+        {t('shell.signIn')}
       </Link>
     );
   }
@@ -30,7 +32,7 @@ function UserMenu() {
         size="sm"
         variant="outline-secondary"
         id="user-menu"
-        aria-label={`Account menu for ${user.displayName}`}
+        aria-label={t('shell.accountMenu', { name: user.displayName })}
       >
         <i className="bi bi-person-circle" aria-hidden="true" />{' '}
         <span className="d-none d-lg-inline">{user.displayName}</span>
@@ -38,10 +40,10 @@ function UserMenu() {
       <Dropdown.Menu>
         <Dropdown.Header>{user.email}</Dropdown.Header>
         <Dropdown.Item as={Link} to="/projects">
-          My Projects
+          {t('nav.projects')}
         </Dropdown.Item>
         <Dropdown.Item as={Link} to="/settings">
-          Settings
+          {t('nav.settings')}
         </Dropdown.Item>
         <Dropdown.Divider />
         <Dropdown.Item
@@ -50,7 +52,7 @@ function UserMenu() {
             void signOut().then(() => navigate('/'));
           }}
         >
-          Sign out
+          {t('shell.signOut')}
         </Dropdown.Item>
       </Dropdown.Menu>
     </Dropdown>
@@ -59,6 +61,7 @@ function UserMenu() {
 
 /** Top navigation (docs/06 section 2). Search is a placeholder until its feature exists; it is disabled and says so. */
 export function TopBar({ navExpanded, onToggleSidebar }: TopBarProps) {
+  const t = useT();
   const project = useCloudProjectStore((s) => s.project);
   return (
     <header className="topbar">
@@ -68,32 +71,32 @@ export function TopBar({ navExpanded, onToggleSidebar }: TopBarProps) {
         onClick={onToggleSidebar}
         aria-controls="main-nav"
         aria-expanded={navExpanded}
-        aria-label="Toggle navigation"
+        aria-label={t('shell.toggleNav')}
       >
         <i className="bi bi-list" aria-hidden="true" />
       </button>
 
       <Link to="/" className="topbar__brand">
         <i className="bi bi-lightning-charge-fill" aria-hidden="true" />
-        <span>EEE Circuit Studio</span>
+        <span>{t('app.name')}</span>
       </Link>
 
       <div className="topbar__search">
         <label className="visually-hidden" htmlFor="global-search">
-          Search
+          {t('shell.searchLabel')}
         </label>
         <input
           id="global-search"
           type="search"
           className="form-control form-control-sm"
-          placeholder="Search (available in a later release)"
+          placeholder={t('shell.searchSoon')}
           disabled
         />
       </div>
 
       <span className="topbar__project text-secondary">
         {project === null ? (
-          'No project open'
+          t('shell.noProject')
         ) : (
           <>
             <i className="bi bi-cloud" aria-hidden="true" /> {project.name}

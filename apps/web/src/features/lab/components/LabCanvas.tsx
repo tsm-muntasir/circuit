@@ -5,6 +5,7 @@ import type { Annotation } from '../../analysis/logic/annotations';
 import '../../analysis/components/analysis.css';
 import '../../designer/components/designer.css';
 import { SchematicLayer } from '../../designer/components/SchematicLayer';
+import { useT } from '../../../i18n';
 import type { LaneState } from '../logic/playback';
 import { FlowLayer } from './FlowLayer';
 
@@ -26,6 +27,7 @@ const MARGIN = 100;
  * flow, and a click on a part chooses it for plotting (the table below does the same without a pointer).
  */
 export function LabCanvas({ doc, annotations, lanes, animate, probed, onProbe }: LabCanvasProps) {
+  const t = useT();
   const svg = useRef<SVGSVGElement>(null);
   const bounds = useMemo(
     () => documentBounds(doc, MARGIN) ?? { x: 0, y: 0, width: 400, height: 300 },
@@ -50,7 +52,7 @@ export function LabCanvas({ doc, annotations, lanes, animate, probed, onProbe }:
       className="lab__canvas"
       viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
       role="img"
-      aria-label={`${doc.meta.name}: ${parts.length} parts. The tables below give every value.`}
+      aria-label={t('lab.canvas', { name: doc.meta.name, count: parts.length })}
       onClick={click}
     >
       <SchematicLayer doc={doc} highlight={probed} annotations={annotations} />

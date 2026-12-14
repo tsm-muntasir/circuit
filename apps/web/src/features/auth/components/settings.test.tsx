@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.spyOn(api, 'health').mockRejectedValue(new Error('offline'));
   vi.spyOn(api, 'ready').mockRejectedValue(new Error('offline'));
   vi.spyOn(api, 'version').mockRejectedValue(new Error('offline'));
+  vi.spyOn(api, 'listSessions').mockResolvedValue([]);
 });
 afterEach(() => {
   vi.restoreAllMocks();

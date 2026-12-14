@@ -1,6 +1,7 @@
 import { SUBJECTS, neighbours } from '@eee/content';
 import { Link, useParams } from 'react-router';
 import { NotFoundPage } from '../../../pages/NotFoundPage';
+import { NotesPanel } from '../../notes/NotesPanel';
 import { LESSONS } from '../lessons';
 import { useProgressStore } from '../store/progressStore';
 import { LessonBody } from './LessonBody';
@@ -65,6 +66,7 @@ export function LessonPage() {
               </span>
             </div>
           </article>
+          <NotesPanel scope={{ lessonSlug: lesson.id }} />
         </div>
       </div>
     </>

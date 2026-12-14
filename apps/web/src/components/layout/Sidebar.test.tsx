@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { en } from '../../i18n/en';
 import { NAV_ITEMS } from './navItems';
 import { Sidebar } from './Sidebar';
 
@@ -19,7 +20,7 @@ describe('Sidebar', () => {
     const labels = within(nav)
       .getAllByRole('link')
       .map((link) => link.textContent);
-    expect(labels).toEqual(NAV_ITEMS.map((item) => item.label));
+    expect(labels).toEqual(NAV_ITEMS.map((item) => en[item.labelKey]));
     expect(labels).toHaveLength(9);
   });
 

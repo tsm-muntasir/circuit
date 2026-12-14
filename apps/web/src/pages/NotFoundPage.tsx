@@ -1,13 +1,15 @@
 import { Link } from 'react-router';
+import { useT } from '../i18n';
 
 export function NotFoundPage() {
+  const t = useT();
   return (
     <section className="panel" aria-labelledby="page-title">
       <h1 id="page-title" className="h4">
-        Page not found
+        {t('notFound.title')}
       </h1>
-      <p>The page you asked for does not exist.</p>
-      <Link to="/">Go to the dashboard</Link>
+      <p>{t('notFound.body')}</p>
+      <Link to="/">{t('notFound.home')}</Link>
     </section>
   );
 }

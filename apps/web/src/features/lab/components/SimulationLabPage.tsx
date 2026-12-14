@@ -1,17 +1,24 @@
 import { SAMPLES, compile, currentDocument, formatValue } from '@eee/circuit-engine';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useT } from '../../../i18n';
 import { VerificationBadge } from '../../analysis/components/VerificationBadge';
 import { useCompiled } from '../../designer/hooks/useCompiled';
 import { useDesignerStore } from '../../designer/store/designerStore';
-import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { useCloudProjectStore } from '../../projects/store/cloudProjectStore';
+import { SavedRunsPanel } from '../../runs/SavedRunsPanel';
+import { runRequestFor } from '../../runs/runRequest';
 import { labAnnotations } from '../logic/annotate';
+import { openSavedRun } from '../logic/openRun';
 import { flowModelFor, frameAt, lanesAt, signalsOf } from '../logic/playback';
 import { SPEEDS, useLabStore } from '../store/labStore';
 import '../lab.css';
 import { LabCanvas } from './LabCanvas';
 import { LabPlots } from './LabPlots';
 import { LabReadout } from './LabReadout';
+
+const SPLIT = '\u0001';
 
 /** Calls `advance` on every animation frame while the run is playing. */
 function usePlaybackClock(playing: boolean): void {
@@ -31,14 +38,28 @@ function usePlaybackClock(playing: boolean): void {
 
 /** Simulation Lab (docs/06 section 3): play a transient run on the schematic, with plots and readouts. */
 export function SimulationLabPage() {
+  const t = useT();
   const baseId = useId();
+  const [params, setParams] = useSearchParams();
   const liveDoc = useDesignerStore((s) => currentDocument(s.session));
   const compiled = useCompiled(liveDoc);
   const lab = useLabStore();
+  const project = useCloudProjectStore((s) => s.project);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const animate = lab.animate && !reducedMotion;
   const [announcement, setAnnouncement] = useState('');
+  const [savedRunsKey, setSavedRunsKey] = useState(0);
   usePlaybackClock(lab.playing);
+
+  // A link such as /simulation?run=<id> opens a saved run, as the dashboard and the saved-run list do.
+  const runParam = params.get('run');
+  useEffect(() => {
+    if (runParam === null) return;
+    setParams({}, { replace: true });
+    openSavedRun(runParam)
+      .then(() => setAnnouncement(t('runs.opened')))
+      .catch(() => setAnnouncement(t('runs.openFailed')));
+  }, [runParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { result, resultDoc } = lab;
   const doc = resultDoc ?? liveDoc;
@@ -104,39 +125,42 @@ export function SimulationLabPage() {
 
   const run = (): void => {
     if (compiled.circuit === undefined) return;
-    setAnnouncement('Solving…');
+    setAnnouncement(t('lab.solving'));
     void useLabStore
       .getState()
       .run(compiled.circuit, liveDoc)
       .then(() => {
         const s = useLabStore.getState();
-        setAnnouncement(
-          s.status === 'ready' ? 'Run started.' : (s.error ?? 'The simulation did not run.'),
-        );
+        setAnnouncement(s.status === 'ready' ? t('lab.started') : (s.error ?? t('lab.failed')));
       });
   };
 
+  // A sentence with a link in it: the link's place is marked in the message and split around here.
+  const [before = '', after = ''] = t('lab.empty.body', { designer: SPLIT }).split(SPLIT);
   const stopTime = result?.stopTime ?? 0;
   const canRun = compiled.circuit !== undefined && compiled.source === liveDoc && !isEmpty;
+  const pending = useMemo(
+    () => (result === null || lab.request === null ? null : runRequestFor(lab.request)),
+    [result, lab.request],
+  );
 
   return (
     <>
-      <h1 className="h4">Simulation Lab</h1>
-      <p className="text-secondary">
-        Play a transient run on your circuit. The engine solves it once and checks it; pausing and
-        moving through time then read the stored result.
-      </p>
+      <h1 className="h4">{t('lab.title')}</h1>
+      <p className="text-secondary">{t('lab.intro')}</p>
 
       {isEmpty && result === null ? (
         <section className="panel" aria-labelledby={`${baseId}-empty`}>
           <h2 id={`${baseId}-empty`} className="h6">
-            There is no circuit to simulate yet
+            {t('lab.empty.title')}
           </h2>
           <p className="small">
-            Draw one in the <Link to="/designer">Circuit Designer</Link>, or open an example here.
+            {before}
+            <Link to="/designer">{t('lab.empty.designer')}</Link>
+            {after}
           </p>
           <label className="form-label small" htmlFor={`${baseId}-example`}>
-            Open an example circuit
+            {t('lab.example')}
           </label>
           <select
             id={`${baseId}-example`}
@@ -147,7 +171,7 @@ export function SimulationLabPage() {
                 useDesignerStore.getState().openSample(event.target.value);
             }}
           >
-            <option value="">Choose…</option>
+            <option value="">{t('lab.example.choose')}</option>
             {SAMPLES.map((sample) => (
               <option key={sample.key} value={sample.key}>
                 {sample.label}
@@ -159,36 +183,36 @@ export function SimulationLabPage() {
         <div className="lab">
           <section className="panel" aria-labelledby={`${baseId}-setup`}>
             <h2 id={`${baseId}-setup`} className="h6">
-              Run
+              {t('lab.run.title')}
             </h2>
             <label className="form-label small" htmlFor={`${baseId}-stop`}>
-              Stop time
+              {t('lab.stopTime')}
             </label>
             <div className="input-group input-group-sm mb-1">
               <input
                 id={`${baseId}-stop`}
                 className="form-control"
                 value={lab.stop}
-                placeholder="for example 5m"
+                placeholder={t('lab.stopHint')}
                 onChange={(event) => lab.setField('stop', event.target.value)}
               />
               <span className="input-group-text">s</span>
             </div>
             <label className="form-label small" htmlFor={`${baseId}-step`}>
-              Time step
+              {t('lab.timeStep')}
             </label>
             <div className="input-group input-group-sm mb-1">
               <input
                 id={`${baseId}-step`}
                 className="form-control"
                 value={lab.step}
-                placeholder="for example 10u"
+                placeholder={t('lab.stepHint')}
                 onChange={(event) => lab.setField('step', event.target.value)}
               />
               <span className="input-group-text">s</span>
             </div>
             <label className="form-label small" htmlFor={`${baseId}-initial`}>
-              Initial state
+              {t('lab.initial')}
             </label>
             <select
               id={`${baseId}-initial`}
@@ -198,23 +222,23 @@ export function SimulationLabPage() {
                 lab.setInitial(event.target.value as 'zero' | 'specified' | 'dc')
               }
             >
-              <option value="zero">All capacitors and inductors empty</option>
-              <option value="specified">The parts' initial voltage and current</option>
-              <option value="dc">The DC operating point</option>
+              <option value="zero">{t('lab.initial.zero')}</option>
+              <option value="specified">{t('lab.initial.specified')}</option>
+              <option value="dc">{t('lab.initial.dc')}</option>
             </select>
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary mb-1"
               onClick={() => lab.suggest(compiled.circuit)}
             >
-              Suggest from circuit
+              {t('lab.suggest')}
             </button>
             {lab.note !== null && <p className="small text-secondary">{lab.note}</p>}
 
-            <div className="lab__transport my-2" role="group" aria-label="Playback">
+            <div className="lab__transport my-2" role="group" aria-label={t('lab.playback')}>
               {lab.playing ? (
                 <button type="button" className="btn btn-sm btn-primary" onClick={lab.pause}>
-                  <i className="bi bi-pause-fill" aria-hidden="true" /> Pause
+                  <i className="bi bi-pause-fill" aria-hidden="true" /> {t('lab.pause')}
                 </button>
               ) : (
                 <button
@@ -225,8 +249,8 @@ export function SimulationLabPage() {
                 >
                   <i className="bi bi-play-fill" aria-hidden="true" />{' '}
                   {result !== null && !stale && lab.time > 0 && lab.time < stopTime
-                    ? 'Resume'
-                    : 'Run'}
+                    ? t('lab.resume')
+                    : t('lab.play')}
                 </button>
               )}
               <button
@@ -235,7 +259,7 @@ export function SimulationLabPage() {
                 disabled={result === null}
                 onClick={lab.stopPlayback}
               >
-                <i className="bi bi-stop-fill" aria-hidden="true" /> Stop
+                <i className="bi bi-stop-fill" aria-hidden="true" /> {t('lab.stop')}
               </button>
               <button
                 type="button"
@@ -243,12 +267,12 @@ export function SimulationLabPage() {
                 disabled={result === null && lab.status !== 'error'}
                 onClick={lab.reset}
               >
-                <i className="bi bi-arrow-counterclockwise" aria-hidden="true" /> Reset
+                <i className="bi bi-arrow-counterclockwise" aria-hidden="true" /> {t('lab.reset')}
               </button>
             </div>
 
             <label className="form-label small" htmlFor={`${baseId}-speed`}>
-              Speed
+              {t('lab.speed')}
             </label>
             <select
               id={`${baseId}-speed`}
@@ -271,7 +295,7 @@ export function SimulationLabPage() {
                 onChange={(event) => lab.setLoop(event.target.checked)}
               />
               <label className="form-check-label small" htmlFor={`${baseId}-loop`}>
-                Repeat
+                {t('lab.repeat')}
               </label>
             </div>
             <div className="form-check">
@@ -284,13 +308,13 @@ export function SimulationLabPage() {
                 onChange={(event) => lab.setAnimate(event.target.checked)}
               />
               <label className="form-check-label small" htmlFor={`${baseId}-animate`}>
-                Animate current flow
-                {reducedMotion && ' (off: your system asks for reduced motion)'}
+                {t('lab.animate')}
+                {reducedMotion && ` ${t('lab.animate.reduced')}`}
               </label>
             </div>
 
             <p className="small mt-2 mb-0" role="status" aria-live="polite">
-              {lab.status === 'solving' ? 'Solving…' : announcement}
+              {lab.status === 'solving' ? t('lab.solving') : announcement}
             </p>
           </section>
 
@@ -312,15 +336,15 @@ export function SimulationLabPage() {
             )}
             {stale && (
               <div className="alert alert-warning py-2 small" role="status">
-                The circuit in the Designer has changed since this run.{' '}
+                {t('lab.stale')}{' '}
                 <button
                   type="button"
                   className="btn btn-link btn-sm p-0 align-baseline"
                   onClick={lab.reset}
                 >
-                  Discard this run
+                  {t('lab.discard')}
                 </button>{' '}
-                to simulate the current circuit.
+                {t('lab.staleTail')}
               </div>
             )}
 
@@ -337,17 +361,20 @@ export function SimulationLabPage() {
             />
 
             {result !== null && frame !== null && (
-              <section className="panel mt-3" aria-label="Results of the run">
+              <section className="panel mt-3" aria-label={t('lab.results')}>
                 <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-                  <h2 className="h6 mb-0">Transient run</h2>
+                  <h2 className="h6 mb-0">{t('lab.run.heading')}</h2>
                   <VerificationBadge report={result.verification} />
                   <span className="small text-secondary">
-                    {result.steps} steps of {formatValue(result.timeStep, 's')}
+                    {t('lab.steps', {
+                      steps: result.steps,
+                      step: formatValue(result.timeStep, 's'),
+                    })}
                   </span>
                 </div>
                 <label className="form-label small mb-0" htmlFor={`${baseId}-time`}>
-                  Time: <span className="mono">{formatValue(frame.time, 's')}</span> of{' '}
-                  <span className="mono">{formatValue(stopTime, 's')}</span>
+                  {t('lab.time')} <span className="mono">{formatValue(frame.time, 's')}</span>{' '}
+                  {t('lab.timeOf')} <span className="mono">{formatValue(stopTime, 's')}</span>
                 </label>
                 <input
                   id={`${baseId}-time`}
@@ -362,10 +389,7 @@ export function SimulationLabPage() {
                 />
                 {flowModel !== null && flowModel.undetermined.length > 0 && (
                   <p className="small text-secondary">
-                    {flowModel.undetermined.length} wire
-                    {flowModel.undetermined.length === 1 ? '' : 's'} are drawn without current flow:
-                    the drawing does not say how the current divides there (for example, a loop of
-                    wires, or two grounds on one wire).
+                    {t('lab.noFlow', { count: flowModel.undetermined.length })}
                   </p>
                 )}
                 <LabReadout
@@ -375,9 +399,9 @@ export function SimulationLabPage() {
                   onToggle={toggleParts}
                 />
                 <details className="mb-2">
-                  <summary className="small">Choose curves to plot</summary>
+                  <summary className="small">{t('lab.curves')}</summary>
                   <fieldset className="small mt-1">
-                    <legend className="visually-hidden">Curves to plot</legend>
+                    <legend className="visually-hidden">{t('lab.curves.group')}</legend>
                     {signals.map((s) => (
                       <div className="form-check form-check-inline" key={s.id}>
                         <input
@@ -403,6 +427,18 @@ export function SimulationLabPage() {
                 />
               </section>
             )}
+
+            <SavedRunsPanel
+              projectId={project?.id ?? null}
+              pending={stale ? null : pending}
+              reloadKey={savedRunsKey}
+              onOpen={(run) => {
+                openSavedRun(run.id)
+                  .then(() => setAnnouncement(t('runs.opened')))
+                  .catch(() => setAnnouncement(t('runs.openFailed')));
+                setSavedRunsKey((k) => k + 1);
+              }}
+            />
           </div>
         </div>
       )}
