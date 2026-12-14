@@ -168,7 +168,13 @@ describe('saved runs panel', () => {
   it('shows the server’s reason when a run cannot be saved', async () => {
     vi.spyOn(api, 'listRuns').mockResolvedValue([]);
     vi.spyOn(api, 'saveRun').mockRejectedValue(
-      new Error('A project can keep at most 50 saved runs.'),
+      new ApiError(409, {
+        type: 'x',
+        title: 'Conflict',
+        status: 409,
+        code: 'RUN_LIMIT',
+        detail: 'A project can keep at most 50 saved runs.',
+      }),
     );
     render(<SavedRunsPanel projectId="p1" pending={{ kind: 'dc', options: {} }} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Save this run' }));
