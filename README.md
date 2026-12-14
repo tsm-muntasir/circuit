@@ -1,7 +1,7 @@
 # EEE Circuit Studio
 
 Web platform for designing, analysing, simulating and learning electrical circuits.
-Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 3 (circuit designer)**. The engine is tested. The web designer is written but has not been run in a browser.
+Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 4 (analysis engine) in progress**: DC solver and the Thevenin, Norton, superposition and maximum power theorems are done. CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
 
 ## Prerequisites
 
@@ -47,6 +47,6 @@ docs/                    Design documents
 docker/, .github/        Dockerfiles, nginx config, CI
 ```
 
-See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md) and [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md) for decisions, what has been verified and what has not.
+See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md) [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md) and [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) for decisions, what has been verified and what has not.
 
 Open the designer at http://localhost:5173/designer.

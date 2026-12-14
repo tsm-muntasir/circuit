@@ -59,21 +59,24 @@ Custom SVG canvas with pan, zoom, drag, box selection, wire drawing with orthogo
 | Web code against the engine  | A `tsc` run with stubbed third-party types found no misuse of the engine API in the designer, pages or store                                                                                                                       |
 | Prettier                     | All files parse and are formatted                                                                                                                                                                                                  |
 
-### Not run (needs `pnpm install` and a browser)
+### Run by GitHub Actions on the pushed branch (all steps green)
 
-- The Vitest tests: 30 for the web designer (5 files), 14 for `schemas` (including the new document validator), 20 for the API and 14 for the rest of the web app
-- Full type checks of `web`, `api` and `schemas` against real React, Zustand and Zod types
-- ESLint
-- Everything about how it looks and feels: the canvas, drag, zoom, wire drawing, symbol shapes, export images, responsive layout
+First real run, with a fresh `pnpm install`: `prisma validate`, Prettier, ESLint (including the dependency rules), `tsc` in every package, all tests (engine 162, `schemas` 2 files, API 4 files, web 11 files, all passing), and the production builds of the web app and the API. This also clears the Phase 2 items that were marked "not run" in `08-phase-2-foundation.md`.
+
+### Still not verified
+
+- Anything that needs a person and a browser: how the canvas looks and feels, drag and zoom, wire drawing, symbol proportions, the PNG export, responsive layout
 - Performance against NFR-4 (500 parts at 60 fps)
+- Docker image builds and `docker compose up`
+- The database migration (`prisma migrate dev`) against a running PostgreSQL
 
 ## Known gaps and risks
 
-1. **The canvas has never been seen running.** Expect visual and interaction bugs on first use: symbol proportions, label positions, pointer handling, the PNG export (it relies on the browser decoding an SVG image).
+1. **The canvas has never been looked at in a browser.** Its tests pass, but expect visual and interaction bugs on first use: symbol proportions, label positions, pointer handling, the PNG export (it relies on the browser decoding an SVG image).
 2. **Keyboard-only editing is incomplete.** Placing and wiring need a pointer. The Parts table gives screen-reader users the structure, and shortcuts cover edit operations, but NFR-10 (every control keyboard-operable, including wiring) is **not met** yet. It must be fixed before the 0.1 release.
 3. **Rendering performance** is untested. The whole drawing layer re-renders when the document changes. Per-part memoisation is the first step if NFR-4 fails.
 4. **Wire routing is basic**: one elbow, no avoidance of parts. Bend points can be added by clicking, but there is no way to drag an existing wire's bend points yet.
-5. **Zod schema for documents** (`@eee/schemas/schematic.ts`) is annotated to match the engine type, but this has not been compiled.
+5. The document schema in `@eee/schemas` is compiled in CI and matches the engine type.
 6. **Net-label placement** has no UI yet. The engine supports labels and tests them, but the toolbar has no label tool.
 7. **Port selection** for Thevenin and Norton has no UI yet. The engine supports ports. It arrives with the analysis panel in Phase 4.
 

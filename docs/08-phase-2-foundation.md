@@ -1,6 +1,6 @@
 # Phase 2: Foundation. Decisions and Verification
 
-> Snapshot at the end of Phase 2 (44 engine tests). Phase 3 additions are in `09-phase-3-designer.md`.
+> Snapshot at the end of Phase 2 (44 engine tests). The items listed below as "not run" were run afterwards by GitHub Actions and passed. See `09-phase-3-designer.md`.
 
 ## Objectives
 
