@@ -29,6 +29,15 @@ export function parseRevision(header: string | undefined): number | undefined | 
   return match === null ? 'invalid' : Number(match[1]);
 }
 
+/** JSON with the keys in a fixed order, so two equal documents compare equal however their keys were created. */
+export function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
 export interface ProjectFile {
   format: typeof PROJECT_FILE_FORMAT;
   formatVersion: 1;
@@ -210,6 +219,25 @@ export class ProjectService {
       createdById: user.id,
     });
     return version ?? NOT_FOUND_THROW();
+  }
+
+  /**
+   * The saved version a run is made from: the latest version if it is the draft exactly, otherwise a new automatic
+   * one. A run needs a version so that it can be repeated later, after the draft has moved on.
+   */
+  async snapshotForRun(user: UserRecord, project: ProjectRecord): Promise<VersionRecord> {
+    const latest = (await this.store.versions.list(user.id, project.id))[0];
+    if (latest !== undefined && canonical(latest.document) === canonical(project.draft))
+      return latest;
+    await this.requireVersionRoom(user, project.id, 1);
+    const created = await this.store.versions.create(user.id, project.id, {
+      label: 'Saved run',
+      kind: 'auto',
+      document: project.draft,
+      schemaVersion: project.schemaVersion,
+      createdById: user.id,
+    });
+    return created ?? NOT_FOUND_THROW();
   }
 
   async getVersion(user: UserRecord, id: string, versionId: string): Promise<VersionRecord> {

@@ -5,10 +5,12 @@ import type {
   CircuitVersion,
   Folder,
   LessonProgress,
+  Note,
   PracticeAttempt,
   PrismaClient,
   Project,
   RefreshToken,
+  SimulationRun,
   User,
 } from '@prisma/client';
 import type {
@@ -16,9 +18,14 @@ import type {
   FolderRecord,
   LessonProgressRecord,
   LessonStatus,
+  NoteRecord,
+  OneTimeTokenRecord,
   PracticeAttemptRecord,
   ProjectRecord,
   RefreshTokenRecord,
+  RunKind,
+  RunRecord,
+  RunSummaryRecord,
   SymbolStandard,
   Theme,
   UserRecord,
@@ -26,7 +33,7 @@ import type {
   VersionKind,
   VersionRecord,
 } from '../domain/records';
-import type { Store, UserPatch } from './store';
+import type { OneTimeTokenRepository, Store, UserPatch } from './store';
 
 /** The PostgreSQL store. Every query that touches a user's data has the owner's id in its `where`. */
 
@@ -66,6 +73,81 @@ function isCode(error: unknown, code: string): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === code;
 }
 
+const RUN_KIND_FROM: Record<SimulationRun['kind'], RunKind> = {
+  DC_OP: 'dc',
+  AC_SINGLE: 'ac',
+  AC_SWEEP: 'ac-sweep',
+  TRANSIENT: 'transient',
+  THEOREM: 'theorem',
+  METHOD: 'method',
+};
+const RUN_KIND_TO: Record<RunKind, SimulationRun['kind']> = {
+  dc: 'DC_OP',
+  ac: 'AC_SINGLE',
+  'ac-sweep': 'AC_SWEEP',
+  transient: 'TRANSIENT',
+  theorem: 'THEOREM',
+  method: 'METHOD',
+};
+const toRunSummary = (r: Omit<SimulationRun, 'result'>): RunSummaryRecord => ({
+  id: r.id,
+  projectId: r.projectId,
+  versionId: r.versionId,
+  userId: r.userId,
+  kind: RUN_KIND_FROM[r.kind],
+  status: r.status === 'COMPLETED' ? 'completed' : 'failed',
+  config: r.config as Record<string, unknown>,
+  diagnostics: r.diagnostics,
+  engineVersion: r.engineVersion,
+  verified: r.verified,
+  durationMs: r.durationMs,
+  createdAt: r.createdAt,
+});
+const toRun = (r: SimulationRun): RunRecord => ({ ...toRunSummary(r), result: r.result });
+/** Every column but the result, which can be large. */
+const RUN_SUMMARY_SELECT = {
+  id: true,
+  projectId: true,
+  versionId: true,
+  userId: true,
+  kind: true,
+  status: true,
+  config: true,
+  diagnostics: true,
+  engineVersion: true,
+  verified: true,
+  durationMs: true,
+  createdAt: true,
+} as const;
+const toNote = (n: Note): NoteRecord => ({ ...n });
+/** Prisma needs an explicit marker for a JSON column set to null. */
+const jsonOrNull = (value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull =>
+  value === null || value === undefined ? Prisma.DbNull : json(value);
+
+interface TokenDelegate {
+  create(args: {
+    data: { userId: string; tokenHash: string; expiresAt: Date };
+  }): Promise<OneTimeTokenRecord>;
+  findUnique(args: { where: { tokenHash: string } }): Promise<OneTimeTokenRecord | null>;
+  updateMany(args: {
+    where: { id: string; usedAt: null };
+    data: { usedAt: Date };
+  }): Promise<{ count: number }>;
+  deleteMany(args: { where: { userId: string } }): Promise<{ count: number }>;
+}
+
+function oneTimeTokens(delegate: TokenDelegate): OneTimeTokenRepository {
+  return {
+    create: (token) => delegate.create({ data: token }),
+    findByHash: (tokenHash) => delegate.findUnique({ where: { tokenHash } }),
+    consume: async (id, at) =>
+      (await delegate.updateMany({ where: { id, usedAt: null }, data: { usedAt: at } })).count > 0,
+    deleteForUser: async (userId) => {
+      await delegate.deleteMany({ where: { userId } });
+    },
+  };
+}
+
 const toUser = (u: User): UserRecord => ({
   id: u.id,
   email: u.email,
@@ -75,6 +157,7 @@ const toUser = (u: User): UserRecord => ({
   institution: u.institution,
   theme: THEME_FROM[u.theme],
   symbolStandard: u.symbolStandard as SymbolStandard,
+  emailVerifiedAt: u.emailVerifiedAt,
   createdAt: u.createdAt,
   updatedAt: u.updatedAt,
   lastLoginAt: u.lastLoginAt,
@@ -194,6 +277,13 @@ export function createPrismaStore(db: Db, root: PrismaClient | null = db as Pris
           data: { revokedAt: at },
         });
       },
+      listLive: async (userId, at) =>
+        (
+          await db.refreshToken.findMany({
+            where: { userId, revokedAt: null, expiresAt: { gt: at } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          })
+        ).map(toToken),
       familyHasLiveToken: async (familyId, at) =>
         (await db.refreshToken.count({
           where: { familyId, revokedAt: null, expiresAt: { gt: at } },
@@ -432,6 +522,160 @@ export function createPrismaStore(db: Db, root: PrismaClient | null = db as Pris
         (
           await db.practiceAttempt.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })
         ).map(toAttempt),
+    },
+
+    runs: {
+      create: async (ownerId, run) => {
+        const owned = await db.project.findFirst({
+          where: { id: run.projectId, ownerId },
+          select: { id: true },
+        });
+        if (owned === null) return null;
+        return toRun(
+          await db.simulationRun.create({
+            data: {
+              projectId: run.projectId,
+              versionId: run.versionId,
+              userId: run.userId,
+              kind: RUN_KIND_TO[run.kind],
+              status: run.status === 'completed' ? 'COMPLETED' : 'FAILED',
+              config: json(run.config),
+              result: jsonOrNull(run.result),
+              diagnostics: jsonOrNull(run.diagnostics),
+              engineVersion: run.engineVersion,
+              verified: run.verified,
+              durationMs: run.durationMs,
+            },
+          }),
+        );
+      },
+      list: async (ownerId, projectId) =>
+        (
+          await db.simulationRun.findMany({
+            where: { projectId, project: { ownerId } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            select: RUN_SUMMARY_SELECT,
+          })
+        ).map(toRunSummary),
+      listRecent: async (ownerId, limit) =>
+        (
+          await db.simulationRun.findMany({
+            where: { project: { ownerId, deletedAt: null } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: limit,
+            select: RUN_SUMMARY_SELECT,
+          })
+        ).map(toRunSummary),
+      get: async (ownerId, id) => {
+        const run = await db.simulationRun.findFirst({ where: { id, project: { ownerId } } });
+        return run === null ? null : toRun(run);
+      },
+      delete: async (ownerId, id) =>
+        (await db.simulationRun.deleteMany({ where: { id, project: { ownerId } } })).count > 0,
+      count: (ownerId, projectId) =>
+        db.simulationRun.count({ where: { projectId, project: { ownerId } } }),
+    },
+
+    notes: {
+      create: async (note) => {
+        if (note.projectId !== null) {
+          const owned = await db.project.findFirst({
+            where: { id: note.projectId, ownerId: note.userId },
+            select: { id: true },
+          });
+          if (owned === null) return null;
+        }
+        return toNote(await db.note.create({ data: note }));
+      },
+      list: async (userId, filter) =>
+        (
+          await db.note.findMany({
+            where: {
+              userId,
+              ...(filter.projectId !== undefined && { projectId: filter.projectId }),
+              ...(filter.lessonSlug !== undefined && { lessonSlug: filter.lessonSlug }),
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+          })
+        ).map(toNote),
+      get: async (userId, id) => {
+        const note = await db.note.findFirst({ where: { id, userId } });
+        return note === null ? null : toNote(note);
+      },
+      update: async (userId, id, patch) => {
+        const { count } = await db.note.updateMany({
+          where: { id, userId },
+          data: { ...patch, updatedAt: new Date() },
+        });
+        if (count === 0) return null;
+        return toNote((await db.note.findFirst({ where: { id, userId } }))!);
+      },
+      delete: async (userId, id) => (await db.note.deleteMany({ where: { id, userId } })).count > 0,
+      count: (userId) => db.note.count({ where: { userId } }),
+    },
+
+    favorites: {
+      listComponents: async (userId) =>
+        (
+          await db.favoriteComponent.findMany({
+            where: { userId },
+            orderBy: { componentType: 'asc' },
+          })
+        ).map((f) => f.componentType),
+      addComponent: async (userId, componentType) => {
+        await db.favoriteComponent.createMany({
+          data: [{ userId, componentType }],
+          skipDuplicates: true,
+        });
+      },
+      removeComponent: async (userId, componentType) => {
+        await db.favoriteComponent.deleteMany({ where: { userId, componentType } });
+      },
+      listTools: async (userId) =>
+        (await db.favoriteTool.findMany({ where: { userId }, orderBy: { toolId: 'asc' } })).map(
+          (f) => f.toolId,
+        ),
+      addTool: async (userId, toolId) => {
+        await db.favoriteTool.createMany({ data: [{ userId, toolId }], skipDuplicates: true });
+      },
+      removeTool: async (userId, toolId) => {
+        await db.favoriteTool.deleteMany({ where: { userId, toolId } });
+      },
+      recordToolUse: async (userId, toolId, at) => {
+        await db.recentTool.upsert({
+          where: { userId_toolId: { userId, toolId } },
+          create: { userId, toolId, useCount: 1, lastUsedAt: at },
+          update: { useCount: { increment: 1 }, lastUsedAt: at },
+        });
+      },
+      listRecentTools: async (userId, limit) =>
+        (
+          await db.recentTool.findMany({
+            where: { userId },
+            orderBy: [{ lastUsedAt: 'desc' }, { toolId: 'asc' }],
+            take: limit,
+          })
+        ).map((t) => ({ toolId: t.toolId, useCount: t.useCount, lastUsedAt: t.lastUsedAt })),
+    },
+
+    passwordResets: oneTimeTokens(db.passwordResetToken as unknown as TokenDelegate),
+    emailVerifications: oneTimeTokens(db.emailVerificationToken as unknown as TokenDelegate),
+
+    maintenance: {
+      purge: async (now, graceDays) => {
+        const cutoff = new Date(now.getTime() - graceDays * 86_400_000);
+        // Trashed projects first, so that what a purged account owned is not counted twice.
+        const projects = (await db.project.deleteMany({ where: { deletedAt: { lt: cutoff } } }))
+          .count;
+        const users = (await db.user.deleteMany({ where: { deletedAt: { lt: cutoff } } })).count;
+        const refreshTokens = (
+          await db.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } })
+        ).count;
+        const oneTimeTokens =
+          (await db.passwordResetToken.deleteMany({ where: { expiresAt: { lt: now } } })).count +
+          (await db.emailVerificationToken.deleteMany({ where: { expiresAt: { lt: now } } })).count;
+        return { projects, users, refreshTokens, oneTimeTokens };
+      },
     },
 
     transaction: async (work) => {

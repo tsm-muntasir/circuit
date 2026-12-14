@@ -2,9 +2,12 @@ import type { ChangePasswordRequest, UpdateProfileRequest } from '@eee/schemas';
 import { randomUUID } from 'node:crypto';
 import type { UserRecord } from '../domain/records';
 import type { Store } from '../repositories/store';
+import { noPasswordCheck } from '../security/breach';
+import type { PasswordCheck } from '../security/breach';
 import { hashPassword } from '../security/password';
 import { AppError } from '../utils/errors';
 import type { AuthService, RequestMeta, Session } from './auth.service';
+import { breachedPassword } from './breached';
 import { toFolderDto, toProgressDto, toProjectDetail, toUserDto, toVersionSummary } from './dto';
 
 const WRONG_PASSWORD = (field: string): AppError =>
@@ -15,11 +18,18 @@ export class AccountService {
   private readonly store: Store;
   private readonly auth: AuthService;
   private readonly now: () => Date;
+  private readonly passwords: PasswordCheck;
 
-  constructor(store: Store, auth: AuthService, now: () => Date = () => new Date()) {
+  constructor(
+    store: Store,
+    auth: AuthService,
+    now: () => Date = () => new Date(),
+    passwords: PasswordCheck = noPasswordCheck,
+  ) {
     this.store = store;
     this.auth = auth;
     this.now = now;
+    this.passwords = passwords;
   }
 
   async updateProfile(user: UserRecord, patch: UpdateProfileRequest): Promise<UserRecord> {
@@ -47,6 +57,8 @@ export class AccountService {
   ): Promise<Session> {
     if (!(await this.auth.confirmPassword(user, request.currentPassword)))
       throw WRONG_PASSWORD('currentPassword');
+    if ((await this.passwords.breachCount(request.newPassword)) > 0)
+      throw breachedPassword('newPassword');
     const updated = await this.store.users.update(user.id, {
       passwordHash: await hashPassword(request.newPassword),
     });

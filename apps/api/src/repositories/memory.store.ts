@@ -3,13 +3,17 @@ import type {
   AuditRecord,
   FolderRecord,
   LessonProgressRecord,
+  NoteRecord,
+  OneTimeTokenRecord,
   PracticeAttemptRecord,
   ProjectRecord,
   RefreshTokenRecord,
+  RunRecord,
   UserRecord,
   VersionRecord,
 } from '../domain/records';
-import type { Store } from './store';
+import type { OneTimeTokenRepository, Store } from './store';
+import type { RunSummaryRecord } from '../domain/records';
 
 /**
  * An in-memory store with the same behaviour as the PostgreSQL one. Tests use it, and the same contract tests run
@@ -26,6 +30,13 @@ interface State {
   folders: Map<string, FolderRecord>;
   progress: Map<string, LessonProgressRecord>;
   attempts: PracticeAttemptRecord[];
+  runs: Map<string, RunRecord>;
+  notes: Map<string, NoteRecord>;
+  favoriteComponents: Map<string, Set<string>>;
+  favoriteTools: Map<string, Set<string>>;
+  recentTools: Map<string, { useCount: number; lastUsedAt: Date }>;
+  resetTokens: Map<string, OneTimeTokenRecord>;
+  verifyTokens: Map<string, OneTimeTokenRecord>;
 }
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -40,6 +51,13 @@ function emptyState(): State {
     folders: new Map(),
     progress: new Map(),
     attempts: [],
+    runs: new Map(),
+    notes: new Map(),
+    favoriteComponents: new Map(),
+    favoriteTools: new Map(),
+    recentTools: new Map(),
+    resetTokens: new Map(),
+    verifyTokens: new Map(),
   };
 }
 
@@ -48,12 +66,58 @@ const byUpdatedThenId = (a: ProjectRecord, b: ProjectRecord): number =>
 const byNameThenId = (a: ProjectRecord, b: ProjectRecord): number =>
   a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+const newestFirst = (a: RunRecord, b: RunRecord): number =>
+  b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+function toRunSummary(run: RunRecord): RunSummaryRecord {
+  const { result: _omitted, ...summary } = run;
+  void _omitted;
+  return structuredClone(summary);
+}
+
+function oneTimeTokens(
+  map: () => Map<string, OneTimeTokenRecord>,
+  stamp: () => Date,
+): OneTimeTokenRepository {
+  return {
+    create: async (token) => {
+      const record: OneTimeTokenRecord = {
+        id: randomUUID(),
+        ...copy(token),
+        usedAt: null,
+        createdAt: stamp(),
+      };
+      map().set(record.id, record);
+      return copy(record);
+    },
+    findByHash: async (hash) => copy([...map().values()].find((t) => t.tokenHash === hash) ?? null),
+    consume: async (id, at) => {
+      const token = map().get(id);
+      if (token === undefined || token.usedAt !== null) return false;
+      token.usedAt = new Date(at.getTime());
+      return true;
+    },
+    deleteForUser: async (userId) => {
+      for (const [id, t] of map()) if (t.userId === userId) map().delete(id);
+    },
+  };
+}
+
 export function createMemoryStore(now: () => Date = () => new Date()): Store {
   let state = emptyState();
   const stamp = (): Date => new Date(now().getTime());
   const ownedProject = (ownerId: string, id: string): ProjectRecord | undefined => {
     const project = state.projects.get(id);
     return project !== undefined && project.ownerId === ownerId ? project : undefined;
+  };
+
+  /** Like the database's cascades: a deleted project takes its versions and runs, and its notes lose the link. */
+  const dropProject = (id: string): void => {
+    state.projects.delete(id);
+    for (const [versionId, version] of state.versions)
+      if (version.projectId === id) state.versions.delete(versionId);
+    for (const [runId, run] of state.runs) if (run.projectId === id) state.runs.delete(runId);
+    for (const note of state.notes.values()) if (note.projectId === id) note.projectId = null;
   };
 
   const store: Store = {
@@ -68,6 +132,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
           institution: null,
           theme: 'system',
           symbolStandard: 'ANSI',
+          emailVerifiedAt: null,
           createdAt: at,
           updatedAt: at,
           lastLoginAt: null,
@@ -118,6 +183,12 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
             token.revokedAt = new Date(at.getTime());
         }
       },
+      listLive: async (userId, at) =>
+        copy(
+          [...state.tokens.values()]
+            .filter((t) => t.userId === userId && t.revokedAt === null && t.expiresAt > at)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
+        ),
       familyHasLiveToken: async (familyId, at) =>
         [...state.tokens.values()].some(
           (t) => t.familyId === familyId && t.revokedAt === null && t.expiresAt > at,
@@ -233,9 +304,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
       },
       purge: async (ownerId, id) => {
         if (ownedProject(ownerId, id) === undefined) return false;
-        state.projects.delete(id);
-        for (const [versionId, version] of state.versions)
-          if (version.projectId === id) state.versions.delete(versionId);
+        dropProject(id);
         return true;
       },
       trashInFolders: async (ownerId, folderIds, at) => {
@@ -380,6 +449,178 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
           (a) => a.userId === userId && a.problemId === problemId && a.variantSeed === seed,
         ).length,
       listAttempts: async (userId) => copy(state.attempts.filter((a) => a.userId === userId)),
+    },
+
+    runs: {
+      create: async (ownerId, run) => {
+        if (ownedProject(ownerId, run.projectId) === undefined) return null;
+        const record: RunRecord = { id: randomUUID(), ...copy(run), createdAt: stamp() };
+        state.runs.set(record.id, record);
+        return copy(record);
+      },
+      list: async (ownerId, projectId) =>
+        ownedProject(ownerId, projectId) === undefined
+          ? []
+          : [...state.runs.values()]
+              .filter((r) => r.projectId === projectId)
+              .sort(newestFirst)
+              .map(toRunSummary),
+      listRecent: async (ownerId, limit) =>
+        [...state.runs.values()]
+          .filter((r) => {
+            const project = ownedProject(ownerId, r.projectId);
+            return project !== undefined && project.deletedAt === null;
+          })
+          .sort(newestFirst)
+          .slice(0, limit)
+          .map(toRunSummary),
+      get: async (ownerId, id) => {
+        const run = state.runs.get(id);
+        return run !== undefined && ownedProject(ownerId, run.projectId) !== undefined
+          ? copy(run)
+          : null;
+      },
+      delete: async (ownerId, id) => {
+        const run = state.runs.get(id);
+        if (run === undefined || ownedProject(ownerId, run.projectId) === undefined) return false;
+        return state.runs.delete(id);
+      },
+      count: async (ownerId, projectId) =>
+        ownedProject(ownerId, projectId) === undefined
+          ? 0
+          : [...state.runs.values()].filter((r) => r.projectId === projectId).length,
+    },
+
+    notes: {
+      create: async (note) => {
+        if (note.projectId !== null && ownedProject(note.userId, note.projectId) === undefined)
+          return null;
+        const at = stamp();
+        const record: NoteRecord = {
+          id: randomUUID(),
+          ...copy(note),
+          createdAt: at,
+          updatedAt: at,
+        };
+        state.notes.set(record.id, record);
+        return copy(record);
+      },
+      list: async (userId, filter) =>
+        copy(
+          [...state.notes.values()]
+            .filter(
+              (n) =>
+                n.userId === userId &&
+                (filter.projectId === undefined || n.projectId === filter.projectId) &&
+                (filter.lessonSlug === undefined || n.lessonSlug === filter.lessonSlug),
+            )
+            .sort(
+              (a, b) =>
+                b.updatedAt.getTime() - a.updatedAt.getTime() ||
+                (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+            ),
+        ),
+      get: async (userId, id) => {
+        const note = state.notes.get(id);
+        return note !== undefined && note.userId === userId ? copy(note) : null;
+      },
+      update: async (userId, id, patch) => {
+        const note = state.notes.get(id);
+        if (note === undefined || note.userId !== userId) return null;
+        Object.assign(note, copy(patch), { updatedAt: stamp() });
+        return copy(note);
+      },
+      delete: async (userId, id) => {
+        const note = state.notes.get(id);
+        return note !== undefined && note.userId === userId ? state.notes.delete(id) : false;
+      },
+      count: async (userId) => [...state.notes.values()].filter((n) => n.userId === userId).length,
+    },
+
+    favorites: {
+      listComponents: async (userId) => [...(state.favoriteComponents.get(userId) ?? [])].sort(),
+      addComponent: async (userId, type) => {
+        state.favoriteComponents.set(
+          userId,
+          (state.favoriteComponents.get(userId) ?? new Set()).add(type),
+        );
+      },
+      removeComponent: async (userId, type) => {
+        state.favoriteComponents.get(userId)?.delete(type);
+      },
+      listTools: async (userId) => [...(state.favoriteTools.get(userId) ?? [])].sort(),
+      addTool: async (userId, toolId) => {
+        state.favoriteTools.set(userId, (state.favoriteTools.get(userId) ?? new Set()).add(toolId));
+      },
+      removeTool: async (userId, toolId) => {
+        state.favoriteTools.get(userId)?.delete(toolId);
+      },
+      recordToolUse: async (userId, toolId, at) => {
+        const key = `${userId}/${toolId}`;
+        const current = state.recentTools.get(key);
+        state.recentTools.set(key, {
+          useCount: (current?.useCount ?? 0) + 1,
+          lastUsedAt: new Date(at.getTime()),
+        });
+      },
+      listRecentTools: async (userId, limit) =>
+        [...state.recentTools]
+          .filter(([key]) => key.startsWith(`${userId}/`))
+          .map(([key, v]) => ({ toolId: key.slice(userId.length + 1), ...copy(v) }))
+          .sort(
+            (a, b) =>
+              b.lastUsedAt.getTime() - a.lastUsedAt.getTime() || (a.toolId < b.toolId ? -1 : 1),
+          )
+          .slice(0, limit),
+    },
+
+    passwordResets: oneTimeTokens(() => state.resetTokens, stamp),
+    emailVerifications: oneTimeTokens(() => state.verifyTokens, stamp),
+
+    maintenance: {
+      purge: async (now, graceDays) => {
+        const cutoff = new Date(now.getTime() - graceDays * 86_400_000);
+        const counts = { projects: 0, users: 0, refreshTokens: 0, oneTimeTokens: 0 };
+        for (const p of [...state.projects.values()]) {
+          if (p.deletedAt !== null && p.deletedAt < cutoff) {
+            dropProject(p.id);
+            counts.projects += 1;
+          }
+        }
+        for (const u of [...state.users.values()]) {
+          if (u.deletedAt === null || u.deletedAt >= cutoff) continue;
+          for (const p of [...state.projects.values()]) if (p.ownerId === u.id) dropProject(p.id);
+          for (const [id, f] of state.folders) if (f.ownerId === u.id) state.folders.delete(id);
+          for (const [id, t] of state.tokens) if (t.userId === u.id) state.tokens.delete(id);
+          for (const [id, n] of state.notes) if (n.userId === u.id) state.notes.delete(id);
+          for (const key of [...state.progress.keys()])
+            if (key.startsWith(`${u.id}/`)) state.progress.delete(key);
+          state.attempts = state.attempts.filter((a) => a.userId !== u.id);
+          state.favoriteComponents.delete(u.id);
+          state.favoriteTools.delete(u.id);
+          for (const key of [...state.recentTools.keys()])
+            if (key.startsWith(`${u.id}/`)) state.recentTools.delete(key);
+          for (const map of [state.resetTokens, state.verifyTokens])
+            for (const [id, t] of map) if (t.userId === u.id) map.delete(id);
+          state.users.delete(u.id);
+          counts.users += 1;
+        }
+        for (const [id, t] of state.tokens) {
+          if (t.expiresAt < now) {
+            state.tokens.delete(id);
+            counts.refreshTokens += 1;
+          }
+        }
+        for (const map of [state.resetTokens, state.verifyTokens]) {
+          for (const [id, t] of map) {
+            if (t.expiresAt < now) {
+              map.delete(id);
+              counts.oneTimeTokens += 1;
+            }
+          }
+        }
+        return counts;
+      },
     },
 
     transaction: async (work) => {

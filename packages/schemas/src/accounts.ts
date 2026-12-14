@@ -56,6 +56,8 @@ export const userSchema = z.object({
   institution: z.string().nullable(),
   theme: z.enum(THEMES),
   symbolStandard: z.enum(SYMBOL_STANDARDS),
+  /** Whether the e-mail address has been confirmed by following the link sent to it. */
+  emailVerified: z.boolean(),
   createdAt: z.string(),
 });
 export type User = z.infer<typeof userSchema>;
@@ -92,3 +94,32 @@ export type DeleteAccountRequest = z.infer<typeof deleteAccountSchema>;
 /** The header that refresh and logout require, so a cross-site form cannot call them (docs/02 section 8). */
 export const CSRF_HEADER = 'x-requested-with';
 export const CSRF_HEADER_VALUE = 'eee-studio';
+
+/** A password the user is choosing is checked as a new password. The token is opaque, so only its size is bounded. */
+const emailTokenSchema = z.string().min(20).max(200);
+
+export const forgotPasswordSchema = z.strictObject({ email: emailSchema });
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordSchema>;
+
+export const resetPasswordSchema = z.strictObject({
+  token: emailTokenSchema,
+  password: newPasswordSchema,
+});
+export type ResetPasswordRequest = z.infer<typeof resetPasswordSchema>;
+
+export const verifyEmailSchema = z.strictObject({ token: emailTokenSchema });
+export type VerifyEmailRequest = z.infer<typeof verifyEmailSchema>;
+
+/** One signed-in device. `id` identifies the session for ending it; it is not a token. */
+export const sessionSchema = z.object({
+  id: z.string(),
+  /** When the device last signed in or refreshed its session. */
+  lastActiveAt: z.string(),
+  expiresAt: z.string(),
+  userAgent: z.string().nullable(),
+  /** The session this request belongs to. */
+  current: z.boolean(),
+});
+export type SessionInfo = z.infer<typeof sessionSchema>;
+
+export const sessionParamsSchema = z.strictObject({ id: z.uuid('Not a valid id.') });

@@ -58,6 +58,29 @@ const envSchema = z.object({
   MAX_PROJECTS_PER_USER: z.coerce.number().int().positive().default(500),
   MAX_VERSIONS_PER_PROJECT: z.coerce.number().int().positive().default(200),
   MAX_FOLDERS_PER_USER: z.coerce.number().int().positive().default(200),
+  MAX_RUNS_PER_PROJECT: z.coerce.number().int().positive().default(50),
+  /** The most JSON a saved result may take. A longer run must use fewer points. */
+  MAX_RESULT_BYTES: z.coerce.number().int().positive().default(2_000_000),
+  MAX_NOTES_PER_USER: z.coerce.number().int().positive().default(1000),
+  /** Reset and confirmation requests per IP in an hour (docs/05 section 2). */
+  AUTH_RESET_RATE_MAX: z.coerce.number().int().positive().default(10),
+  /** Where people reach the web app, for the links in e-mails. No trailing slash needed. */
+  APP_URL: z.url().default('http://localhost:5173'),
+  /** A mail server, for example `smtp://mailpit:1025` or `smtps://user:pass@smtp.example.com:465`. Unset: mail is not sent. */
+  SMTP_URL: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).default('EEE Circuit Studio <no-reply@localhost>'),
+  /** For development with no mail server: put the text of each dropped message in the log. Never in production. */
+  MAIL_LOG_BODY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /** Refuse passwords found in known breaches (Pwned Passwords, with only a 5-character hash prefix sent). */
+  BREACH_CHECK: z
+    .enum(['on', 'off'])
+    .default('off')
+    .transform((value) => value === 'on'),
+  /** Days a project or account stays in the trash before the purge removes it. */
+  PURGE_GRACE_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /**
    * Error tracking (NFR-14): unexpected server errors and errors reported by browsers are POSTed as JSON to this
    * URL. Unset, they are only logged.

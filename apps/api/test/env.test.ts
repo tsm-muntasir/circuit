@@ -17,6 +17,25 @@ describe('loadEnv', () => {
     expect(env.COOKIE_SECURE).toBe(true);
   });
 
+  it('has defaults for mail, the breach check, saved runs and the purge', () => {
+    const env = loadEnv({ DATABASE_URL: 'x', JWT_SECRET: 'a'.repeat(32) });
+    expect(env.APP_URL).toBe('http://localhost:5173');
+    expect(env.SMTP_URL).toBeUndefined();
+    expect(env.BREACH_CHECK).toBe(false);
+    expect(env.PURGE_GRACE_DAYS).toBe(30);
+    expect(env.MAX_RUNS_PER_PROJECT).toBe(50);
+    expect(env.MAX_NOTES_PER_USER).toBe(1000);
+  });
+
+  it('reads BREACH_CHECK and MAIL_LOG_BODY as words, and refuses a bad APP_URL or purge period', () => {
+    const base = { DATABASE_URL: 'x', JWT_SECRET: 'a'.repeat(32) };
+    expect(loadEnv({ ...base, BREACH_CHECK: 'on' }).BREACH_CHECK).toBe(true);
+    expect(loadEnv({ ...base, MAIL_LOG_BODY: 'true' }).MAIL_LOG_BODY).toBe(true);
+    expect(() => loadEnv({ ...base, BREACH_CHECK: 'maybe' })).toThrow(/BREACH_CHECK/);
+    expect(() => loadEnv({ ...base, APP_URL: 'not a url' })).toThrow(/APP_URL/);
+    expect(() => loadEnv({ ...base, PURGE_GRACE_DAYS: '0' })).toThrow(/PURGE_GRACE_DAYS/);
+  });
+
   it('refuses to start without a long enough JWT_SECRET', () => {
     expect(() => loadEnv({ DATABASE_URL: 'x' })).toThrow(/JWT_SECRET/);
     expect(() => loadEnv({ DATABASE_URL: 'x', JWT_SECRET: 'short' })).toThrow(/at least 32/);

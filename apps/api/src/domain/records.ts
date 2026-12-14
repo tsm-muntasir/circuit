@@ -18,6 +18,7 @@ export interface UserRecord {
   institution: string | null;
   theme: Theme;
   symbolStandard: SymbolStandard;
+  emailVerifiedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   lastLoginAt: Date | null;
@@ -103,4 +104,67 @@ export interface AuditRecord {
   ip: string | null;
   meta: Record<string, unknown> | null;
   createdAt: Date;
+}
+
+export type RunKind = 'dc' | 'ac' | 'ac-sweep' | 'transient' | 'theorem' | 'method';
+
+/**
+ * A saved analysis (NFR-17). It keeps the request and points at the saved version of the circuit it was made from,
+ * so the same inputs can be solved again, and it keeps the engine version that produced the result, so a different
+ * answer can be traced to a different solver.
+ */
+export interface RunRecord {
+  id: string;
+  projectId: string;
+  /** The saved version of the circuit the run was made from. Null only if that version no longer exists. */
+  versionId: string | null;
+  userId: string;
+  kind: RunKind;
+  status: 'completed' | 'failed';
+  /** The analysis request: for a transient run `{ stopTime, timeStep, initial }`, and so on. */
+  config: Record<string, unknown>;
+  result: unknown;
+  diagnostics: unknown;
+  engineVersion: string;
+  /** The result's own verification verdict. Null when the analysis has none (a failure). */
+  verified: boolean | null;
+  durationMs: number;
+  createdAt: Date;
+}
+
+/** A run without its result, for lists. */
+export type RunSummaryRecord = Omit<RunRecord, 'result'>;
+
+export interface NoteRecord {
+  id: string;
+  userId: string;
+  projectId: string | null;
+  lessonSlug: string | null;
+  title: string;
+  body: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RecentToolRecord {
+  toolId: string;
+  useCount: number;
+  lastUsedAt: Date;
+}
+
+/** A single-use token that was e-mailed (password reset, address confirmation). Only its hash is stored. */
+export interface OneTimeTokenRecord {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PurgeCounts {
+  projects: number;
+  users: number;
+  refreshTokens: number;
+  oneTimeTokens: number;
 }

@@ -4,3 +4,6 @@ export * from './schematic';
 export * from './analysis';
 export * from './accounts';
 export * from './projects';
+export * from './simulations';
+export * from './notes';
+export * from './favorites';

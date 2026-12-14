@@ -4,9 +4,16 @@ import type {
   FolderRecord,
   LessonProgressRecord,
   LessonStatus,
+  NoteRecord,
+  OneTimeTokenRecord,
   PracticeAttemptRecord,
   ProjectRecord,
+  PurgeCounts,
+  RecentToolRecord,
   RefreshTokenRecord,
+  RunKind,
+  RunRecord,
+  RunSummaryRecord,
   SymbolStandard,
   Theme,
   UserRecord,
@@ -34,6 +41,7 @@ export type UserPatch = Partial<{
   symbolStandard: SymbolStandard;
   lastLoginAt: Date;
   deletedAt: Date;
+  emailVerifiedAt: Date;
 }>;
 
 export interface UserRepository {
@@ -64,6 +72,8 @@ export interface RefreshTokenRepository {
   revokeAllForUser(userId: string, at: Date): Promise<void>;
   /** Whether the family still has a token that is neither revoked nor expired. */
   familyHasLiveToken(familyId: string, at: Date): Promise<boolean>;
+  /** Tokens that are neither revoked nor expired, oldest first. One per signed-in device. */
+  listLive(userId: string, at: Date): Promise<RefreshTokenRecord[]>;
 }
 
 export interface NewAuditEntry {
@@ -196,6 +206,95 @@ export interface LearningRepository {
   listAttempts(userId: string): Promise<PracticeAttemptRecord[]>;
 }
 
+export interface NewRun {
+  projectId: string;
+  versionId: string | null;
+  userId: string;
+  kind: RunKind;
+  status: 'completed' | 'failed';
+  config: Record<string, unknown>;
+  result: unknown;
+  diagnostics: unknown;
+  engineVersion: string;
+  verified: boolean | null;
+  durationMs: number;
+}
+
+export interface RunRepository {
+  /** Null when the project is not the owner's. */
+  create(ownerId: string, run: NewRun): Promise<RunRecord | null>;
+  /** Newest first, without results. Empty when the project is not the owner's. */
+  list(ownerId: string, projectId: string): Promise<RunSummaryRecord[]>;
+  /** Newest first across the owner's projects that are not in the trash. */
+  listRecent(ownerId: string, limit: number): Promise<RunSummaryRecord[]>;
+  get(ownerId: string, id: string): Promise<RunRecord | null>;
+  delete(ownerId: string, id: string): Promise<boolean>;
+  count(ownerId: string, projectId: string): Promise<number>;
+}
+
+export interface NewNote {
+  userId: string;
+  projectId: string | null;
+  lessonSlug: string | null;
+  title: string;
+  body: string;
+}
+
+export interface NoteRepository {
+  /** Null when `projectId` is given and is not the owner's. */
+  create(note: NewNote): Promise<NoteRecord | null>;
+  /** Newest edit first. Filters combine with "and". */
+  list(
+    userId: string,
+    filter: { projectId?: string | undefined; lessonSlug?: string | undefined },
+  ): Promise<NoteRecord[]>;
+  get(userId: string, id: string): Promise<NoteRecord | null>;
+  update(
+    userId: string,
+    id: string,
+    patch: Partial<{ title: string; body: string }>,
+  ): Promise<NoteRecord | null>;
+  delete(userId: string, id: string): Promise<boolean>;
+  count(userId: string): Promise<number>;
+}
+
+export interface FavoriteRepository {
+  listComponents(userId: string): Promise<string[]>;
+  /** Idempotent. */
+  addComponent(userId: string, componentType: string): Promise<void>;
+  removeComponent(userId: string, componentType: string): Promise<void>;
+  listTools(userId: string): Promise<string[]>;
+  addTool(userId: string, toolId: string): Promise<void>;
+  removeTool(userId: string, toolId: string): Promise<void>;
+  /** Counts a use of a tool and notes when. */
+  recordToolUse(userId: string, toolId: string, at: Date): Promise<void>;
+  /** Most recently used first. */
+  listRecentTools(userId: string, limit: number): Promise<RecentToolRecord[]>;
+}
+
+export interface NewOneTimeToken {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}
+
+export interface OneTimeTokenRepository {
+  create(token: NewOneTimeToken): Promise<OneTimeTokenRecord>;
+  findByHash(tokenHash: string): Promise<OneTimeTokenRecord | null>;
+  /** Mark it used if it was not. True only for the call that used it, so a link cannot be used twice. */
+  consume(id: string, at: Date): Promise<boolean>;
+  /** Used or not, tokens of this user are no longer needed: remove them all. */
+  deleteForUser(userId: string): Promise<void>;
+}
+
+export interface MaintenanceRepository {
+  /**
+   * Remove what has outlived its time: projects and accounts in the trash for more than `graceDays`, and tokens
+   * that have expired. Revoked refresh tokens that have not expired are kept, because reuse detection needs them.
+   */
+  purge(now: Date, graceDays: number): Promise<PurgeCounts>;
+}
+
 export interface Store {
   users: UserRepository;
   refreshTokens: RefreshTokenRepository;
@@ -204,6 +303,12 @@ export interface Store {
   versions: VersionRepository;
   folders: FolderRepository;
   learning: LearningRepository;
+  runs: RunRepository;
+  notes: NoteRepository;
+  favorites: FavoriteRepository;
+  passwordResets: OneTimeTokenRepository;
+  emailVerifications: OneTimeTokenRepository;
+  maintenance: MaintenanceRepository;
   /** Run several writes so that either all happen or none do. */
   transaction<T>(work: (store: Store) => Promise<T>): Promise<T>;
 }

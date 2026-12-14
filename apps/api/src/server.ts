@@ -1,6 +1,8 @@
 import { createInlineRunner, createWorkerPool } from './analysis/pool';
 import { createApp } from './app';
+import { createLogMailer, createSmtpMailer } from './mail/mailer';
 import { createWebhookReporter, noopReporter } from './observability/errorReporter';
+import { createPwnedPasswordCheck, noPasswordCheck } from './security/breach';
 import { loadEnv } from './config/env';
 import type { Env } from './config/env';
 import { createPrismaClient } from './db/prisma';
@@ -42,6 +44,11 @@ const app = createApp({
   store: createPrismaStore(prisma),
   analysis,
   errorReporter,
+  mailer:
+    env.SMTP_URL === undefined
+      ? createLogMailer(logger, { logBody: env.MAIL_LOG_BODY })
+      : createSmtpMailer(env.SMTP_URL, env.MAIL_FROM),
+  passwordCheck: env.BREACH_CHECK ? createPwnedPasswordCheck({ logger }) : noPasswordCheck,
 });
 
 const server = app.listen(env.PORT, () => {

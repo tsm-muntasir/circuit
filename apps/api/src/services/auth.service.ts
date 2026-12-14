@@ -2,10 +2,13 @@ import type { LoginRequest, RegisterRequest } from '@eee/schemas';
 import { randomUUID } from 'node:crypto';
 import type { UserRecord } from '../domain/records';
 import type { Store } from '../repositories/store';
+import { noPasswordCheck } from '../security/breach';
+import type { PasswordCheck } from '../security/breach';
 import { dummyHash, hashPassword, needsRehash, verifyPassword } from '../security/password';
 import type { AccessTokenSigner } from '../security/tokens';
 import { newOpaqueToken, sha256 } from '../security/tokens';
 import { AppError } from '../utils/errors';
+import { breachedPassword } from './breached';
 
 /**
  * Sign-in, sessions and refresh-token rotation (docs/02-architecture.md section 8).
@@ -33,6 +36,10 @@ export interface AuthOptions {
   now?: () => Date;
   /** How the login delay waits. Tests replace it so they do not sleep. */
   sleep?: (ms: number) => Promise<void>;
+  /** Refuses passwords found in known breaches. Off unless given. */
+  passwords?: PasswordCheck;
+  /** Called after an account is created, for example to send the confirmation mail. Must not throw. */
+  afterRegister?: (user: UserRecord) => void;
 }
 
 /** Failed logins on one account within this window slow down further attempts. */
@@ -63,6 +70,8 @@ export class AuthService {
   private readonly refreshTtlMs: number;
   private readonly now: () => Date;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly passwords: PasswordCheck;
+  private readonly afterRegister: (user: UserRecord) => void;
 
   constructor(store: Store, signer: AccessTokenSigner, options: AuthOptions) {
     this.store = store;
@@ -70,6 +79,8 @@ export class AuthService {
     this.refreshTtlMs = options.refreshTokenTtlDays * 24 * 60 * 60 * 1000;
     this.now = options.now ?? (() => new Date());
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.passwords = options.passwords ?? noPasswordCheck;
+    this.afterRegister = options.afterRegister ?? (() => undefined);
   }
 
   /**
@@ -78,6 +89,7 @@ export class AuthService {
    * instead (docs/05 section 2).
    */
   async register(input: RegisterRequest, meta: RequestMeta): Promise<Session> {
+    if ((await this.passwords.breachCount(input.password)) > 0) throw breachedPassword('password');
     const passwordHash = await hashPassword(input.password);
     const created = await this.store.users.create({
       email: input.email,
@@ -91,6 +103,7 @@ export class AuthService {
       );
     }
     await this.store.audit.record({ userId: created.id, action: 'auth.register', ip: meta.ip });
+    this.afterRegister(created);
     return this.startSession(created, meta, randomUUID());
   }
 
@@ -208,4 +221,80 @@ export class AuthService {
   async confirmPassword(user: UserRecord, password: string): Promise<boolean> {
     return verifyPassword(password, user.passwordHash);
   }
+
+  /**
+   * The devices signed in to this account. A device is one family of refresh tokens, and only the live token of each
+   * family is listed. `currentRawToken` is the refresh cookie of this request, if it sent one.
+   */
+  async listSessions(
+    user: UserRecord,
+    currentRawToken: string | undefined,
+  ): Promise<SessionView[]> {
+    const live = await this.store.refreshTokens.listLive(user.id, this.now());
+    const currentFamily = await this.familyOf(currentRawToken);
+    const byFamily = new Map<string, SessionView>();
+    for (const token of live) {
+      const existing = byFamily.get(token.familyId);
+      // Two tokens can be live at once for a moment while two tabs refresh: show the device once.
+      if (existing !== undefined && existing.lastActiveAt >= token.createdAt) continue;
+      byFamily.set(token.familyId, {
+        id: token.familyId,
+        lastActiveAt: token.createdAt,
+        expiresAt: token.expiresAt,
+        userAgent: token.userAgent,
+        current: token.familyId === currentFamily,
+      });
+    }
+    return [...byFamily.values()].sort(
+      (a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime(),
+    );
+  }
+
+  /** Sign one device out. 404 when the id is not one of this user's sessions. */
+  async endSession(user: UserRecord, familyId: string, meta: RequestMeta): Promise<void> {
+    const live = await this.store.refreshTokens.listLive(user.id, this.now());
+    if (!live.some((t) => t.familyId === familyId))
+      throw AppError.notFound('There is no such session.');
+    await this.store.refreshTokens.revokeFamily(familyId, this.now());
+    await this.store.audit.record({ userId: user.id, action: 'auth.session_ended', ip: meta.ip });
+  }
+
+  /** Sign out every device except the one making the request. Returns how many were ended. */
+  async endOtherSessions(
+    user: UserRecord,
+    currentRawToken: string | undefined,
+    meta: RequestMeta,
+  ): Promise<number> {
+    const keep = await this.familyOf(currentRawToken);
+    const at = this.now();
+    const families = new Set(
+      (await this.store.refreshTokens.listLive(user.id, at)).map((t) => t.familyId),
+    );
+    let ended = 0;
+    for (const familyId of families) {
+      if (familyId === keep) continue;
+      await this.store.refreshTokens.revokeFamily(familyId, at);
+      ended += 1;
+    }
+    if (ended > 0)
+      await this.store.audit.record({
+        userId: user.id,
+        action: 'auth.sessions_ended',
+        ip: meta.ip,
+      });
+    return ended;
+  }
+
+  private async familyOf(rawToken: string | undefined): Promise<string | undefined> {
+    if (rawToken === undefined || rawToken === '') return undefined;
+    return (await this.store.refreshTokens.findByHash(sha256(rawToken)))?.familyId;
+  }
+}
+
+export interface SessionView {
+  id: string;
+  lastActiveAt: Date;
+  expiresAt: Date;
+  userAgent: string | null;
+  current: boolean;
 }

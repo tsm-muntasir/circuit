@@ -499,5 +499,365 @@ for (const harness of harnesses) {
         expect((await store.projects.get(ann.id, p.id))?.name).toBe('kept');
       });
     });
+
+    const newRun = (projectId: string, userId: string, extra: Record<string, unknown> = {}) => ({
+      projectId,
+      versionId: null,
+      userId,
+      kind: 'transient' as const,
+      status: 'completed' as const,
+      config: { stopTime: 0.005, timeStep: 2e-5, initial: 'zero' },
+      result: { status: 'ok', samples: [1, 2, 3] },
+      diagnostics: [],
+      engineVersion: '0.0.1',
+      verified: true,
+      durationMs: 12,
+      ...extra,
+    });
+
+    describe('saved runs', () => {
+      it('stores a run and returns it whole, with the engine version and the request', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const run = await store.runs.create(ann.id, newRun(p.id, ann.id));
+        expect(run).toMatchObject({
+          kind: 'transient',
+          status: 'completed',
+          engineVersion: '0.0.1',
+          verified: true,
+          config: { stopTime: 0.005, timeStep: 2e-5, initial: 'zero' },
+          result: { status: 'ok', samples: [1, 2, 3] },
+        });
+        expect(await store.runs.get(ann.id, run!.id)).toEqual(run);
+      });
+
+      it('lists newest first without the result, and counts', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const first = await store.runs.create(ann.id, newRun(p.id, ann.id, { kind: 'dc' }));
+        await pause();
+        const second = await store.runs.create(ann.id, newRun(p.id, ann.id));
+        const list = await store.runs.list(ann.id, p.id);
+        expect(list.map((r) => r.id)).toEqual([second!.id, first!.id]);
+        expect(list[0]).not.toHaveProperty('result');
+        expect(list[0]!.config).toEqual(second!.config);
+        expect(await store.runs.count(ann.id, p.id)).toBe(2);
+      });
+
+      it('keeps a failed run with its diagnostics and no verdict', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const run = await store.runs.create(
+          ann.id,
+          newRun(p.id, ann.id, {
+            status: 'failed',
+            result: null,
+            verified: null,
+            diagnostics: [{ code: 'E_NO_GROUND', severity: 'error', message: 'no ground' }],
+          }),
+        );
+        expect(run).toMatchObject({ status: 'failed', result: null, verified: null });
+        expect((run!.diagnostics as { code: string }[])[0]!.code).toBe('E_NO_GROUND');
+      });
+
+      it('lists recent runs across projects, leaving out projects in the trash', async () => {
+        const ann = await user();
+        const a = await project(ann.id, 'A');
+        const b = await project(ann.id, 'B');
+        await store.runs.create(ann.id, newRun(a.id, ann.id));
+        await pause();
+        const inB = await store.runs.create(ann.id, newRun(b.id, ann.id));
+        expect((await store.runs.listRecent(ann.id, 5))[0]!.id).toBe(inB!.id);
+        expect(await store.runs.listRecent(ann.id, 1)).toHaveLength(1);
+        await store.projects.setTrashed(ann.id, b.id, new Date());
+        const recent = await store.runs.listRecent(ann.id, 5);
+        expect(recent.every((r) => r.projectId === a.id)).toBe(true);
+      });
+
+      it('never shows or changes another user’s runs', async () => {
+        const ann = await user();
+        const bob = await user('bob@example.com');
+        const p = await project(ann.id);
+        const run = await store.runs.create(ann.id, newRun(p.id, ann.id));
+        expect(await store.runs.create(bob.id, newRun(p.id, bob.id))).toBeNull();
+        expect(await store.runs.get(bob.id, run!.id)).toBeNull();
+        expect(await store.runs.list(bob.id, p.id)).toEqual([]);
+        expect(await store.runs.count(bob.id, p.id)).toBe(0);
+        expect(await store.runs.delete(bob.id, run!.id)).toBe(false);
+        expect(await store.runs.delete(ann.id, run!.id)).toBe(true);
+        expect(await store.runs.get(ann.id, run!.id)).toBeNull();
+      });
+
+      it('goes with its project when the project is deleted for good', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const run = await store.runs.create(ann.id, newRun(p.id, ann.id));
+        await store.projects.purge(ann.id, p.id);
+        expect(await store.runs.get(ann.id, run!.id)).toBeNull();
+      });
+    });
+
+    describe('notes', () => {
+      const noteOf = (userId: string, extra: Record<string, unknown> = {}) => ({
+        userId,
+        projectId: null,
+        lessonSlug: null,
+        title: 'T',
+        body: 'B',
+        ...extra,
+      });
+
+      it('creates, reads, edits and deletes', async () => {
+        const ann = await user();
+        const note = await store.notes.create(noteOf(ann.id));
+        expect(note).toMatchObject({ title: 'T', body: 'B', projectId: null });
+        await pause();
+        const edited = await store.notes.update(ann.id, note!.id, { body: 'B2' });
+        expect(edited).toMatchObject({ title: 'T', body: 'B2' });
+        expect(edited!.updatedAt.getTime()).toBeGreaterThan(note!.updatedAt.getTime());
+        expect(await store.notes.count(ann.id)).toBe(1);
+        expect(await store.notes.delete(ann.id, note!.id)).toBe(true);
+        expect(await store.notes.get(ann.id, note!.id)).toBeNull();
+      });
+
+      it('filters by project and lesson, most recently edited first', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const onLesson = await store.notes.create(noteOf(ann.id, { lessonSlug: 'thevenin' }));
+        await pause();
+        const onProject = await store.notes.create(noteOf(ann.id, { projectId: p.id }));
+        expect((await store.notes.list(ann.id, {})).map((n) => n.id)).toEqual([
+          onProject!.id,
+          onLesson!.id,
+        ]);
+        expect(
+          (await store.notes.list(ann.id, { lessonSlug: 'thevenin' })).map((n) => n.id),
+        ).toEqual([onLesson!.id]);
+        expect((await store.notes.list(ann.id, { projectId: p.id })).map((n) => n.id)).toEqual([
+          onProject!.id,
+        ]);
+      });
+
+      it('refuses a note on someone else’s project, and never shows another user’s notes', async () => {
+        const ann = await user();
+        const bob = await user('bob@example.com');
+        const p = await project(ann.id);
+        expect(await store.notes.create(noteOf(bob.id, { projectId: p.id }))).toBeNull();
+        const note = await store.notes.create(noteOf(ann.id));
+        expect(await store.notes.get(bob.id, note!.id)).toBeNull();
+        expect(await store.notes.update(bob.id, note!.id, { title: 'x' })).toBeNull();
+        expect(await store.notes.delete(bob.id, note!.id)).toBe(false);
+        expect(await store.notes.list(bob.id, {})).toEqual([]);
+      });
+
+      it('survives its project being deleted, but no longer belongs to it', async () => {
+        const ann = await user();
+        const p = await project(ann.id);
+        const note = await store.notes.create(noteOf(ann.id, { projectId: p.id }));
+        await store.projects.purge(ann.id, p.id);
+        expect((await store.notes.get(ann.id, note!.id))?.projectId).toBeNull();
+      });
+    });
+
+    describe('favourites and recent tools', () => {
+      it('adds and removes favourite components and tools, ignoring repeats', async () => {
+        const ann = await user();
+        await store.favorites.addComponent(ann.id, 'resistor');
+        await store.favorites.addComponent(ann.id, 'resistor');
+        await store.favorites.addComponent(ann.id, 'capacitor');
+        expect(await store.favorites.listComponents(ann.id)).toEqual(['capacitor', 'resistor']);
+        await store.favorites.removeComponent(ann.id, 'capacitor');
+        await store.favorites.removeComponent(ann.id, 'capacitor');
+        expect(await store.favorites.listComponents(ann.id)).toEqual(['resistor']);
+
+        await store.favorites.addTool(ann.id, 'calc.ohm');
+        await store.favorites.addTool(ann.id, 'calc.ohm');
+        expect(await store.favorites.listTools(ann.id)).toEqual(['calc.ohm']);
+        await store.favorites.removeTool(ann.id, 'calc.ohm');
+        expect(await store.favorites.listTools(ann.id)).toEqual([]);
+      });
+
+      it('keeps each user’s favourites apart', async () => {
+        const ann = await user();
+        const bob = await user('bob@example.com');
+        await store.favorites.addTool(ann.id, 'calc.ohm');
+        expect(await store.favorites.listTools(bob.id)).toEqual([]);
+      });
+
+      it('counts tool uses and lists the most recent first', async () => {
+        const ann = await user();
+        await store.favorites.recordToolUse(ann.id, 'calc.ohm', new Date('2026-01-01T10:00:00Z'));
+        await store.favorites.recordToolUse(ann.id, 'calc.rc', new Date('2026-01-01T11:00:00Z'));
+        await store.favorites.recordToolUse(ann.id, 'calc.ohm', new Date('2026-01-01T12:00:00Z'));
+        const recent = await store.favorites.listRecentTools(ann.id, 5);
+        expect(recent.map((r) => [r.toolId, r.useCount])).toEqual([
+          ['calc.ohm', 2],
+          ['calc.rc', 1],
+        ]);
+        expect(await store.favorites.listRecentTools(ann.id, 1)).toHaveLength(1);
+      });
+    });
+
+    describe('one-time tokens', () => {
+      for (const kind of ['passwordResets', 'emailVerifications'] as const) {
+        it(`${kind}: finds by hash, can be used once, and is removed with the user's others`, async () => {
+          const ann = await user();
+          const expiresAt = new Date(Date.now() + 3_600_000);
+          const token = await store[kind].create({
+            userId: ann.id,
+            tokenHash: `${kind}-h1`,
+            expiresAt,
+          });
+          expect(token.usedAt).toBeNull();
+          expect((await store[kind].findByHash(`${kind}-h1`))?.id).toBe(token.id);
+          expect(await store[kind].findByHash('nope')).toBeNull();
+          expect(await store[kind].consume(token.id, new Date())).toBe(true);
+          expect(await store[kind].consume(token.id, new Date())).toBe(false);
+          expect((await store[kind].findByHash(`${kind}-h1`))?.usedAt).not.toBeNull();
+          await store[kind].deleteForUser(ann.id);
+          expect(await store[kind].findByHash(`${kind}-h1`)).toBeNull();
+        });
+      }
+
+      it('keeps reset tokens and verification tokens in separate tables', async () => {
+        const ann = await user();
+        const expiresAt = new Date(Date.now() + 3_600_000);
+        await store.passwordResets.create({ userId: ann.id, tokenHash: 'same', expiresAt });
+        expect(await store.emailVerifications.findByHash('same')).toBeNull();
+      });
+    });
+
+    describe('signed-in devices', () => {
+      it('lists live refresh tokens, oldest first, leaving out revoked and expired ones', async () => {
+        const ann = await user();
+        const now = new Date();
+        const mk = (n: number, expiresAt: Date) =>
+          store.refreshTokens.create({
+            userId: ann.id,
+            familyId: crypto.randomUUID(),
+            tokenHash: `t${n}`,
+            expiresAt,
+            userAgent: `UA ${n}`,
+          });
+        const live1 = await mk(1, new Date(now.getTime() + 86_400_000));
+        await pause();
+        const live2 = await mk(2, new Date(now.getTime() + 86_400_000));
+        const revoked = await mk(3, new Date(now.getTime() + 86_400_000));
+        await store.refreshTokens.revoke(revoked.id, now);
+        await mk(4, new Date(now.getTime() - 1000));
+        const live = await store.refreshTokens.listLive(ann.id, now);
+        expect(live.map((t) => t.id)).toEqual([live1.id, live2.id]);
+        expect(live[0]!.userAgent).toBe('UA 1');
+      });
+    });
+
+    describe('verified address', () => {
+      it('starts unverified and records when it was confirmed', async () => {
+        const ann = await user();
+        expect(ann.emailVerifiedAt).toBeNull();
+        const at = new Date('2026-02-01T00:00:00.000Z');
+        expect(
+          (await store.users.update(ann.id, { emailVerifiedAt: at }))?.emailVerifiedAt,
+        ).toEqual(at);
+      });
+    });
+
+    describe('purging what has outlived its time', () => {
+      const DAY = 86_400_000;
+
+      it('removes projects trashed for more than the grace period, and what hangs off them', async () => {
+        const ann = await user();
+        const now = new Date('2026-06-30T00:00:00.000Z');
+        const old = await project(ann.id, 'old');
+        const recent = await project(ann.id, 'recent');
+        const live = await project(ann.id, 'live');
+        const run = await store.runs.create(ann.id, newRun(old.id, ann.id));
+        await store.projects.setTrashed(ann.id, old.id, new Date(now.getTime() - 31 * DAY));
+        await store.projects.setTrashed(ann.id, recent.id, new Date(now.getTime() - 29 * DAY));
+        const counts = await store.maintenance.purge(now, 30);
+        expect(counts.projects).toBe(1);
+        expect(await store.projects.get(ann.id, old.id, { includeTrashed: true })).toBeNull();
+        expect(await store.runs.get(ann.id, run!.id)).toBeNull();
+        expect(
+          await store.projects.get(ann.id, recent.id, { includeTrashed: true }),
+        ).not.toBeNull();
+        expect(await store.projects.get(ann.id, live.id)).not.toBeNull();
+      });
+
+      it('removes accounts deleted more than the grace period ago, with everything they owned', async () => {
+        const gone = await user('gone@example.com');
+        const kept = await user('kept@example.com');
+        const now = new Date('2026-06-30T00:00:00.000Z');
+        const p = await project(gone.id);
+        await store.notes.create({
+          userId: gone.id,
+          projectId: null,
+          lessonSlug: null,
+          title: 'n',
+          body: 'b',
+        });
+        await store.favorites.addTool(gone.id, 'calc.ohm');
+        await store.users.update(gone.id, { deletedAt: new Date(now.getTime() - 31 * DAY) });
+        await store.users.update(kept.id, { deletedAt: new Date(now.getTime() - 5 * DAY) });
+        const counts = await store.maintenance.purge(now, 30);
+        expect(counts.users).toBe(1);
+        expect(await store.users.findById(gone.id)).toBeNull();
+        expect(await store.projects.get(gone.id, p.id, { includeTrashed: true })).toBeNull();
+        expect(await store.notes.count(gone.id)).toBe(0);
+        expect(await store.users.findById(kept.id)).not.toBeNull();
+      });
+
+      it('removes expired tokens only; a revoked token that has not expired is kept for reuse detection', async () => {
+        const ann = await user();
+        const now = new Date('2026-06-30T00:00:00.000Z');
+        const family = crypto.randomUUID();
+        const mk = (hash: string, expiresAt: Date) =>
+          store.refreshTokens.create({
+            userId: ann.id,
+            familyId: family,
+            tokenHash: hash,
+            expiresAt,
+            userAgent: null,
+          });
+        const expired = await mk('expired', new Date(now.getTime() - DAY));
+        const revoked = await mk('revoked', new Date(now.getTime() + DAY));
+        await store.refreshTokens.revoke(revoked.id, now);
+        await mk('live', new Date(now.getTime() + DAY));
+        await store.passwordResets.create({
+          userId: ann.id,
+          tokenHash: 'r-old',
+          expiresAt: new Date(now.getTime() - 1),
+        });
+        await store.emailVerifications.create({
+          userId: ann.id,
+          tokenHash: 'v-old',
+          expiresAt: new Date(now.getTime() - 1),
+        });
+        await store.passwordResets.create({
+          userId: ann.id,
+          tokenHash: 'r-new',
+          expiresAt: new Date(now.getTime() + DAY),
+        });
+        const counts = await store.maintenance.purge(now, 30);
+        expect(counts).toMatchObject({ refreshTokens: 1, oneTimeTokens: 2 });
+        expect(await store.refreshTokens.findByHash('expired')).toBeNull();
+        expect((await store.refreshTokens.findByHash('revoked'))?.id).toBe(revoked.id);
+        expect(await store.refreshTokens.findByHash('live')).not.toBeNull();
+        expect(await store.passwordResets.findByHash('r-old')).toBeNull();
+        expect(await store.passwordResets.findByHash('r-new')).not.toBeNull();
+        expect(expired.id).toBeTruthy();
+      });
+
+      it('does nothing when nothing is due', async () => {
+        const ann = await user();
+        await project(ann.id);
+        expect(await store.maintenance.purge(new Date(), 30)).toEqual({
+          projects: 0,
+          users: 0,
+          refreshTokens: 0,
+          oneTimeTokens: 0,
+        });
+      });
+    });
   });
 }

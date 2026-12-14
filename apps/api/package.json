@@ -15,7 +15,8 @@
     "prisma:validate": "dotenv -e ../../.env.example -- prisma validate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "purge": "tsx --env-file-if-exists=../../.env src/purge.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
@@ -24,6 +25,7 @@
     "express-rate-limit": "^8.0.0",
     "helmet": "^8.1.0",
     "jose": "^6.1.0",
+    "nodemailer": "^10.0.0",
     "pino": "^9.9.0",
     "pino-http": "^10.5.0",
     "prisma": "^6.19.0",

@@ -6,6 +6,10 @@ import { pinoHttp } from 'pino-http';
 import { API_PREFIX } from './config/constants';
 import type { Env } from './config/env';
 import { createAccountController } from './controllers/account.controller';
+import { createFavoriteController } from './controllers/favorite.controller';
+import { createNoteController } from './controllers/note.controller';
+import { createRecoveryController } from './controllers/recovery.controller';
+import { createSimulationController } from './controllers/simulation.controller';
 import { createAnalysisController } from './controllers/analysis.controller';
 import { createAuthController } from './controllers/auth.controller';
 import { createLearningController } from './controllers/learning.controller';
@@ -22,11 +26,17 @@ import { createAccessTokenSigner } from './security/tokens';
 import { AccountService } from './services/account.service';
 import { AuthService } from './services/auth.service';
 import { FolderService } from './services/folder.service';
+import { FavoriteService } from './services/favorite.service';
 import { LearningService } from './services/learning.service';
+import { NoteService } from './services/note.service';
+import { RecoveryService } from './services/recovery.service';
+import { SimulationService } from './services/simulation.service';
 import { ProjectService } from './services/project.service';
 import { createApiRouter } from './routes';
 import { createInlineRunner, type AnalysisRunner } from './analysis/pool';
 import { type ErrorReporter, noopReporter } from './observability/errorReporter';
+import { createLogMailer, type Mailer } from './mail/mailer';
+import { noPasswordCheck, type PasswordCheck } from './security/breach';
 import { AnalysisService } from './services/analysis.service';
 import { HealthService } from './services/health.service';
 import { jsonReplacer } from './utils/json';
@@ -51,6 +61,11 @@ export type AppConfig = Pick<
   | 'MAX_PROJECTS_PER_USER'
   | 'MAX_VERSIONS_PER_PROJECT'
   | 'MAX_FOLDERS_PER_USER'
+  | 'MAX_RUNS_PER_PROJECT'
+  | 'MAX_RESULT_BYTES'
+  | 'MAX_NOTES_PER_USER'
+  | 'AUTH_RESET_RATE_MAX'
+  | 'APP_URL'
 >;
 
 export interface AppDependencies {
@@ -69,6 +84,10 @@ export interface AppDependencies {
   analysis?: AnalysisRunner;
   /** Where unexpected errors are reported (NFR-14). server.ts passes a webhook reporter when one is set up. */
   errorReporter?: ErrorReporter;
+  /** Sends e-mail. Without one, messages are dropped with a log line saying so. */
+  mailer?: Mailer;
+  /** Refuses breached passwords. Without one, no password is refused for that reason. */
+  passwordCheck?: PasswordCheck;
 }
 
 /**
@@ -84,6 +103,8 @@ export function createApp({
   sleep,
   analysis = createInlineRunner({ maxNodes: config.ANALYSIS_MAX_NODES }),
   errorReporter = noopReporter,
+  mailer = createLogMailer(logger),
+  passwordCheck = noPasswordCheck,
 }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -107,42 +128,73 @@ export function createApp({
 
   const healthService = new HealthService(healthRepository);
   const signer = createAccessTokenSigner(config.JWT_SECRET, config.ACCESS_TOKEN_TTL_SECONDS, now);
+  const recovery = new RecoveryService(store, mailer, passwordCheck, {
+    appUrl: config.APP_URL,
+    logger,
+    now,
+  });
   const auth = new AuthService(store, signer, {
     refreshTokenTtlDays: config.REFRESH_TOKEN_TTL_DAYS,
     now,
+    passwords: passwordCheck,
+    // The confirmation mail goes out in the background and never holds up, or fails, a registration.
+    afterRegister: (user) => {
+      recovery.sendVerification(user).catch((error: unknown) => {
+        logger.warn({ err: error }, 'Could not send the confirmation mail');
+      });
+    },
     ...(sleep !== undefined && { sleep }),
   });
   const cookie = { secure: config.COOKIE_SECURE };
+  const analysisService = new AnalysisService(
+    { maxTransientSteps: config.ANALYSIS_MAX_TRANSIENT_STEPS },
+    analysis,
+  );
+  const projectService = new ProjectService(
+    store,
+    {
+      maxProjects: config.MAX_PROJECTS_PER_USER,
+      maxVersions: config.MAX_VERSIONS_PER_PROJECT,
+    },
+    now,
+  );
   app.use(
     API_PREFIX,
     createApiRouter({
       health: createHealthController(healthService),
-      analysis: createAnalysisController(
-        new AnalysisService({ maxTransientSteps: config.ANALYSIS_MAX_TRANSIENT_STEPS }, analysis),
-      ),
+      analysis: createAnalysisController(analysisService),
       analysisLimiter: createRateLimiter({ windowMs: 60_000, max: config.ANALYSIS_RATE_LIMIT_MAX }),
       accounts: {
         auth: createAuthController(auth, cookie),
-        account: createAccountController(new AccountService(store, auth, now), cookie),
-        projects: createProjectController(
-          new ProjectService(
-            store,
-            {
-              maxProjects: config.MAX_PROJECTS_PER_USER,
-              maxVersions: config.MAX_VERSIONS_PER_PROJECT,
-            },
-            now,
-          ),
+        account: createAccountController(
+          new AccountService(store, auth, now, passwordCheck),
+          cookie,
         ),
+        projects: createProjectController(projectService),
         folders: createFolderController(
           new FolderService(store, { maxFolders: config.MAX_FOLDERS_PER_USER, maxDepth: 8 }, now),
         ),
         learning: createLearningController(new LearningService(store, now)),
+        recovery: createRecoveryController(recovery, auth),
+        simulations: createSimulationController(
+          new SimulationService(store, projectService, analysisService, {
+            maxRunsPerProject: config.MAX_RUNS_PER_PROJECT,
+            maxResultBytes: config.MAX_RESULT_BYTES,
+          }),
+        ),
+        notes: createNoteController(
+          new NoteService(store, { maxNotesPerUser: config.MAX_NOTES_PER_USER }),
+        ),
+        favorites: createFavoriteController(new FavoriteService(store), now),
         requireAuth: requireAuth(auth),
         loginLimiter: createRateLimiter({ windowMs: 15 * 60_000, max: config.AUTH_LOGIN_RATE_MAX }),
         registerLimiter: createRateLimiter({
           windowMs: 60 * 60_000,
           max: config.AUTH_REGISTER_RATE_MAX,
+        }),
+        resetLimiter: createRateLimiter({
+          windowMs: 60 * 60_000,
+          max: config.AUTH_RESET_RATE_MAX,
         }),
       },
       observability: {

@@ -1,18 +1,26 @@
 import type {
   Folder,
   LessonProgress,
+  Note,
   ProjectDetail,
   ProjectSummary,
+  RunDetail,
+  RunSummary,
+  SessionInfo,
   User,
   VersionSummary,
 } from '@eee/schemas';
 import type {
   FolderRecord,
   LessonProgressRecord,
+  NoteRecord,
   ProjectRecord,
+  RunRecord,
+  RunSummaryRecord,
   UserRecord,
   VersionRecord,
 } from '../domain/records';
+import type { SessionView } from './auth.service';
 
 /** Records to response bodies. A password hash, an owner id or a token never leaves the server. */
 
@@ -25,6 +33,7 @@ export function toUserDto(user: UserRecord): User {
     institution: user.institution,
     theme: user.theme,
     symbolStandard: user.symbolStandard,
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -75,5 +84,46 @@ export function toProgressDto(progress: LessonProgressRecord): LessonProgress {
     lastStepIndex: progress.lastStepIndex,
     completedAt: progress.completedAt === null ? null : progress.completedAt.toISOString(),
     updatedAt: progress.updatedAt.toISOString(),
+  };
+}
+
+export function toRunSummary(run: RunSummaryRecord): RunSummary {
+  return {
+    id: run.id,
+    projectId: run.projectId,
+    versionId: run.versionId,
+    kind: run.kind,
+    status: run.status,
+    verified: run.verified,
+    engineVersion: run.engineVersion,
+    durationMs: run.durationMs,
+    createdAt: run.createdAt.toISOString(),
+    config: run.config,
+  };
+}
+
+export function toRunDetail(run: RunRecord): RunDetail {
+  return { ...toRunSummary(run), result: run.result, diagnostics: run.diagnostics };
+}
+
+export function toNoteDto(note: NoteRecord): Note {
+  return {
+    id: note.id,
+    projectId: note.projectId,
+    lessonSlug: note.lessonSlug,
+    title: note.title,
+    body: note.body,
+    createdAt: note.createdAt.toISOString(),
+    updatedAt: note.updatedAt.toISOString(),
+  };
+}
+
+export function toSessionDto(session: SessionView): SessionInfo {
+  return {
+    id: session.id,
+    lastActiveAt: session.lastActiveAt.toISOString(),
+    expiresAt: session.expiresAt.toISOString(),
+    userAgent: session.userAgent,
+    current: session.current,
   };
 }

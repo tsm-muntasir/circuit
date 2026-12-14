@@ -39,6 +39,31 @@ me=$(curl -fsS "$BASE_URL/api/v1/users/me" -H "Authorization: Bearer $token")
 echo "$me" | jq -e --arg email "$email" '.. | objects | select(has("email")) | .email == $email' >/dev/null ||
   fail "/users/me did not return the new account: $me"
 
+echo "A forgotten password can be reset with the mailed link (this needs the mail server)"
+MAIL_URL="${MAIL_URL:-http://localhost:8025}"
+new_password="smoke-reset-password-2"
+curl -fsS -X POST "$BASE_URL/api/v1/auth/forgot-password" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$email\"}" >/dev/null || fail "forgot-password failed"
+message_id=""
+for attempt in $(seq 1 30); do
+  message_id=$(curl -fsS "$MAIL_URL/api/v1/messages" |
+    jq -r --arg email "$email" '[.messages[] | select(.Subject | test("Reset")) | select(any(.To[]; .Address == $email))][0].ID // empty')
+  [ -n "$message_id" ] && break
+  sleep 1
+done
+[ -n "$message_id" ] || fail "no reset mail arrived in the mail server"
+reset_token=$(curl -fsS "$MAIL_URL/api/v1/message/$message_id" | jq -r '.Text' | grep -o 'token=[A-Za-z0-9_-]*' | head -n 1 | cut -d= -f2)
+[ -n "$reset_token" ] || fail "no link in the reset mail"
+curl -fsS -X POST "$BASE_URL/api/v1/auth/reset-password" -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$reset_token\",\"password\":\"$new_password\"}" >/dev/null || fail "reset-password failed"
+relogin=$(curl -fsS -X POST "$BASE_URL/api/v1/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$email\",\"password\":\"$new_password\"}")
+echo "$relogin" | jq -e '.accessToken | length > 20' >/dev/null || fail "cannot sign in with the new password: $relogin"
+if curl -fsS -X POST "$BASE_URL/api/v1/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$email\",\"password\":\"smoke-test-password-1\"}" >/dev/null 2>&1; then
+  fail "the old password still works after a reset"
+fi
+
 echo "Security headers are set on the app and on its assets"
 asset=$(curl -fsS "$BASE_URL/" | grep -o '/assets/[^"]*\.js' | head -n 1)
 [ -n "$asset" ] || fail "index.html references no script under /assets"

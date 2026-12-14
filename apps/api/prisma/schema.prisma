@@ -67,6 +67,7 @@ model User {
 
   refreshTokens      RefreshToken[]
   passwordResets     PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
   folders            Folder[]
   projects           Project[]
   versions           CircuitVersion[]
@@ -97,6 +98,19 @@ model RefreshToken {
 }
 
 model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Single-use token e-mailed to confirm an address. Stored as a SHA-256 hash, like refresh tokens.
+model EmailVerificationToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   tokenHash String    @unique
@@ -173,6 +187,7 @@ model SimulationRun {
   config        Json // analysis request (method, ports, frequency, time step, ...)
   result        Json? // numeric results plus solution trace
   diagnostics   Json? // structured errors and warnings
+  verified      Boolean? // the result's own verification verdict, kept here so lists need not read the result
   engineVersion String // so results can be traced to the exact solver build
   durationMs    Int
   createdAt     DateTime        @default(now())

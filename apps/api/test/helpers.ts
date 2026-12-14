@@ -1,6 +1,8 @@
 import { pino } from 'pino';
 import type { AnalysisRunner } from '../src/analysis/pool';
+import type { Mailer } from '../src/mail/mailer';
 import type { ErrorReporter } from '../src/observability/errorReporter';
+import type { PasswordCheck } from '../src/security/breach';
 import { createApp } from '../src/app';
 import type { AppConfig } from '../src/app';
 import type { HealthRepository } from '../src/repositories/health.repository';
@@ -25,6 +27,11 @@ export const testConfig: AppConfig = {
   MAX_PROJECTS_PER_USER: 500,
   MAX_VERSIONS_PER_PROJECT: 200,
   MAX_FOLDERS_PER_USER: 200,
+  MAX_RUNS_PER_PROJECT: 50,
+  MAX_RESULT_BYTES: 2_000_000,
+  MAX_NOTES_PER_USER: 1000,
+  AUTH_RESET_RATE_MAX: 1000,
+  APP_URL: 'https://studio.example.com',
 };
 
 export const healthyRepository: HealthRepository = { ping: async () => undefined };
@@ -37,6 +44,8 @@ export interface TestAppOptions {
   sleep?: (ms: number) => Promise<void>;
   analysis?: AnalysisRunner;
   errorReporter?: ErrorReporter;
+  mailer?: Mailer;
+  passwordCheck?: PasswordCheck;
 }
 
 export function buildTestApp(overrides: TestAppOptions = {}) {
@@ -49,5 +58,7 @@ export function buildTestApp(overrides: TestAppOptions = {}) {
     sleep: overrides.sleep ?? (async () => undefined),
     ...(overrides.analysis !== undefined && { analysis: overrides.analysis }),
     ...(overrides.errorReporter !== undefined && { errorReporter: overrides.errorReporter }),
+    ...(overrides.mailer !== undefined && { mailer: overrides.mailer }),
+    ...(overrides.passwordCheck !== undefined && { passwordCheck: overrides.passwordCheck }),
   });
 }

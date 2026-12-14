@@ -69,13 +69,38 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 48)}
       AUTH_LOGIN_RATE_MAX: ${AUTH_LOGIN_RATE_MAX:-10}
       AUTH_REGISTER_RATE_MAX: ${AUTH_REGISTER_RATE_MAX:-5}
+      AUTH_RESET_RATE_MAX: ${AUTH_RESET_RATE_MAX:-10}
+      # Links in e-mails point here. Mail goes to the Mailpit container, whose inbox is at http://localhost:8025.
+      # Production needs a real mail server in SMTP_URL.
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      MAIL_FROM: ${MAIL_FROM:-EEE Circuit Studio <no-reply@localhost>}
+      BREACH_CHECK: ${BREACH_CHECK:-off}
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     expose:
       - '4000'
+
+  # The nightly clean-up: removes projects and accounts that have been in the trash for PURGE_GRACE_DAYS, and expired
+  # tokens. Run by hand or from the host's scheduler:  docker compose --profile maintenance run --rm purge
+  purge:
+    profiles: ['maintenance']
+    image: eee-circuit-studio-api
+    command: ['node', 'dist/purge.js']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eee}:${POSTGRES_PASSWORD:-eee_dev_password}@db:5432/${POSTGRES_DB:-eee_circuit_studio}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 48)}
+      PURGE_GRACE_DAYS: ${PURGE_GRACE_DAYS:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
 
   web:
     profiles: ['app']
