@@ -78,3 +78,77 @@ samp,
 .text-secondary {
   color: var(--text-2) !important;
 }
+
+/* Bootstrap's button colours are fixed per variant and fall below 4.5:1 on the dark surfaces. Take them from
+   the theme tokens instead, which meet 4.5:1 in both themes (see tokens.css). Disabled buttons are left to
+   Bootstrap: WCAG does not require contrast for them. */
+.btn-primary {
+  --bs-btn-color: var(--accent-contrast);
+  --bs-btn-bg: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-hover-color: var(--accent-contrast);
+  --bs-btn-hover-bg: rgb(var(--accent-hover-rgb));
+  --bs-btn-hover-border-color: rgb(var(--accent-hover-rgb));
+  --bs-btn-active-color: var(--accent-contrast);
+  --bs-btn-active-bg: rgb(var(--accent-hover-rgb));
+  --bs-btn-active-border-color: rgb(var(--accent-hover-rgb));
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-hover-color: var(--accent-contrast);
+  --bs-btn-hover-bg: var(--accent);
+  --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-active-color: var(--accent-contrast);
+  --bs-btn-active-bg: var(--accent);
+  --bs-btn-active-border-color: var(--accent);
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--text-2);
+  --bs-btn-hover-color: var(--surface-1);
+  --bs-btn-hover-bg: var(--text-2);
+  --bs-btn-hover-border-color: var(--text-2);
+  --bs-btn-active-color: var(--surface-1);
+  --bs-btn-active-bg: var(--text-2);
+  --bs-btn-active-border-color: var(--text-2);
+}
+
+.btn-success,
+.btn-outline-success {
+  --bs-btn-hover-color: var(--accent-contrast);
+  --bs-btn-hover-bg: var(--ok);
+  --bs-btn-hover-border-color: var(--ok);
+  --bs-btn-active-color: var(--accent-contrast);
+  --bs-btn-active-bg: var(--ok);
+  --bs-btn-active-border-color: var(--ok);
+}
+.btn-success {
+  --bs-btn-color: var(--accent-contrast);
+  --bs-btn-bg: var(--ok);
+  --bs-btn-border-color: var(--ok);
+}
+.btn-outline-success {
+  --bs-btn-color: var(--ok);
+  --bs-btn-border-color: var(--ok);
+}
+
+.btn-danger,
+.btn-outline-danger {
+  --bs-btn-hover-color: var(--accent-contrast);
+  --bs-btn-hover-bg: var(--err);
+  --bs-btn-hover-border-color: var(--err);
+  --bs-btn-active-color: var(--accent-contrast);
+  --bs-btn-active-bg: var(--err);
+  --bs-btn-active-border-color: var(--err);
+}
+.btn-danger {
+  --bs-btn-color: var(--accent-contrast);
+  --bs-btn-bg: var(--err);
+  --bs-btn-border-color: var(--err);
+}
+.btn-outline-danger {
+  --bs-btn-color: var(--err);
+  --bs-btn-border-color: var(--err);
+}
