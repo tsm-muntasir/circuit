@@ -175,12 +175,10 @@ describe('My Projects', () => {
         createdAt: '2026-02-01T00:00:00.000Z',
       },
     ]);
-    const restore = vi
-      .spyOn(api, 'restoreVersion')
-      .mockResolvedValue({
-        ...summary('p1', 'Divider'),
-        draft: createVoltageDividerDocument().doc,
-      });
+    const restore = vi.spyOn(api, 'restoreVersion').mockResolvedValue({
+      ...summary('p1', 'Divider'),
+      draft: createVoltageDividerDocument().doc,
+    });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderProjects();
     fireEvent.click(await screen.findByRole('button', { name: 'Versions' }));
