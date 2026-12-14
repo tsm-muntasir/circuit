@@ -1,0 +1,139 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { bigCircuit } from './support/bigCircuit';
+
+/**
+ * NFR-4: the editor holds 60 fps while panning and zooming a circuit of 500 components and 800 wires, and a property
+ * edit re-renders only the part that changed. This measures how long each animation frame takes while the pointer
+ * pans the drawing and the wheel zooms it, and how long an edit takes to reach the screen.
+ *
+ * A CI runner is slower than "a mid-range laptop" (it draws in software), so the limits here are looser than the
+ * requirement. The numbers are printed so a person can compare them with the target and with earlier runs.
+ */
+const STORAGE_KEY = 'eee.designer.document.v1';
+
+interface FrameStats {
+  frames: number;
+  medianMs: number;
+  p95Ms: number;
+  worstMs: number;
+  over34: number;
+}
+
+async function startFrameLog(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __frames: number[]; __stop: boolean };
+    w.__frames = [];
+    w.__stop = false;
+    let last = performance.now();
+    const loop = (now: number): void => {
+      w.__frames.push(now - last);
+      last = now;
+      if (!w.__stop) requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+}
+
+async function stopFrameLog(page: Page): Promise<FrameStats> {
+  const frames = await page.evaluate(() => {
+    const w = window as unknown as { __frames: number[]; __stop: boolean };
+    w.__stop = true;
+    return w.__frames.slice(1);
+  });
+  const sorted = [...frames].sort((a, b) => a - b);
+  const at = (q: number): number =>
+    sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+  return {
+    frames: frames.length,
+    medianMs: at(0.5),
+    p95Ms: at(0.95),
+    worstMs: sorted[sorted.length - 1] ?? 0,
+    over34: frames.filter((f) => f > 34).length,
+  };
+}
+
+const show = (label: string, stats: FrameStats): string =>
+  `${label}: ${stats.frames} frames, median ${stats.medianMs.toFixed(1)} ms, p95 ${stats.p95Ms.toFixed(1)} ms, worst ${stats.worstMs.toFixed(1)} ms, ${stats.over34} over 34 ms`;
+
+test.describe('editor performance with 500 components and 800 wires (NFR-4)', () => {
+  test.beforeEach(async ({ page }) => {
+    const big = bigCircuit();
+    expect(big).toMatchObject({ components: 500, wires: 800 });
+    await page.addInitScript(({ key, text }) => window.localStorage.setItem(key, text), {
+      key: STORAGE_KEY,
+      text: JSON.stringify(big.document),
+    });
+    await page.goto('/designer');
+    await expect(page.getByText('500 parts, 800 wires')).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('panning and zooming stay smooth', async ({ page }) => {
+    const canvas = page.getByRole('application', { name: /Circuit drawing canvas/ });
+    const box = (await canvas.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+
+    await page.getByRole('button', { name: 'Pan (hold Space)' }).click();
+    await startFrameLog(page);
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (let i = 1; i <= 90; i += 1) await page.mouse.move(cx + i * 4, cy + i * 2);
+    for (let i = 90; i >= 0; i -= 1) await page.mouse.move(cx + i * 4, cy + i * 2);
+    await page.mouse.up();
+    const pan = await stopFrameLog(page);
+
+    await startFrameLog(page);
+    await page.mouse.move(cx, cy);
+    for (let i = 0; i < 25; i += 1) await page.mouse.wheel(0, -120);
+    for (let i = 0; i < 25; i += 1) await page.mouse.wheel(0, 120);
+    const zoom = await stopFrameLog(page);
+
+    console.log(show('pan ', pan));
+    console.log(show('zoom', zoom));
+    test
+      .info()
+      .annotations.push(
+        { type: 'pan', description: show('pan', pan) },
+        { type: 'zoom', description: show('zoom', zoom) },
+      );
+    for (const stats of [pan, zoom]) {
+      expect(stats.frames).toBeGreaterThan(20);
+      // At least 30 frames a second in the middle, and no pause long enough to be felt, on a slow runner.
+      expect(stats.medianMs).toBeLessThan(34);
+      expect(stats.p95Ms).toBeLessThan(100);
+    }
+  });
+
+  test('a property edit reaches the screen quickly', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Parts' }).click();
+    await page.getByRole('button', { name: 'R7', exact: true }).click();
+    const resistance = page.getByLabel(/^Resistance/);
+    await expect(resistance).toBeVisible();
+
+    const timings: number[] = [];
+    for (const value of ['2k', '3k', '4.7k', '10k', '22k']) {
+      await resistance.fill(value);
+      const started = Date.now();
+      await resistance.press('Enter');
+      // Two frames after the edit: the page has drawn its result.
+      await page.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      );
+      timings.push(Date.now() - started);
+    }
+    const sorted = [...timings].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)]!;
+    console.log(`edit: ${timings.join(' ms, ')} ms (median ${median} ms)`);
+    test
+      .info()
+      .annotations.push({
+        type: 'edit',
+        description: `median ${median} ms of ${timings.join(', ')}`,
+      });
+    expect(median).toBeLessThan(250);
+  });
+});
