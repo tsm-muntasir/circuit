@@ -9,6 +9,7 @@ export interface AnalysisController {
   ac: RequestHandler;
   acSweep: RequestHandler;
   transient: RequestHandler;
+  solve: RequestHandler;
   theorem: RequestHandler;
   method: RequestHandler;
   fundamental: RequestHandler;
