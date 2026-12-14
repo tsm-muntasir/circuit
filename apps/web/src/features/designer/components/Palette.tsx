@@ -17,6 +17,17 @@ export function Palette() {
   const [collapsed, setCollapsed] = useState<ReadonlySet<ComponentCategory>>(new Set());
   const placing = useDesignerStore((s) => s.placing);
   const armPlacing = useDesignerStore((s) => s.armPlacing);
+  const [announcement, setAnnouncement] = useState('');
+
+  /** Enter on a part places it at once, in the middle of the view, for people not using a pointer (NFR-10). */
+  const placeNow = (type: ComponentType): void => {
+    const ref = useDesignerStore.getState().placeAtCentre(type);
+    setAnnouncement(
+      ref === null
+        ? `${COMPONENT_DEFS[type].label} could not be placed.`
+        : `Placed ${ref} in the middle of the view and selected it. Arrow keys move it, R rotates it. Wire it from the Parts tab below the canvas.`,
+    );
+  };
   const standard = useDesignerStore((s) => s.session.history.present.settings.symbolStandard);
 
   const grouped = useMemo(() => {
@@ -50,6 +61,9 @@ export function Palette() {
       <h2 id="palette-title" className="h6 mb-2">
         Components
       </h2>
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {announcement}
+      </p>
       <label className="visually-hidden" htmlFor="palette-search">
         Search components
       </label>
@@ -86,6 +100,7 @@ export function Palette() {
                     active={placing === type}
                     standard={standard}
                     onPick={() => armPlacing(placing === type ? null : type)}
+                    onPlace={() => placeNow(type)}
                   />
                 ))}
               </ul>
@@ -102,9 +117,10 @@ interface PaletteItemProps {
   active: boolean;
   standard: 'ANSI' | 'IEC';
   onPick: () => void;
+  onPlace: () => void;
 }
 
-function PaletteItem({ type, active, standard, onPick }: PaletteItemProps) {
+function PaletteItem({ type, active, standard, onPick, onPlace }: PaletteItemProps) {
   const def = COMPONENT_DEFS[type];
   return (
     <li>
@@ -118,7 +134,14 @@ function PaletteItem({ type, active, standard, onPick }: PaletteItemProps) {
           event.dataTransfer.effectAllowed = 'copy';
         }}
         onClick={onPick}
-        title={`${def.label}. Click, then click the canvas to place it, or drag it onto the canvas.`}
+        onKeyDown={(event) => {
+          // Enter places the part straight away. Space still arms it, like a click.
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            onPlace();
+          }
+        }}
+        title={`${def.label}. Press Enter to place it in the middle of the view, or click it and then click the canvas, or drag it onto the canvas.`}
       >
         <svg className="palette__symbol" viewBox="-70 -50 140 100" aria-hidden="true">
           <g className="designer-component">

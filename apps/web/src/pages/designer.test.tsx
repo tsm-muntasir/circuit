@@ -347,3 +347,66 @@ describe('designer page: analysis', () => {
     expect(screen.getAllByText('Verified').length).toBeGreaterThan(0);
   });
 });
+
+describe('designer page: without a pointer (NFR-10)', () => {
+  const resistorButton = () => screen.getByRole('button', { name: /^Resistor/ });
+
+  it('places a part from the library with Enter, in the middle of the view, and says so', () => {
+    renderDesigner();
+    // jsdom reports no canvas size, so the store's default of 800 x 600 applies: the middle is (400, 300).
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    expect(parts()).toHaveLength(1);
+    expect(parts()[0]!.position).toEqual({ x: 400, y: 300 });
+    expect(state().session.selection.componentIds).toEqual([parts()[0]!.id]);
+    expect(screen.getByText(/Placed R1 in the middle of the view/)).toBeInTheDocument();
+
+    // A second one does not land on top of the first.
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    const grid = doc().settings.gridSize;
+    expect(parts().map((p) => p.position)).toContainEqual({ x: 400, y: 300 + 3 * grid });
+
+    // The arrow keys then move the new part.
+    fireEvent.keyDown(resistorButton(), { key: 'ArrowLeft' });
+    expect(parts()[1]!.position).toEqual({ x: 400 - grid, y: 300 + 3 * grid });
+  });
+
+  it('connects two terminals from the Parts tab, lists the wire, and removes it', () => {
+    renderDesigner();
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    const [r1, r2] = [...parts()].sort((a, b) => a.ref.localeCompare(b.ref));
+    fireEvent.click(screen.getByRole('tab', { name: 'Parts' }));
+
+    const form = screen.getByRole('form', { name: 'Connect two terminals' });
+    fireEvent.change(within(form).getByLabelText('From'), { target: { value: `${r1!.id}.B` } });
+    fireEvent.change(within(form).getByLabelText('To'), { target: { value: `${r2!.id}.A` } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+
+    const wires = Object.values(doc().wires);
+    expect(wires).toHaveLength(1);
+    expect(wires[0]!.from).toMatchObject({ componentId: r1!.id, terminal: 'B' });
+    expect(wires[0]!.to).toMatchObject({ componentId: r2!.id, terminal: 'A' });
+    expect(screen.getByText(/Connected R1 B.* to R2 A/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the wire R1 B to R2 A' }));
+    expect(Object.keys(doc().wires)).toHaveLength(0);
+    expect(screen.getByText('Removed the wire R1 B to R2 A.')).toBeInTheDocument();
+  });
+
+  it('explains a connection it cannot make', () => {
+    renderDesigner();
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    fireEvent.keyDown(resistorButton(), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Parts' }));
+    const form = screen.getByRole('form', { name: 'Connect two terminals' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+    expect(screen.getByText('Choose both terminals first.')).toBeInTheDocument();
+
+    const id = parts()[0]!.id;
+    fireEvent.change(within(form).getByLabelText('From'), { target: { value: `${id}.A` } });
+    fireEvent.change(within(form).getByLabelText('To'), { target: { value: `${id}.A` } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Connect' }));
+    expect(Object.keys(doc().wires)).toHaveLength(0);
+    expect(within(form.parentElement!).getByRole('status')).not.toHaveTextContent(/^$/);
+  });
+});

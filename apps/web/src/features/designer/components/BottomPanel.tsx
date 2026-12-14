@@ -6,6 +6,7 @@ import { ResultsView } from '../../analysis/components/ResultsView';
 import { summarise } from '../../analysis/logic/run';
 import { useAnalysisStore } from '../../analysis/store/analysisStore';
 import { useDesignerStore } from '../store/designerStore';
+import { ConnectionsForm } from './ConnectionsForm';
 
 type Tab = 'problems' | 'parts' | 'results';
 
@@ -117,6 +118,7 @@ export function BottomPanel({
       ) : (
         <div id="panel-parts" role="tabpanel" aria-labelledby="tab-parts" className="pt-2">
           <PartsTable compiled={compiled} />
+          <ConnectionsForm terminalNodes={compiled.terminalNodes} />
         </div>
       )}
     </section>

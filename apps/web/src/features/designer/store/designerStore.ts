@@ -19,6 +19,7 @@ import {
   select,
   setParam,
   setRef,
+  snapPoint,
   undoSession,
   updateSettings,
 } from '@eee/circuit-engine';
@@ -84,14 +85,22 @@ export interface DesignerState {
   /** Part armed for placing by the next click on the canvas. */
   placing: ComponentType | null;
   viewport: Viewport;
+  /** Size of the canvas on screen, in pixels, kept by the canvas. Used to place parts in the middle of the view. */
+  canvasSize: { width: number; height: number };
   showGrid: boolean;
 
   setTool: (tool: Tool) => void;
   armPlacing: (type: ComponentType | null) => void;
   setViewport: (viewport: Viewport) => void;
+  setCanvasSize: (size: { width: number; height: number }) => void;
   toggleGrid: () => void;
 
   placeComponent: (type: ComponentType, at: Point) => void;
+  /**
+   * Place a part in the middle of the view without a pointer (NFR-10), one grid step below any part already
+   * there, and select it. Returns the new part's reference, or null when it could not be placed.
+   */
+  placeAtCentre: (type: ComponentType) => string | null;
   completeWire: (from: WireAnchor, to: WireAnchor, waypoints: Point[]) => void;
   setSelection: (selection: Selection) => void;
   selectAll: () => void;
@@ -144,11 +153,13 @@ export function createDesignerStore(initial: SchematicDocument) {
       tool: 'select',
       placing: null,
       viewport: { x: 0, y: 0, zoom: 1 },
+      canvasSize: { width: 800, height: 600 },
       showGrid: true,
 
       setTool: (tool) => set({ tool, placing: null }),
       armPlacing: (placing) => set({ placing, tool: 'select' }),
       setViewport: (viewport) => set({ viewport }),
+      setCanvasSize: (canvasSize) => set({ canvasSize }),
       toggleGrid: () => set((state) => ({ showGrid: !state.showGrid })),
 
       placeComponent: (type, at) => {
@@ -156,6 +167,29 @@ export function createDesignerStore(initial: SchematicDocument) {
           const edit = addComponent(currentDocument(session), { type, position: at });
           return applyEdit(session, edit, edit.ok ? { componentIds: [edit.id] } : undefined);
         });
+      },
+      placeAtCentre: (type) => {
+        const { viewport, canvasSize } = get();
+        const doc = currentDocument(get().session);
+        const grid = doc.settings.gridSize;
+        let at = snapPoint(
+          {
+            x: (canvasSize.width / 2 - viewport.x) / viewport.zoom,
+            y: (canvasSize.height / 2 - viewport.y) / viewport.zoom,
+          },
+          grid,
+        );
+        const taken = (p: Point): boolean =>
+          Object.values(doc.components).some((c) => c.position.x === p.x && c.position.y === p.y);
+        for (let tries = 0; tries < 50 && taken(at); tries += 1)
+          at = { x: at.x, y: at.y + 3 * grid };
+        get().placeComponent(type, at);
+        set({ placing: null });
+        const after = get().session;
+        const id = after.selection.componentIds[0];
+        return id === undefined || after.error !== null
+          ? null
+          : (currentDocument(after).components[id]?.ref ?? null);
       },
       completeWire: (from, to, waypoints) => {
         update((session) => {

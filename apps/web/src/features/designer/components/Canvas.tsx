@@ -96,12 +96,14 @@ export function Canvas({ flags = NO_FLAGS, highlight, annotations, onPick }: Can
     const element = svgRef.current;
     if (element === null) return undefined;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry !== undefined)
-        setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+      if (entry === undefined) return;
+      const next = { width: entry.contentRect.width, height: entry.contentRect.height };
+      setSize(next);
+      store.getState().setCanvasSize(next);
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [store]);
 
   const toDocument = useCallback(
     (clientX: number, clientY: number): Point => {
