@@ -17,8 +17,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Prisma needs a syntactically valid URL to validate and generate. No database is contacted.
+      # The PostgreSQL service below. The API's store contract tests run against it.
       DATABASE_URL: postgresql://eee:ci@localhost:5432/eee_ci?schema=public
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: eee
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: eee_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eee -d eee_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -26,7 +40,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Node 24.7 or later: password hashing uses the Argon2id built into node:crypto.
+          node-version: 24
 
       # No lockfile is committed yet. Once pnpm-lock.yaml exists, switch to --frozen-lockfile
       # and add `cache: pnpm` to setup-node.
@@ -46,11 +61,31 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
+      # Apply the migrations to an empty database, then check that they produce exactly the schema in
+      # schema.prisma. A schema change without a migration fails here.
+      - name: Migrate the test database and check the migrations
+        working-directory: apps/api
+        run: |
+          if [ ! -f prisma/migrations/migration_lock.toml ]; then
+            echo "::warning::No migrations yet. Generating the initial migration from the schema."
+            mkdir -p prisma/migrations/20261213000000_init
+            pnpm exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/20261213000000_init/migration.sql
+            printf 'provider = "postgresql"\n' > prisma/migrations/migration_lock.toml
+            echo "----- BEGIN GENERATED MIGRATION -----"
+            cat prisma/migrations/20261213000000_init/migration.sql
+            echo "----- END GENERATED MIGRATION -----"
+          fi
+          pnpm exec prisma migrate deploy
+          PGPASSWORD=ci psql -h localhost -U eee -d eee_ci -c 'CREATE DATABASE eee_shadow'
+          pnpm exec prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://eee:ci@localhost:5432/eee_shadow --exit-code
+
       # The engine runs first and fails fast: nothing else matters if the solver is wrong.
       - name: Test circuit engine
         run: pnpm --filter @eee/circuit-engine test
 
       - name: Test other packages
+        env:
+          TEST_DATABASE_URL: postgresql://eee:ci@localhost:5432/eee_ci?schema=public
         run: pnpm -r --filter '!@eee/circuit-engine' test
 
       - name: Build

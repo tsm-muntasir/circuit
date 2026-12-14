@@ -15,7 +15,8 @@ import { ProblemResultView } from '../../problems/components/ProblemResultView';
 const TOPICS = practiceTopics();
 
 function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 31);
+  // Below 2^31 with room to spare: a seed whose answer would be zero is moved on by one, and the server stores 32-bit seeds.
+  return Math.floor(Math.random() * (2 ** 31 - 1000));
 }
 
 /**

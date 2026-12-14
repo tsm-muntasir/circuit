@@ -5,13 +5,25 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { API_PREFIX } from './config/constants';
 import type { Env } from './config/env';
+import { createAccountController } from './controllers/account.controller';
 import { createAnalysisController } from './controllers/analysis.controller';
+import { createAuthController } from './controllers/auth.controller';
+import { createLearningController } from './controllers/learning.controller';
+import { createFolderController, createProjectController } from './controllers/project.controller';
+import { requireAuth } from './middleware/auth';
 import { createHealthController } from './controllers/health.controller';
 import { createErrorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
 import { createRateLimiter } from './middleware/rate-limit';
 import { requestId } from './middleware/request-id';
 import type { HealthRepository } from './repositories/health.repository';
+import type { Store } from './repositories/store';
+import { createAccessTokenSigner } from './security/tokens';
+import { AccountService } from './services/account.service';
+import { AuthService } from './services/auth.service';
+import { FolderService } from './services/folder.service';
+import { LearningService } from './services/learning.service';
+import { ProjectService } from './services/project.service';
 import { createApiRouter } from './routes';
 import { AnalysisService } from './services/analysis.service';
 import { HealthService } from './services/health.service';
@@ -28,19 +40,40 @@ export type AppConfig = Pick<
   | 'ANALYSIS_MAX_NODES'
   | 'ANALYSIS_MAX_TRANSIENT_STEPS'
   | 'ANALYSIS_RATE_LIMIT_MAX'
+  | 'JWT_SECRET'
+  | 'ACCESS_TOKEN_TTL_SECONDS'
+  | 'REFRESH_TOKEN_TTL_DAYS'
+  | 'COOKIE_SECURE'
+  | 'AUTH_LOGIN_RATE_MAX'
+  | 'AUTH_REGISTER_RATE_MAX'
+  | 'MAX_PROJECTS_PER_USER'
+  | 'MAX_VERSIONS_PER_PROJECT'
+  | 'MAX_FOLDERS_PER_USER'
 >;
 
 export interface AppDependencies {
   config: AppConfig;
   logger: Logger;
   healthRepository: HealthRepository;
+  store: Store;
+  /** The clock, replaceable in tests. */
+  now?: () => Date;
+  /** How the login delay waits, replaceable in tests. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /**
  * Build the Express app. Nothing is read from the environment or started here, so tests
  * can create an app with fakes and call it through Supertest without opening a port.
  */
-export function createApp({ config, logger, healthRepository }: AppDependencies): Express {
+export function createApp({
+  config,
+  logger,
+  healthRepository,
+  store,
+  now = () => new Date(),
+  sleep,
+}: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('json replacer', jsonReplacer);
@@ -62,6 +95,13 @@ export function createApp({ config, logger, healthRepository }: AppDependencies)
   app.use(express.json({ limit: config.BODY_LIMIT }));
 
   const healthService = new HealthService(healthRepository);
+  const signer = createAccessTokenSigner(config.JWT_SECRET, config.ACCESS_TOKEN_TTL_SECONDS, now);
+  const auth = new AuthService(store, signer, {
+    refreshTokenTtlDays: config.REFRESH_TOKEN_TTL_DAYS,
+    now,
+    ...(sleep !== undefined && { sleep }),
+  });
+  const cookie = { secure: config.COOKIE_SECURE };
   app.use(
     API_PREFIX,
     createApiRouter({
@@ -73,6 +113,30 @@ export function createApp({ config, logger, healthRepository }: AppDependencies)
         }),
       ),
       analysisLimiter: createRateLimiter({ windowMs: 60_000, max: config.ANALYSIS_RATE_LIMIT_MAX }),
+      accounts: {
+        auth: createAuthController(auth, cookie),
+        account: createAccountController(new AccountService(store, auth, now), cookie),
+        projects: createProjectController(
+          new ProjectService(
+            store,
+            {
+              maxProjects: config.MAX_PROJECTS_PER_USER,
+              maxVersions: config.MAX_VERSIONS_PER_PROJECT,
+            },
+            now,
+          ),
+        ),
+        folders: createFolderController(
+          new FolderService(store, { maxFolders: config.MAX_FOLDERS_PER_USER, maxDepth: 8 }, now),
+        ),
+        learning: createLearningController(new LearningService(store, now)),
+        requireAuth: requireAuth(auth),
+        loginLimiter: createRateLimiter({ windowMs: 15 * 60_000, max: config.AUTH_LOGIN_RATE_MAX }),
+        registerLimiter: createRateLimiter({
+          windowMs: 60 * 60_000,
+          max: config.AUTH_REGISTER_RATE_MAX,
+        }),
+      },
     }),
   );
 

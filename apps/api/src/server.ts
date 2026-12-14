@@ -3,6 +3,7 @@ import { loadEnv } from './config/env';
 import type { Env } from './config/env';
 import { createPrismaClient } from './db/prisma';
 import { PrismaHealthRepository } from './repositories/health.repository';
+import { createPrismaStore } from './repositories/prisma.store';
 import { createLogger } from './utils/logger';
 
 let env: Env;
@@ -19,6 +20,7 @@ const app = createApp({
   config: env,
   logger,
   healthRepository: new PrismaHealthRepository(prisma),
+  store: createPrismaStore(prisma),
 });
 
 const server = app.listen(env.PORT, () => {

@@ -28,6 +28,21 @@ const envSchema = z.object({
   /** Most time steps a transient request may take. The request runs on the server's one thread, so this bounds how long it can block. */
   ANALYSIS_MAX_TRANSIENT_STEPS: z.coerce.number().int().positive().default(20_000),
   ANALYSIS_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+  /** Key that signs access tokens. At least 32 characters; generate one with `openssl rand -base64 48`. */
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  /** Send the refresh cookie only over HTTPS. Browsers treat http://localhost as secure, so local development works with this on. */
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  /** Login attempts per IP in 15 minutes, and registrations per IP in an hour (docs/05 section 2). */
+  AUTH_LOGIN_RATE_MAX: z.coerce.number().int().positive().default(10),
+  AUTH_REGISTER_RATE_MAX: z.coerce.number().int().positive().default(5),
+  MAX_PROJECTS_PER_USER: z.coerce.number().int().positive().default(500),
+  MAX_VERSIONS_PER_PROJECT: z.coerce.number().int().positive().default(200),
+  MAX_FOLDERS_PER_USER: z.coerce.number().int().positive().default(200),
   /** Number of reverse proxies in front of the API (0 = none). Needed for correct client IPs. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });

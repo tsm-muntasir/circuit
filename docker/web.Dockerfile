@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Builds the static web app and serves it with nginx, proxying /api to the API container.
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 RUN corepack enable
 WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./

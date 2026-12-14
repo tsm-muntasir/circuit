@@ -1,0 +1,209 @@
+import type { SchematicDocument } from '@eee/circuit-engine';
+import type {
+  AuditRecord,
+  FolderRecord,
+  LessonProgressRecord,
+  LessonStatus,
+  PracticeAttemptRecord,
+  ProjectRecord,
+  RefreshTokenRecord,
+  SymbolStandard,
+  Theme,
+  UserRecord,
+  VersionKind,
+  VersionRecord,
+} from '../domain/records';
+
+/**
+ * Persistence ports. Every call that reads or writes a user's data takes the owner's id, and the implementation
+ * puts it in the query itself. There is no "load by id, then check the owner" anywhere (docs/02 section 7), so a
+ * forgotten check cannot leak another user's project.
+ */
+
+export interface NewUser {
+  email: string;
+  passwordHash: string;
+  displayName: string;
+}
+
+export type UserPatch = Partial<{
+  passwordHash: string;
+  displayName: string;
+  institution: string | null;
+  theme: Theme;
+  symbolStandard: SymbolStandard;
+  lastLoginAt: Date;
+  deletedAt: Date;
+}>;
+
+export interface UserRepository {
+  /** `duplicate` when the e-mail is taken. */
+  create(user: NewUser): Promise<UserRecord | 'duplicate'>;
+  findByEmail(email: string): Promise<UserRecord | null>;
+  findById(id: string): Promise<UserRecord | null>;
+  update(id: string, patch: UserPatch): Promise<UserRecord | null>;
+}
+
+export interface NewRefreshToken {
+  userId: string;
+  familyId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  userAgent: string | null;
+}
+
+export interface RefreshTokenRepository {
+  create(token: NewRefreshToken): Promise<RefreshTokenRecord>;
+  findByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
+  /**
+   * Revoke one token if it is not revoked yet. Returns true only for the call that revoked it, so two requests
+   * racing to rotate the same token cannot both succeed.
+   */
+  revoke(id: string, at: Date): Promise<boolean>;
+  revokeFamily(familyId: string, at: Date): Promise<void>;
+  revokeAllForUser(userId: string, at: Date): Promise<void>;
+  /** Whether the family still has a token that is neither revoked nor expired. */
+  familyHasLiveToken(familyId: string, at: Date): Promise<boolean>;
+}
+
+export interface NewAuditEntry {
+  userId: string | null;
+  action: string;
+  ip: string | null;
+  meta?: Record<string, unknown>;
+}
+
+export interface AuditRepository {
+  record(entry: NewAuditEntry): Promise<void>;
+  countSince(userId: string, action: string, since: Date): Promise<number>;
+  listForUser(userId: string): Promise<AuditRecord[]>;
+}
+
+export interface NewProject {
+  ownerId: string;
+  folderId: string | null;
+  name: string;
+  description: string | null;
+  draft: SchematicDocument;
+  schemaVersion: number;
+}
+
+export type ProjectPatch = Partial<{
+  name: string;
+  description: string | null;
+  folderId: string | null;
+  isFavorite: boolean;
+}>;
+
+export interface ProjectFilter {
+  /** A folder id, `root` for projects in no folder, or undefined for all. */
+  folderId?: string;
+  q?: string;
+  favorite?: boolean;
+  trashed: boolean;
+  sort: 'updatedAt' | 'name';
+  skip: number;
+  take: number;
+}
+
+export type SaveDraftOutcome =
+  | { kind: 'saved'; project: ProjectRecord }
+  | { kind: 'conflict'; currentRevision: number }
+  | { kind: 'not_found' };
+
+export interface ProjectRepository {
+  create(project: NewProject): Promise<ProjectRecord>;
+  /** Projects that are not in the trash. */
+  countActive(ownerId: string): Promise<number>;
+  list(ownerId: string, filter: ProjectFilter): Promise<{ items: ProjectRecord[]; total: number }>;
+  listAll(ownerId: string): Promise<ProjectRecord[]>;
+  get(
+    ownerId: string,
+    id: string,
+    options?: { includeTrashed?: boolean },
+  ): Promise<ProjectRecord | null>;
+  update(ownerId: string, id: string, patch: ProjectPatch): Promise<ProjectRecord | null>;
+  /**
+   * Replace the draft only if its revision is still `expectedRevision`, and add one to the revision. The check and
+   * the write are one statement, so two tabs saving at once cannot both win.
+   */
+  saveDraft(
+    ownerId: string,
+    id: string,
+    expectedRevision: number,
+    document: SchematicDocument,
+    schemaVersion: number,
+  ): Promise<SaveDraftOutcome>;
+  /** Replace the draft whatever its revision (a restore), adding one to the revision. */
+  replaceDraft(
+    ownerId: string,
+    id: string,
+    document: SchematicDocument,
+    schemaVersion: number,
+  ): Promise<ProjectRecord | null>;
+  setTrashed(ownerId: string, id: string, deletedAt: Date | null): Promise<ProjectRecord | null>;
+  /** Delete for good. Returns false when there was nothing to delete. */
+  purge(ownerId: string, id: string): Promise<boolean>;
+  /** Move to the trash every active project in these folders. */
+  trashInFolders(ownerId: string, folderIds: string[], at: Date): Promise<number>;
+  /** Take every project out of these folders, to the root. */
+  moveOutOfFolders(ownerId: string, folderIds: string[]): Promise<number>;
+}
+
+export interface NewVersion {
+  label: string | null;
+  kind: VersionKind;
+  document: SchematicDocument;
+  schemaVersion: number;
+  createdById: string;
+}
+
+export interface VersionRepository {
+  /** Numbered one more than the project's highest version. `null` when the project is not the owner's. */
+  create(ownerId: string, projectId: string, version: NewVersion): Promise<VersionRecord | null>;
+  /** Newest first. */
+  list(ownerId: string, projectId: string): Promise<VersionRecord[]>;
+  get(ownerId: string, projectId: string, versionId: string): Promise<VersionRecord | null>;
+  count(ownerId: string, projectId: string): Promise<number>;
+  listAllForOwner(ownerId: string): Promise<VersionRecord[]>;
+}
+
+export interface FolderRepository {
+  list(ownerId: string): Promise<FolderRecord[]>;
+  get(ownerId: string, id: string): Promise<FolderRecord | null>;
+  create(folder: { ownerId: string; parentId: string | null; name: string }): Promise<FolderRecord>;
+  update(
+    ownerId: string,
+    id: string,
+    patch: Partial<{ name: string; parentId: string | null }>,
+  ): Promise<FolderRecord | null>;
+  /** Delete these folders. Callers delete a whole subtree at once. */
+  deleteMany(ownerId: string, ids: string[]): Promise<number>;
+}
+
+export interface LearningRepository {
+  listProgress(userId: string): Promise<LessonProgressRecord[]>;
+  upsertProgress(
+    userId: string,
+    lessonSlug: string,
+    progress: { status: LessonStatus; lastStepIndex: number; completedAt: Date | null },
+  ): Promise<LessonProgressRecord>;
+  recordAttempt(
+    attempt: Omit<PracticeAttemptRecord, 'id' | 'createdAt'>,
+  ): Promise<PracticeAttemptRecord>;
+  /** Number of attempts on this problem and seed so far, so only the first one counts toward the score. */
+  countAttempts(userId: string, problemId: string, variantSeed: number): Promise<number>;
+  listAttempts(userId: string): Promise<PracticeAttemptRecord[]>;
+}
+
+export interface Store {
+  users: UserRepository;
+  refreshTokens: RefreshTokenRepository;
+  audit: AuditRepository;
+  projects: ProjectRepository;
+  versions: VersionRepository;
+  folders: FolderRepository;
+  learning: LearningRepository;
+  /** Run several writes so that either all happen or none do. */
+  transaction<T>(work: (store: Store) => Promise<T>): Promise<T>;
+}

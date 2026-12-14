@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Simple first version: build, prune dev dependencies, run as a non-root user.
 # Image size and layer caching are tuned in Phase 9.
-FROM node:22-slim AS build
+FROM node:24-slim AS build
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
@@ -18,7 +18,7 @@ COPY apps/api apps/api
 COPY packages packages
 RUN pnpm --filter @eee/api build
 
-FROM node:22-slim AS runtime
+FROM node:24-slim AS runtime
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
