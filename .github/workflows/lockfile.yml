@@ -1,0 +1,37 @@
+name: Update lockfile
+
+# Run by hand (Actions tab, or the REST API) to regenerate pnpm-lock.yaml from the package.json files and commit it.
+# The development sandbox cannot reach the npm registry, so the lockfile is produced here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Resolve dependencies
+        run: pnpm install --lockfile-only
+
+      - name: Commit the lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "The lockfile is up to date."
+          else
+            git commit -m "Update pnpm-lock.yaml"
+            git push
+          fi
