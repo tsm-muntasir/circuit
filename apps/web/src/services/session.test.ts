@@ -19,6 +19,7 @@ const user = {
   institution: null,
   theme: 'system',
   symbolStandard: 'ANSI',
+  emailVerified: true,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const session = (token: string) => ({ accessToken: token, expiresIn: 900, user });
