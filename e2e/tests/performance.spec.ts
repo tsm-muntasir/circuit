@@ -118,23 +118,42 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
     await cdp.send('Profiler.start');
 
-    const timings: number[] = [];
-    for (const value of ['2k', '3k', '4.7k', '10k', '22k']) {
-      await resistance.fill(value);
-      const started = Date.now();
-      await resistance.press('Enter');
-      // Two frames after the edit: the page has drawn its result.
-      await page.evaluate(
-        () =>
-          new Promise<void>((done) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => done())),
-          ),
-      );
-      timings.push(Date.now() - started);
-    }
+    // The edit is timed inside the page. Driving it with locator calls would measure Playwright's own work
+    // (it scans the page for labels on every call), not the editor's.
+    const field = await resistance.elementHandle();
+    const timings = await field!.evaluate(async (input: HTMLInputElement) => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      const twoFrames = (): Promise<void> =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+      const results: number[] = [];
+      for (const value of ['2k', '3k', '4.7k', '10k', '22k']) {
+        input.focus();
+        setValue.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const started = performance.now();
+        input.blur(); // the editor commits on blur
+        await twoFrames();
+        results.push(Math.round(performance.now() - started));
+      }
+      return results;
+    });
     const { profile } = await cdp.send('Profiler.stop');
     mkdirSync('profiles', { recursive: true });
     writeFileSync('profiles/edit.cpuprofile', JSON.stringify(profile));
+    // The edits took effect: the saved drawing holds the last value, so the timings are not of a rejected edit.
+    await expect
+      .poll(
+        () =>
+          page.evaluate((key) => {
+            const doc = JSON.parse(window.localStorage.getItem(key) ?? '{}') as {
+              components?: Record<string, { ref?: string; params?: Record<string, unknown> }>;
+            };
+            const part = Object.values(doc.components ?? {}).find((c) => c.ref === 'R7');
+            return part?.params?.['resistance'];
+          }, STORAGE_KEY),
+        { timeout: 10_000 },
+      )
+      .toBe(22000);
     const sorted = [...timings].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)]!;
     console.log(`edit: ${timings.join(' ms, ')} ms (median ${median} ms)`);
