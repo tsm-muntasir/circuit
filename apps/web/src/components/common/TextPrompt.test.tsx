@@ -58,7 +58,8 @@ describe('useTextPrompt', () => {
       // The header's close button and the footer's Cancel button.
       (d: HTMLElement) => fireEvent.click(within(d).getAllByRole('button', { name: 'Cancel' })[0]!),
       (d: HTMLElement) => fireEvent.click(within(d).getAllByRole('button', { name: 'Cancel' })[1]!),
-      (d: HTMLElement) => fireEvent.keyDown(d, { key: 'Escape' }),
+      // react-bootstrap recognises Escape by its code, as a real keyboard sends it.
+      (d: HTMLElement) => fireEvent.keyDown(d, { key: 'Escape', code: 'Escape', keyCode: 27 }),
     ]) {
       const dialog = open();
       await act(async () => close(dialog));
