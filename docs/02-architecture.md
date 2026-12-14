@@ -154,6 +154,7 @@ flowchart TD
     calculators --> circuit-engine
     domain-modules --> calculators
     content --> circuit-engine
+    content --> calculators
 ```
 
 `circuit-engine` imports nothing from the workspace and no third-party packages (ADR-011). `schemas` imports the engine's types. Nothing imports from `apps/*`. `web` never imports `api`.

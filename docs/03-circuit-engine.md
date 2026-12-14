@@ -436,3 +436,15 @@ Implemented in `packages/circuit-engine`; see `11-phase-5-ac-transient.md`.
 | Transient checks     | Energy balance with an O(h²) tolerance     | The energy identity of the trapezoidal rule is exact, so it is checked to 1e-9. Integration error is a separate check from a run at twice the step, with a 0.1% limit                                            |
 | Ideal transformer    | Planned for release 0.2                    | Solved in AC and transient. Not solved at DC                                                                                                                                                                     |
 | Step limits          | 200,000                                    | 200,000 in the engine, with bounds on steps × unknowns and steps × unknowns². The API default is 20,000                                                                                                          |
+
+## 18. Phase 6 additions to the engine
+
+See `12-phase-6-learning.md`.
+
+| Topic             | As built                                                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Circuit templates | `templates/`: eight known circuits with named values. Each unknown carries the method that suits it, why, and the textbook formula for it                                                          |
+| `solveProblem`    | The Problem Solver pipeline. Verified only when the whole-circuit solution, the method, and the textbook formula agree. Differences below 1e-12 of the largest quantity of that unit count as zero |
+| `markAnswer`      | Reads an answer with or without its unit, compares within 1% (or the given tolerance), and hints at a wrong sign or a slipped prefix. A hint never contains the expected value                     |
+| Practice          | `generateProblem` and `markPractice`: a problem is a template, an unknown and a seed. The answer is found by solving, not stored                                                                   |
+| Thevenin identity | Vth = In × Rth now treats differences below 1e-12 of the largest circuit voltage as rounding. An exactly balanced bridge used to fail this check                                                   |

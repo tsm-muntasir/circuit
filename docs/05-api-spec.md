@@ -104,7 +104,7 @@ Analysis outcomes that are **user-caused** (singular circuit, unsupported elemen
 
 ### 3.4 Analysis (stateless)
 
-> **As built (Phases 4 and 5):** analysis options go under an `options` key next to `document`, for example `{ "document": {...}, "options": { "positive": "n2", "negative": "0" } }`. `validate`, `dc`, `ac`, `ac-sweep`, `transient`, `theorems`, `methods` and `fundamentals` exist. The option names of `ac-sweep` and `transient` differ from the table below (`input`, `output`, `spacing`, `initial`); `solve` comes with a later phase. See `10-phase-4-analysis.md` and `11-phase-5-ac-transient.md`.
+> **As built (Phases 4 and 5):** analysis options go under an `options` key next to `document`, for example `{ "document": {...}, "options": { "positive": "n2", "negative": "0" } }`. `validate`, `dc`, `ac`, `ac-sweep`, `transient`, `theorems`, `methods` and `fundamentals` exist. The option names of `ac-sweep` and `transient` differ from the table below (`input`, `output`, `spacing`, `initial`); `solve` takes a template, a quantity and values (no document): see `12-phase-6-learning.md`. See also `10-phase-4-analysis.md` and `11-phase-5-ac-transient.md`.
 
 All take `{ document }` (a SchematicDocument, compiled on the server) or `{ circuit }` (a Circuit, used by the Problem Solver and practice marking), plus options. The server **always compiles and checks the structure itself**. It does not trust a client-supplied netlist beyond schema validation and size limits.
 
