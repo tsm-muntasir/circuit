@@ -11,7 +11,7 @@ describe('suggestTransientSettings', () => {
         circuit(V('V1', 'in', '0', 5), R('R1', 'in', 'out', ohms), C('C1', 'out', '0', farads)),
       )!.timeStep;
     assert.equal(rc(1000, 1e-6), 2e-5);
-    assert.equal(rc(1000, 0.9999999999999998e-6), 2e-5);
+    assert.equal(rc(1000, 1e-6 * (1 - Number.EPSILON)), 2e-5);
     assert.equal(rc(1000, 1.2e-6), 2e-5);
     assert.equal(rc(1000, 2.6e-6), 5e-5);
     assert.equal(rc(1000, 4.9e-6), 5e-5);
