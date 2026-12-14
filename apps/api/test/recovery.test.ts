@@ -69,8 +69,10 @@ describe('confirming an e-mail address', () => {
     expect((await h.as(ann.token).post('/auth/send-verification')).status).toBe(202);
     expect((await h.as(ann.token).post('/auth/send-verification')).status).toBe(202);
     expect((await h.as(ann.token).post('/auth/send-verification')).status).toBe(429);
+    // An hour later the limit has reset. The access token lasts 15 minutes, so sign in again first.
     h.clock.now = new Date(h.clock.now.getTime() + 3_700_000);
-    expect((await h.as(ann.token).post('/auth/send-verification')).status).toBe(202);
+    const later = await h.signIn();
+    expect((await h.as(later.token).post('/auth/send-verification')).status).toBe(202);
   });
 
   it('needs a signed-in user to ask for a new link', async () => {
