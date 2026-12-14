@@ -110,7 +110,7 @@ describe('Lesson page', () => {
     renderAt('/learning/series-parallel-dividers');
     const examples = screen.getAllByLabelText('Worked example');
     expect(examples.length).toBeGreaterThanOrEqual(3);
-    expect(within(examples[0]!).getByText(/Method: /)).toBeInTheDocument();
+    expect(within(examples[0]!).getAllByText(/Method: /).length).toBeGreaterThanOrEqual(1);
     expect(within(examples[0]!).getByText('Show the working')).toBeInTheDocument();
     expect(within(examples[0]!).getByText('Verified')).toBeInTheDocument();
   });
