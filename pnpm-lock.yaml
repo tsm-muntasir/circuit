@@ -54,6 +54,9 @@ importers:
       jose:
         specifier: ^6.1.0
         version: 6.3.1
+      nodemailer:
+        specifier: ^10.0.0
+        version: 10.6.7
       pino:
         specifier: ^9.9.0
         version: 9.14.0
@@ -2227,6 +2230,10 @@ packages:
   node-releases@2.0.69:
     resolution: {integrity: sha512-d5F42lBs2joQkGNrIMVwWvM9wfSqvU/a3Lg+1GJMbNhflgOE6riYjwjkfCyNzNpvblWPeLIUn5Z78Rx6mAGXBg==}
     engines: {node: '>=18'}
+
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
 
   nypm@0.6.12:
     resolution: {integrity: sha512-4AhWntz+ds/P5kz1rN25yGegTPYsO5ffOy+8S0TeuXKZrgjlmgcEBLA1xubzcP/dWX4zYfNybv4TQERlL9Z0LQ==}
@@ -4881,6 +4888,8 @@ snapshots:
   node-fetch-native@1.6.7: {}
 
   node-releases@2.0.69: {}
+
+  nodemailer@10.6.7: {}
 
   nypm@0.6.12:
     dependencies:
