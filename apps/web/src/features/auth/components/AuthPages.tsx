@@ -128,7 +128,9 @@ export function ForgotPasswordPage() {
       submitLabel={t('forgot.submit')}
       intro={t('forgot.intro')}
       fields={[{ name: 'email', label: t('auth.email'), type: 'email', autoComplete: 'email' }]}
-      validate={(v) => (v['email']!.trim() === '' ? { email: t('auth.signIn.needEmail') } : {})}
+      validate={(v): Record<string, string> =>
+        v['email']!.trim() === '' ? { email: t('auth.signIn.needEmail') } : {}
+      }
       onSubmit={async (v) => {
         await api.forgotPassword(v['email']!.trim());
         setSentTo(v['email']!.trim());
@@ -181,7 +183,7 @@ export function ResetPasswordPage() {
           hint: t('auth.register.passwordHint', { min: PASSWORD_MIN_LENGTH }),
         },
       ]}
-      validate={(v) =>
+      validate={(v): Record<string, string> =>
         v['password']!.length < PASSWORD_MIN_LENGTH
           ? { password: t('auth.register.passwordShort', { min: PASSWORD_MIN_LENGTH }) }
           : {}

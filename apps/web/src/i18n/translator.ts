@@ -146,16 +146,20 @@ export function pseudoLocalize(text: string): string {
 }
 
 export function pseudoCatalog(catalog: Catalog): Catalog {
-  return Object.fromEntries(
-    Object.entries(catalog).map(([key, message]) => [
-      key,
-      typeof message === 'string'
-        ? pseudoLocalize(message)
-        : Object.fromEntries(
-            Object.entries(message).map(([form, text]) => [form, pseudoLocalize(text)]),
-          ),
-    ]),
-  );
+  const out: Record<string, Message> = {};
+  for (const [key, message] of Object.entries(catalog)) {
+    if (typeof message === 'string') {
+      out[key] = pseudoLocalize(message);
+    } else {
+      const forms: Plural = { other: pseudoLocalize(message.other) };
+      for (const form of ['zero', 'one', 'two', 'few', 'many'] as const) {
+        const text = message[form];
+        if (text !== undefined) forms[form] = pseudoLocalize(text);
+      }
+      out[key] = forms;
+    }
+  }
+  return out;
 }
 
 /**

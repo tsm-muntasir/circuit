@@ -23,15 +23,15 @@ export const useFavoritesStore = create<FavoritesState>()((set, get) => {
   const toggle = async (kind: Kind, id: string): Promise<void> => {
     const before = get()[kind];
     const on = !before.includes(id);
-    set({
-      [kind]: on ? [...before, id].sort() : before.filter((x) => x !== id),
-      failed: false,
-    } as Pick<FavoritesState, Kind>);
+    const next = on ? [...before, id].sort() : before.filter((x) => x !== id);
+    set(kind === 'tools' ? { tools: next, failed: false } : { components: next, failed: false });
     try {
       if (kind === 'tools') await api.setFavoriteTool(id, on);
       else await api.setFavoriteComponent(id, on);
     } catch {
-      set({ [kind]: before, failed: true } as Pick<FavoritesState, Kind | 'failed'>);
+      set(
+        kind === 'tools' ? { tools: before, failed: true } : { components: before, failed: true },
+      );
     }
   };
   return {
