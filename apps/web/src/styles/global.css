@@ -9,6 +9,9 @@
   --bs-border-color: var(--border);
   --bs-border-radius: var(--radius);
   --bs-link-color: var(--accent);
+  /* Bootstrap colours links from the -rgb variables, so they need the accent too. */
+  --bs-link-color-rgb: var(--accent-rgb);
+  --bs-link-hover-color-rgb: var(--accent-hover-rgb);
   --bs-secondary-color: var(--text-2);
 }
 

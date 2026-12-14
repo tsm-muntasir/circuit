@@ -9,6 +9,8 @@
   --text-2: #4b5563;
   /* At least 5.1:1 on every light surface (WCAG AA asks 4.5:1 for text), and white on it is 5.9:1. */
   --accent: #1a5fcc;
+  --accent-rgb: 26, 95, 204;
+  --accent-hover-rgb: 20, 75, 163;
   --accent-contrast: #ffffff;
   --canvas-grid: #e3e6eb;
   --wire: #1b2430;
@@ -46,6 +48,8 @@
   --text-1: #e6e9ee;
   --text-2: #a3acb9;
   --accent: #4c9aff;
+  --accent-rgb: 76, 154, 255;
+  --accent-hover-rgb: 128, 182, 255;
   --accent-contrast: #0b0f14;
   --canvas-grid: #232932;
   --wire: #c9d1dc;
