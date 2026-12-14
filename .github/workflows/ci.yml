@@ -111,6 +111,8 @@ jobs:
       AUTH_REGISTER_RATE_MAX: 50
       AUTH_LOGIN_RATE_MAX: 50
       AUTH_RESET_RATE_MAX: 50
+      # The stack is served over plain HTTP, and WebKit does not send a Secure cookie over HTTP, even to localhost.
+      COOKIE_SECURE: 'false'
       # Three browsers load every page from one address, which the per-address limits would refuse.
       RATE_LIMIT_MAX: 10000
       ANALYSIS_RATE_LIMIT_MAX: 1000

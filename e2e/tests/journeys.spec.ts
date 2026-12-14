@@ -188,7 +188,7 @@ test('a forgotten password is reset with the link that arrives by e-mail', async
   ).toBeVisible();
 
   // The old password no longer works, and the new one does.
-  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.locator('#main-content').getByRole('link', { name: 'Sign in' }).click();
   await page.getByLabel('E-mail address').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();

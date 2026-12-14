@@ -70,6 +70,9 @@ services:
       AUTH_LOGIN_RATE_MAX: ${AUTH_LOGIN_RATE_MAX:-10}
       AUTH_REGISTER_RATE_MAX: ${AUTH_REGISTER_RATE_MAX:-5}
       AUTH_RESET_RATE_MAX: ${AUTH_RESET_RATE_MAX:-10}
+      # The refresh cookie is HTTPS-only. Chrome and Firefox accept it on http://localhost; Safari (WebKit) does not,
+      # so a Safari user running this stack over plain HTTP sets COOKIE_SECURE=false. Keep it true behind HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
       ANALYSIS_RATE_LIMIT_MAX: ${ANALYSIS_RATE_LIMIT_MAX:-60}
       # Links in e-mails point here. Mail goes to the Mailpit container, whose inbox is at http://localhost:8025.
