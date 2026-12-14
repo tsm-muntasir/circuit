@@ -1,0 +1,84 @@
+name: Nightly
+
+# The slower checks that do not run on every push: a hundred thousand random circuits through the solver, the
+# benchmarks, and a passive security scan of the running stack (OWASP ZAP baseline). Also runnable by hand.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      property_cases:
+        description: 'Random circuits per property'
+        default: '100000'
+
+permissions:
+  contents: read
+
+jobs:
+  properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @eee/circuit-engine...
+
+      # Properties: every network verified, linearity, node renaming, and so on (dc.property.test.ts).
+      - name: Random-circuit properties
+        working-directory: packages/circuit-engine
+        env:
+          PROPERTY_CASES: ${{ inputs.property_cases || '100000' }}
+        run: node --test src/analysis/dc.property.test.ts
+
+      - name: Benchmarks
+        working-directory: packages/circuit-engine
+        run: node scripts/bench.ts --check
+
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JWT_SECRET: ci-only-secret-for-the-compose-smoke-test-0123456789
+      COOKIE_SECURE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: |
+          docker compose --profile app build
+          docker compose --profile app up -d
+          scripts/smoke.sh
+
+      # A passive scan: ZAP browses the app and reports what it sees in headers, cookies and pages. It does not
+      # attack anything. A rule marked FAIL in .zap/rules.tsv fails the job; warnings are kept in the report.
+      - name: ZAP baseline scan
+        run: |
+          mkdir -p zap && cp .zap/rules.tsv zap/rules.tsv && chmod -R 777 zap
+          set +e
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8080 -c rules.tsv -r report.html -J report.json -m 3
+          code=$?
+          echo "ZAP exit code: $code"
+          # 0: clean. 2: warnings only. 1: a rule listed as FAIL in .zap/rules.tsv fired. Anything else: ZAP itself failed.
+          [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || exit 1
+
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose --profile app logs --no-color --tail 200
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile app down -v

@@ -23,7 +23,15 @@ function scaleSources(elements: Element[], k: number): Element[] {
   });
 }
 
-const SEEDS = Array.from({ length: 60 }, (_, i) => 1000 + i * 7919);
+/**
+ * How many random networks each property is tried on. 60 keeps the normal run fast; the nightly run sets
+ * PROPERTY_CASES=100000 to search much harder. The properties that cost more per case use half or a third as many.
+ */
+const parsed = Number(process.env['PROPERTY_CASES']);
+const CASES = Number.isInteger(parsed) && parsed > 0 ? parsed : 60;
+const SEEDS = Array.from({ length: CASES }, (_, i) => 1000 + i * 7919);
+const HALF = Math.max(1, Math.floor(CASES / 2));
+const THIRD = Math.max(1, Math.floor(CASES / 3));
 
 describe('DC property tests on random resistor networks', () => {
   it('every random network is verified: KCL, constraints, power balance and residual all pass', () => {
@@ -36,7 +44,7 @@ describe('DC property tests on random resistor networks', () => {
   });
 
   it('is linear: scaling every source by k scales every voltage and current by k', () => {
-    for (const seed of SEEDS.slice(0, 30)) {
+    for (const seed of SEEDS.slice(0, HALF)) {
       const { elements } = randomNetwork(seed, 4 + (seed % 8));
       const base = solve(circuit(...elements));
       const k = 0.37 + (seed % 5);
@@ -60,7 +68,7 @@ describe('DC property tests on random resistor networks', () => {
   });
 
   it('does not depend on node names: renaming nodes gives the same voltages', () => {
-    for (const seed of SEEDS.slice(0, 30)) {
+    for (const seed of SEEDS.slice(0, HALF)) {
       const { elements, nodes } = randomNetwork(seed, 5 + (seed % 6));
       const base = solve(circuit(...elements));
       // Rename n1..nk in reverse, so every element sees different node names.
@@ -85,7 +93,7 @@ describe('DC property tests on random resistor networks', () => {
   });
 
   it('does not depend on the order of the elements', () => {
-    for (const seed of SEEDS.slice(0, 20)) {
+    for (const seed of SEEDS.slice(0, THIRD)) {
       const { elements } = randomNetwork(seed, 6);
       const base = solve(circuit(...elements));
       const shuffled = solve(circuit(...[...elements].reverse()));
@@ -99,7 +107,7 @@ describe('DC property tests on random resistor networks', () => {
   });
 
   it('reversing a voltage source negates all voltages and currents when it is the only source', () => {
-    for (const seed of SEEDS.slice(0, 20)) {
+    for (const seed of SEEDS.slice(0, THIRD)) {
       const { elements } = randomNetwork(seed, 6);
       const onlyVoltage = elements.filter((e) => e.id !== 'Is');
       const base = solve(circuit(...onlyVoltage));

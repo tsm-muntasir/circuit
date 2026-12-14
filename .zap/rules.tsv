@@ -1,0 +1,10 @@
+# Rules for the nightly ZAP baseline scan (scripts: .github/workflows/nightly.yml). Columns: rule id, action, name.
+# Everything not listed is a warning that is kept in the report. The rules below fail the job.
+# https://www.zaproxy.org/docs/docker/baseline-scan/
+10038	FAIL	(Content Security Policy header not set)
+10020	FAIL	(Missing anti-clickjacking header)
+10021	FAIL	(X-Content-Type-Options header missing)
+10010	FAIL	(Cookie without HttpOnly flag)
+10054	FAIL	(Cookie without SameSite attribute)
+10096	FAIL	(Timestamp disclosure)
+10098	IGNORE	(Cross-domain misconfiguration, no cross-domain use here)

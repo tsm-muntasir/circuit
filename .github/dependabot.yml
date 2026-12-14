@@ -1,0 +1,29 @@
+# Weekly pull requests for out-of-date dependencies. Each ecosystem groups its minor and patch updates into one pull
+# request, so a week's routine updates are reviewed together; a major version is its own pull request.
+# The pull request runs the same CI as any change. Review the changelog before merging a major version.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
