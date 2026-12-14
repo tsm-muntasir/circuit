@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { decimateSeries } from '../../../utils/decimate';
 import type { SeriesData } from '../logic/run';
 import { compactNumber, timeTick } from './plotFormat';
 
@@ -33,17 +34,27 @@ export function TimePlot({ data }: TimePlotProps) {
   const hasVoltage = shown.some((s) => s.unit === 'V');
   const hasCurrent = shown.some((s) => s.unit === 'A');
 
+  // Long runs are decimated to the samples that shape each shown curve (NFR-5). Only computed samples are drawn.
+  const indices = useMemo(
+    () =>
+      decimateSeries(
+        data.time,
+        data.signals.filter((s) => selected.includes(s.id)).map((s) => s.values),
+      ),
+    [data, selected],
+  );
   const rows = useMemo(
     () =>
-      data.time.map((t, index) => {
-        const row: Record<string, number> = { t };
+      indices.map((index) => {
+        const row: Record<string, number> = { t: data.time[index]! };
         for (const signal of data.signals) {
           if (selected.includes(signal.id)) row[signal.id] = signal.values[index]!;
         }
         return row;
       }),
-    [data, selected],
+    [data, selected, indices],
   );
+  const decimated = shown.length > 0 && indices.length < data.time.length;
 
   const toggle = (id: string): void =>
     setSelected((current) =>
@@ -121,6 +132,12 @@ export function TimePlot({ data }: TimePlotProps) {
             </LineChart>
           </ResponsiveContainer>
         </div>
+      )}
+      {decimated && (
+        <p className="small text-secondary mb-0">
+          Drawing {indices.length.toLocaleString('en')} of {data.time.length.toLocaleString('en')}{' '}
+          samples: the ones that keep each curve's peaks, troughs and edges.
+        </p>
       )}
     </figure>
   );

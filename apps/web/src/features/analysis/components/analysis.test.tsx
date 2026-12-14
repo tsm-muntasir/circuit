@@ -10,6 +10,7 @@ import { runAnalysis, summarise } from '../logic/run';
 import { useAnalysisStore } from '../store/analysisStore';
 import { AnalysisPanel } from './AnalysisPanel';
 import { ResultsView } from './ResultsView';
+import { TimePlot } from './TimePlot';
 
 const { doc } = createVoltageDividerDocument();
 const circuit = compile(doc).circuit!;
@@ -248,5 +249,29 @@ describe('ResultsView', () => {
       <ResultsView analysisId="thevenin" summary={hostile} circuit={circuit} stale={false} />,
     );
     expect(container.querySelector('a[href]')).toBeNull();
+  });
+});
+
+describe('TimePlot: long runs', () => {
+  const series = (samples: number) => ({
+    time: Array.from({ length: samples }, (_, i) => i * 1e-6),
+    signals: [
+      {
+        id: 'v:n1',
+        label: 'V(n1)',
+        unit: 'V' as const,
+        values: Array.from({ length: samples }, (_, i) => Math.sin(i / 1000)),
+      },
+    ],
+  });
+
+  it('says how many samples it draws when a run is decimated', () => {
+    render(<TimePlot data={series(100_000)} />);
+    expect(screen.getByText(/Drawing [\d,]+ of 100,000 samples/)).toBeInTheDocument();
+  });
+
+  it('draws every sample of a short run and says nothing about it', () => {
+    render(<TimePlot data={series(500)} />);
+    expect(screen.queryByText(/Drawing .* samples/)).not.toBeInTheDocument();
   });
 });
