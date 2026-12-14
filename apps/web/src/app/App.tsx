@@ -2,18 +2,20 @@ import { Route, Routes } from 'react-router';
 import { AppShell } from '../components/layout/AppShell';
 import { RegisterPage, SignInPage } from '../features/auth/components/AuthPages';
 import { RequireAuth } from '../features/auth/components/RequireAuth';
-import { SettingsPage } from '../features/auth/components/SettingsPage';
-import { ProjectsPage } from '../features/projects/components/ProjectsPage';
-import { LearningPage } from '../features/learning/components/LearningPage';
-import { LessonPage } from '../features/learning/components/LessonPage';
-import { PracticePage } from '../features/practice/components/PracticePage';
-import { SolverPage } from '../features/solver/components/SolverPage';
-import { CalculatorPage } from '../features/calculators/components/CalculatorPage';
-import { CalculatorsPage } from '../features/calculators/components/CalculatorsPage';
 import { DashboardPage } from '../pages/DashboardPage';
-import { DesignerPage } from '../pages/DesignerPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
+import {
+  CalculatorPage,
+  CalculatorsPage,
+  DesignerPage,
+  LearningPage,
+  LessonPage,
+  PracticePage,
+  ProjectsPage,
+  SettingsPage,
+  SolverPage,
+} from './pages';
 
 const PLACEHOLDERS: readonly { path: string; summary: string }[] = [
   {

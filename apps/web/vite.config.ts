@@ -5,6 +5,19 @@ import { defineConfig } from 'vitest/config';
 // API, so no CORS is needed locally. Production serves both behind one origin (nginx).
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Large libraries used by only some pages get chunks of their own, so they are fetched only by pages
+        // that need them and stay cached when the app's own code changes.
+        manualChunks(id) {
+          if (id.includes('/node_modules/katex/')) return 'katex';
+          if (/\/node_modules\/(recharts|d3-[a-z-]+|victory-vendor)\//.test(id)) return 'charts';
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

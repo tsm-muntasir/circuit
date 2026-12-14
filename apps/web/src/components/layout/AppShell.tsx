@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useApplyTheme } from '../../hooks/useApplyTheme';
 import { useProgressSync } from '../../features/learning/sync';
@@ -9,6 +9,15 @@ import { TopBar } from './TopBar';
 import './AppShell.css';
 
 const WIDE_SCREEN = '(min-width: 768px)';
+
+/** Shown while a page's code is fetched on its first visit. */
+function PageLoading() {
+  return (
+    <p className="p-4 text-secondary" role="status">
+      Loading…
+    </p>
+  );
+}
 
 /** Top bar, sidebar and main workspace. Pages render in the <Outlet />. */
 export function AppShell() {
@@ -37,7 +46,9 @@ export function AppShell() {
       <div className="app-shell__body">
         <Sidebar collapsed={collapsed} open={drawerOpen} onNavigate={() => setDrawerOpen(false)} />
         <main id="main-content" className="app-shell__main" tabIndex={-1}>
-          <Outlet />
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>
