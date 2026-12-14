@@ -3,7 +3,9 @@
  * Phase 2: units, complex numbers, diagnostics, tolerances.
  * Phase 3: component catalog, schematic document model and commands, undo history, compile().
  * Phase 4: linear solver, MNA, structure checks, DC analysis with verification, and the Thevenin,
- * Norton, superposition and maximum power theorems. AC, transient and the remaining theorems follow.
+ * Norton, superposition, maximum power, source transformation, Millman, reciprocity, compensation and
+ * substitution theorems; fundamentals; and the nodal, mesh, loop, branch-current and equivalent-resistance
+ * methods. AC and transient analysis follow in Phase 5.
  */
 export { ENGINE_VERSION } from './version.ts';
 export * from './units/index.ts';
@@ -19,3 +21,7 @@ export * from './structure/index.ts';
 export * from './analysis/index.ts';
 export * from './trace/index.ts';
 export * from './theorems/index.ts';
+export * from './fundamentals/index.ts';
+export * from './methods/index.ts';
+export { solveFundamental, solveMethod, solveTheorem } from './dispatch.ts';
+export type { FundamentalRequest, MethodRequest, TheoremRequest } from './dispatch.ts';
