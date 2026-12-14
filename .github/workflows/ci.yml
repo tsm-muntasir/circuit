@@ -37,11 +37,11 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+      - uses: pnpm/action-setup@v6 # version comes from "packageManager" in package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # Node 24.7 or later: password hashing uses the Argon2id built into node:crypto.
           node-version: 24
@@ -117,7 +117,7 @@ jobs:
       RATE_LIMIT_MAX: 10000
       ANALYSIS_RATE_LIMIT_MAX: 1000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build the images
         run: docker compose --profile app build
@@ -130,9 +130,9 @@ jobs:
         run: scripts/smoke.sh
 
       # Browser tests against the same stack: every page through axe, and the main journeys.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -149,7 +149,7 @@ jobs:
 
       - name: Keep the CPU profiles
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: profiles
           path: e2e/profiles
@@ -158,7 +158,7 @@ jobs:
 
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: e2e/screenshots
@@ -167,7 +167,7 @@ jobs:
 
       - name: Keep the browser test report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: e2e/playwright-report
