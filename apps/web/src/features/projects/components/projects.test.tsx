@@ -151,13 +151,17 @@ describe('My Projects', () => {
   it('creates a project and opens it in the designer', async () => {
     vi.spyOn(api, 'listProjects').mockResolvedValue(page([]));
     vi.spyOn(api, 'listFolders').mockResolvedValue([]);
-    vi.spyOn(window, 'prompt').mockReturnValue('Bridge');
     const create = vi
       .spyOn(api, 'createProject')
       .mockResolvedValue({ ...summary('p9', 'Bridge'), draft: createVoltageDividerDocument().doc });
     renderProjects();
+    fireEvent.click(screen.getByRole('button', { name: /New project/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New project' });
+    const field = within(dialog).getByLabelText('Project name');
+    expect(field).toHaveValue('Untitled circuit');
+    fireEvent.change(field, { target: { value: '  Bridge ' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /New project/ }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     });
     expect(create).toHaveBeenCalledWith({ name: 'Bridge', folderId: null });
     expect(await screen.findByText('Designer')).toBeInTheDocument();

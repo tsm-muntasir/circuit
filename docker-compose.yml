@@ -67,6 +67,8 @@ services:
       TRUST_PROXY: 1
       # Required: the API refuses to start without a secret of at least 32 characters.
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 48)}
+      AUTH_LOGIN_RATE_MAX: ${AUTH_LOGIN_RATE_MAX:-10}
+      AUTH_REGISTER_RATE_MAX: ${AUTH_REGISTER_RATE_MAX:-5}
     depends_on:
       db:
         condition: service_healthy

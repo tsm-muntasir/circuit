@@ -2,11 +2,13 @@ import { currentDocument } from '@eee/circuit-engine';
 import type { SchematicDocument } from '@eee/circuit-engine';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useTextPrompt } from '../../../components/common/TextPrompt';
 import { api, errorMessage } from '../../../services/apiClient';
 import { useAuthStore } from '../../../stores/authStore';
 import { loadStoredDocument, newDocument } from '../../designer/services/documentStorage';
 import { useDesignerStore } from '../../designer/store/designerStore';
 import { useCloudProjectStore } from '../store/cloudProjectStore';
+import { VERSION_PROMPT } from '../prompts';
 
 export type DesignerMode = 'local' | 'loading' | 'cloud' | 'unavailable';
 
@@ -73,14 +75,15 @@ export function ProjectControls({ mode, doc }: { mode: DesignerMode; doc: Schema
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [ask, promptDialog] = useTextPrompt();
 
   if (mode === 'cloud' && project !== null) {
     const keepVersion = async (): Promise<void> => {
-      const label = window.prompt('Name this version (optional):', '');
+      const label = await ask(VERSION_PROMPT);
       if (label === null) return;
       setBusy(true);
       try {
-        await useCloudProjectStore.getState().saveVersion(label.trim());
+        await useCloudProjectStore.getState().saveVersion(label);
         setMessage('Version kept.');
       } catch (error) {
         setMessage(error instanceof Error ? error.message : errorMessage(error));
@@ -111,6 +114,7 @@ export function ProjectControls({ mode, doc }: { mode: DesignerMode; doc: Schema
             {message}
           </span>
         )}
+        {promptDialog}
       </div>
     );
   }

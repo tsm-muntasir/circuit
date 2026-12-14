@@ -1,8 +1,10 @@
 import type { Folder, ProjectPage, ProjectSummary, VersionSummary } from '@eee/schemas';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { useTextPrompt } from '../../../components/common/TextPrompt';
 import { api, errorMessage } from '../../../services/apiClient';
 import { downloadText, safeFileName } from '../../designer/services/documentStorage';
+import { VERSION_PROMPT } from '../prompts';
 import './projects.css';
 
 /** Which projects the list shows. */
@@ -64,6 +66,7 @@ export function ProjectsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [versionsOf, setVersionsOf] = useState<ProjectSummary | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [ask, promptDialog] = useTextPrompt();
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   useEffect(() => {
@@ -116,24 +119,35 @@ export function ProjectsPage() {
     setVersionsOf(null);
   };
 
-  const newProject = (): void => {
-    const name = window.prompt('Name of the new project:', 'Untitled circuit');
-    if (name === null || name.trim() === '') return;
+  const newProject = async (): Promise<void> => {
+    const name = await ask({
+      title: 'New project',
+      label: 'Project name',
+      initial: 'Untitled circuit',
+      submitLabel: 'Create',
+      maxLength: 120,
+    });
+    if (name === null) return;
     void act(async () => {
       const created = await api.createProject({
-        name: name.trim(),
+        name,
         folderId: view.kind === 'folder' ? view.id : null,
       });
       void navigate(`/designer?project=${created.id}`);
     });
   };
 
-  const newFolder = (): void => {
-    const name = window.prompt('Name of the new folder:');
-    if (name === null || name.trim() === '') return;
+  const newFolder = async (): Promise<void> => {
+    const name = await ask({
+      title: 'New folder',
+      label: 'Folder name',
+      submitLabel: 'Create',
+      maxLength: 80,
+    });
+    if (name === null) return;
     void act(
-      () => api.createFolder(name.trim(), view.kind === 'folder' ? view.id : null),
-      `Folder “${name.trim()}” created.`,
+      () => api.createFolder(name, view.kind === 'folder' ? view.id : null),
+      `Folder “${name}” created.`,
     );
   };
 
@@ -172,7 +186,7 @@ export function ProjectsPage() {
     <>
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 className="h4 mb-0 me-auto">My Projects</h1>
-        <button type="button" className="btn btn-sm btn-primary" onClick={newProject}>
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => void newProject()}>
           <i className="bi bi-plus-lg" aria-hidden="true" /> New project
         </button>
         <button
@@ -265,9 +279,16 @@ export function ProjectsPage() {
                   type="button"
                   className="btn btn-sm btn-outline-secondary flex-fill"
                   onClick={() => {
-                    const name = window.prompt('New name of the folder:', currentFolder.name);
-                    if (name !== null && name.trim() !== '')
-                      void act(() => api.updateFolder(currentFolder.id, { name: name.trim() }));
+                    void ask({
+                      title: 'Rename folder',
+                      label: 'Folder name',
+                      initial: currentFolder.name,
+                      submitLabel: 'Rename',
+                      maxLength: 80,
+                    }).then((name) => {
+                      if (name !== null && name !== currentFolder.name)
+                        void act(() => api.updateFolder(currentFolder.id, { name }));
+                    });
                   }}
                 >
                   Rename
@@ -503,6 +524,7 @@ export function ProjectsPage() {
           )}
         </div>
       </div>
+      {promptDialog}
     </>
   );
 }
@@ -520,6 +542,7 @@ interface ProjectActionsProps {
 }
 
 function ProjectActions(props: ProjectActionsProps) {
+  const [ask, promptDialog] = useTextPrompt();
   const { project } = props;
   const id = useId();
   return (
@@ -541,9 +564,15 @@ function ProjectActions(props: ProjectActionsProps) {
         type="button"
         className="btn btn-sm btn-outline-secondary"
         onClick={() => {
-          const name = window.prompt('New name:', project.name);
-          if (name !== null && name.trim() !== '' && name.trim() !== project.name)
-            props.onRename(name.trim());
+          void ask({
+            title: 'Rename project',
+            label: 'Project name',
+            initial: project.name,
+            submitLabel: 'Rename',
+            maxLength: 120,
+          }).then((name) => {
+            if (name !== null && name !== project.name) props.onRename(name);
+          });
         }}
       >
         Rename
@@ -590,6 +619,7 @@ function ProjectActions(props: ProjectActionsProps) {
       >
         <i className="bi bi-trash" aria-hidden="true" />
       </button>
+      {promptDialog}
     </div>
   );
 }
@@ -608,6 +638,7 @@ function VersionsPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [key, setKey] = useState(0);
+  const [ask, promptDialog] = useTextPrompt();
 
   useEffect(() => {
     api
@@ -636,9 +667,10 @@ function VersionsPanel({
           type="button"
           className="btn btn-sm btn-outline-primary"
           onClick={() => {
-            const label = window.prompt('Name this version (optional):', '');
-            if (label !== null)
-              void run(() => api.createVersion(project.id, label.trim()), 'Version kept.');
+            void ask(VERSION_PROMPT).then((label) => {
+              if (label !== null)
+                void run(() => api.createVersion(project.id, label), 'Version kept.');
+            });
           }}
         >
           Keep a version now
@@ -700,6 +732,7 @@ function VersionsPanel({
           ))}
         </ol>
       )}
+      {promptDialog}
     </section>
   );
 }

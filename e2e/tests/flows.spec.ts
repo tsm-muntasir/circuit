@@ -70,3 +70,36 @@ test('a wrong password is refused with a message, not a crash', async ({ page })
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page).toHaveURL(/\/signin/);
 });
+
+test('a new project is named in a dialog, opens in the designer and saves to the account', async ({
+  page,
+}) => {
+  const email = `e2e-project-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+  await page.goto('/register?next=/projects');
+  await page.getByLabel('Your name').fill('E2E Designer');
+  await page.getByLabel('E-mail address').fill(email);
+  await page.getByLabel('Password').fill('correct horse battery staple');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'My Projects' })).toBeVisible();
+
+  await page.getByRole('button', { name: /New project/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'New project' });
+  await expect(dialog.getByLabel('Project name')).toBeFocused();
+  await dialog.getByLabel('Project name').fill('E2E bridge');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+
+  await expect(page).toHaveURL(/\/designer\?project=/);
+  // Replacing a non-empty drawing asks first; accept if it does.
+  page.on('dialog', (d) => void d.accept());
+  await page.getByLabel('Open an example circuit').selectOption({ label: 'Voltage divider' });
+  const status = page.getByRole('toolbar').getByRole('status');
+  await expect(status).toHaveText(/Unsaved changes|Saving…/);
+  await expect(status).toHaveText('Saved to your account', { timeout: 15_000 });
+
+  // The drawing comes back from the server after a reload.
+  await page.reload();
+  await expect(page.getByText(/Compiled: 3 nodes, 3 elements/)).toBeVisible();
+
+  await page.goto('/projects');
+  await expect(page.getByText('E2E bridge').first()).toBeVisible();
+});
