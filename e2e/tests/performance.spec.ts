@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { bigCircuit } from './support/bigCircuit';
@@ -111,6 +112,12 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
     const resistance = page.getByLabel(/^Resistance/);
     await expect(resistance).toBeVisible();
 
+    // A CPU profile of the edits, kept as an artifact so that a slow edit can be traced to the code that is slow.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+    await cdp.send('Profiler.start');
+
     const timings: number[] = [];
     for (const value of ['2k', '3k', '4.7k', '10k', '22k']) {
       await resistance.fill(value);
@@ -125,6 +132,9 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
       );
       timings.push(Date.now() - started);
     }
+    const { profile } = await cdp.send('Profiler.stop');
+    mkdirSync('profiles', { recursive: true });
+    writeFileSync('profiles/edit.cpuprofile', JSON.stringify(profile));
     const sorted = [...timings].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)]!;
     console.log(`edit: ${timings.join(' ms, ')} ms (median ${median} ms)`);

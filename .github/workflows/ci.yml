@@ -105,6 +105,8 @@ jobs:
     timeout-minutes: 35
     env:
       JWT_SECRET: ci-only-secret-for-the-compose-smoke-test-0123456789
+      # Source maps, so the CPU profile from the editor performance test can be read.
+      WEB_SOURCEMAP: 'true'
       # The smoke and browser tests register several accounts from one address.
       AUTH_REGISTER_RATE_MAX: 50
       AUTH_LOGIN_RATE_MAX: 50
@@ -138,6 +140,15 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:8080
         run: pnpm --filter @eee/e2e e2e
+
+      - name: Keep the CPU profiles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: profiles
+          path: e2e/profiles
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Keep the screenshots
         if: always()

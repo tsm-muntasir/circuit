@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   plugins: [react()],
   build: {
+    // Source maps are for finding where time goes (the CPU profile in the browser tests), not for production.
+    sourcemap: process.env['SOURCEMAP'] === 'true',
     rollupOptions: {
       output: {
         // Large libraries used by only some pages get chunks of their own, so they are fetched only by pages

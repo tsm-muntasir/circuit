@@ -16,7 +16,9 @@ COPY .env.example .env.example
 RUN pnpm install --frozen-lockfile
 COPY apps/web apps/web
 COPY packages packages
-RUN pnpm --filter @eee/web build
+# Set to true to build with source maps, so a CPU profile taken in the browser can be read. Not for production.
+ARG SOURCEMAP=false
+RUN SOURCEMAP=$SOURCEMAP pnpm --filter @eee/web build
 
 FROM nginx:1.27-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
