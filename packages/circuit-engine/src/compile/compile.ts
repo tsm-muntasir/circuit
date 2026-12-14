@@ -22,6 +22,7 @@ import type { Endpoint, Point, SchematicComponent, SchematicDocument } from '../
 import { GROUND_NODE } from './circuit.ts';
 import type { Circuit, CircuitPort, Element, ElementParamValue, NodeId } from './circuit.ts';
 import { DisjointSets } from './dsu.ts';
+import { createWireIndex } from './wireIndex.ts';
 import { naturalCompare } from './naturalCompare.ts';
 
 export interface CompileOptions {
@@ -432,8 +433,10 @@ export function compile(doc: SchematicDocument, options: CompileOptions = {}): C
     }
   }
   // A terminal or junction lying on another net's wire looks connected but is not.
+  // Only the wires near a spot can pass through it, so look those up rather than test every wire against every spot.
+  const wireIndex = createWireIndex(validWires, grid, EPSILON);
   for (const spot of spots) {
-    for (const wire of validWires) {
+    for (const wire of wireIndex.near(spot.position)) {
       if (sets.find(wire.key) === spot.root) continue;
       const first = wire.polyline[0]!;
       const last = wire.polyline[wire.polyline.length - 1]!;

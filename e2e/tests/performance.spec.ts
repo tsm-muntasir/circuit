@@ -128,12 +128,10 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
     const sorted = [...timings].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)]!;
     console.log(`edit: ${timings.join(' ms, ')} ms (median ${median} ms)`);
-    test
-      .info()
-      .annotations.push({
-        type: 'edit',
-        description: `median ${median} ms of ${timings.join(', ')}`,
-      });
+    test.info().annotations.push({
+      type: 'edit',
+      description: `median ${median} ms of ${timings.join(', ')}`,
+    });
     expect(median).toBeLessThan(250);
   });
 });
