@@ -1,0 +1,16 @@
+{
+  "name": "@eee/e2e",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Browser tests of the running stack (Playwright, with axe accessibility checks).",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^24.0.0"
+  }
+}

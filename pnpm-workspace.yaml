@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - e2e
 
 # pnpm 10 blocks dependency install scripts unless they are listed here.
 # These packages download or build native binaries that the project needs.
