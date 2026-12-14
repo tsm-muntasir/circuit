@@ -26,6 +26,7 @@ import { LearningService } from './services/learning.service';
 import { ProjectService } from './services/project.service';
 import { createApiRouter } from './routes';
 import { createInlineRunner, type AnalysisRunner } from './analysis/pool';
+import { type ErrorReporter, noopReporter } from './observability/errorReporter';
 import { AnalysisService } from './services/analysis.service';
 import { HealthService } from './services/health.service';
 import { jsonReplacer } from './utils/json';
@@ -66,6 +67,8 @@ export interface AppDependencies {
    * request thread, which is what most tests want.
    */
   analysis?: AnalysisRunner;
+  /** Where unexpected errors are reported (NFR-14). server.ts passes a webhook reporter when one is set up. */
+  errorReporter?: ErrorReporter;
 }
 
 /**
@@ -80,6 +83,7 @@ export function createApp({
   now = () => new Date(),
   sleep,
   analysis = createInlineRunner({ maxNodes: config.ANALYSIS_MAX_NODES }),
+  errorReporter = noopReporter,
 }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -141,10 +145,16 @@ export function createApp({
           max: config.AUTH_REGISTER_RATE_MAX,
         }),
       },
+      observability: {
+        reporter: errorReporter,
+        logger,
+        // A page in an error loop must not flood the log or the tracker.
+        limiter: createRateLimiter({ windowMs: 60_000, max: 10 }),
+      },
     }),
   );
 
   app.use(notFound);
-  app.use(createErrorHandler(logger));
+  app.use(createErrorHandler(logger, errorReporter));
   return app;
 }

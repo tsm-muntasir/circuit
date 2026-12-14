@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
+import { PageErrorBoundary } from '../common/PageErrorBoundary';
 import { useApplyTheme } from '../../hooks/useApplyTheme';
 import { useProgressSync } from '../../features/learning/sync';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -23,6 +24,7 @@ function PageLoading() {
 export function AppShell() {
   useApplyTheme();
   useProgressSync();
+  const location = useLocation();
   // Ask once whether the refresh cookie still holds a session, so a reload keeps the user signed in.
   useEffect(() => {
     void useAuthStore.getState().bootstrap();
@@ -46,9 +48,11 @@ export function AppShell() {
       <div className="app-shell__body">
         <Sidebar collapsed={collapsed} open={drawerOpen} onNavigate={() => setDrawerOpen(false)} />
         <main id="main-content" className="app-shell__main" tabIndex={-1}>
-          <Suspense fallback={<PageLoading />}>
-            <Outlet />
-          </Suspense>
+          <PageErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </main>
       </div>
     </div>

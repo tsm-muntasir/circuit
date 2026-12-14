@@ -36,3 +36,18 @@ export const versionResponseSchema = z.object({
   engine: z.string(),
 });
 export type VersionResponse = z.infer<typeof versionResponseSchema>;
+
+/**
+ * An error a browser reports (NFR-14). Text fields are bounded, and the page is a path only: no query string or
+ * fragment, which could carry personal data.
+ */
+export const clientErrorReportSchema = z.strictObject({
+  name: z.string().trim().min(1).max(200),
+  message: z.string().max(2000),
+  stack: z.string().max(8000).optional(),
+  page: z
+    .string()
+    .max(300)
+    .regex(/^\/[^?#]*$/, 'A path starting with / and without a query or fragment.'),
+});
+export type ClientErrorReport = z.infer<typeof clientErrorReportSchema>;

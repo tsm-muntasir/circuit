@@ -58,6 +58,11 @@ const envSchema = z.object({
   MAX_PROJECTS_PER_USER: z.coerce.number().int().positive().default(500),
   MAX_VERSIONS_PER_PROJECT: z.coerce.number().int().positive().default(200),
   MAX_FOLDERS_PER_USER: z.coerce.number().int().positive().default(200),
+  /**
+   * Error tracking (NFR-14): unexpected server errors and errors reported by browsers are POSTed as JSON to this
+   * URL. Unset, they are only logged.
+   */
+  ERROR_REPORT_URL: z.url().optional(),
   /** Number of reverse proxies in front of the API (0 = none). Needed for correct client IPs. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });

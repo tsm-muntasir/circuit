@@ -1,5 +1,6 @@
 import { createInlineRunner, createWorkerPool } from './analysis/pool';
 import { createApp } from './app';
+import { createWebhookReporter, noopReporter } from './observability/errorReporter';
 import { loadEnv } from './config/env';
 import type { Env } from './config/env';
 import { createPrismaClient } from './db/prisma';
@@ -30,12 +31,17 @@ const analysis =
 if (env.ANALYSIS_WORKERS === 0) {
   logger.warn('ANALYSIS_WORKERS=0: analyses run on the request thread with no time limit');
 }
+const errorReporter =
+  env.ERROR_REPORT_URL === undefined
+    ? noopReporter
+    : createWebhookReporter({ url: env.ERROR_REPORT_URL, logger });
 const app = createApp({
   config: env,
   logger,
   healthRepository: new PrismaHealthRepository(prisma),
   store: createPrismaStore(prisma),
   analysis,
+  errorReporter,
 });
 
 const server = app.listen(env.PORT, () => {

@@ -1,4 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
+import { API_PREFIX } from '../config/constants';
+import { clip, type ErrorReporter, noopReporter } from '../observability/errorReporter';
 import { AppError } from '../utils/errors';
 import type { Logger } from '../utils/logger';
 import { toProblemDetails } from '../utils/problem';
@@ -27,10 +29,14 @@ export function normalizeError(error: unknown): AppError {
 
 /**
  * Central error handler. Responds with `application/problem+json`. Details of unexpected
- * errors go to the log only, never to the client.
+ * errors go to the log only, never to the client. Unexpected errors (500) also go to the error reporter,
+ * with the route pattern rather than the URL, so no ids or query values leave the server.
  */
-export function createErrorHandler(logger: Logger): ErrorRequestHandler {
-  return (error: unknown, _req, res, next) => {
+export function createErrorHandler(
+  logger: Logger,
+  reporter: ErrorReporter = noopReporter,
+): ErrorRequestHandler {
+  return (error: unknown, req, res, next) => {
     if (res.headersSent) {
       next(error);
       return;
@@ -40,6 +46,19 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
 
     if (appError.status >= 500) {
       logger.error({ err: appError.cause ?? appError, requestId }, 'Unhandled error');
+    }
+    if (appError.status === 500) {
+      const cause = appError.cause instanceof Error ? appError.cause : appError;
+      const pattern = (req.route as { path?: unknown } | undefined)?.path;
+      reporter.report({
+        source: 'api',
+        name: cause.name,
+        message: clip(cause.message, 2000) ?? '',
+        ...(cause.stack !== undefined && { stack: clip(cause.stack, 8000) }),
+        // The app-level handler runs after the routers have restored req.baseUrl, so add the prefix back.
+        route: `${req.method} ${typeof pattern === 'string' ? `${API_PREFIX}${pattern}` : '(no route)'}`,
+        ...(requestId !== undefined && { requestId }),
+      });
     }
     res
       .status(appError.status)

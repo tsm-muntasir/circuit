@@ -1,5 +1,6 @@
 import { pino } from 'pino';
 import type { AnalysisRunner } from '../src/analysis/pool';
+import type { ErrorReporter } from '../src/observability/errorReporter';
 import { createApp } from '../src/app';
 import type { AppConfig } from '../src/app';
 import type { HealthRepository } from '../src/repositories/health.repository';
@@ -35,6 +36,7 @@ export interface TestAppOptions {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   analysis?: AnalysisRunner;
+  errorReporter?: ErrorReporter;
 }
 
 export function buildTestApp(overrides: TestAppOptions = {}) {
@@ -46,5 +48,6 @@ export function buildTestApp(overrides: TestAppOptions = {}) {
     ...(overrides.now !== undefined && { now: overrides.now }),
     sleep: overrides.sleep ?? (async () => undefined),
     ...(overrides.analysis !== undefined && { analysis: overrides.analysis }),
+    ...(overrides.errorReporter !== undefined && { errorReporter: overrides.errorReporter }),
   });
 }
