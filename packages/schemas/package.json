@@ -9,13 +9,15 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@eee/circuit-engine": "workspace:*",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
     "vitest": "^4.0.0"
   }
 }

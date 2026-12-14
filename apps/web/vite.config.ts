@@ -33,5 +33,13 @@ export default defineConfig({
     setupFiles: ['src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/vite-env.d.ts'],
+      reporter: ['text-summary', 'text'],
+      // NFR-12: at least 70% outside the engine.
+      thresholds: { lines: 70, statements: 70, functions: 70, branches: 70 },
+    },
   },
 });

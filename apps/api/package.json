@@ -14,7 +14,8 @@
     "prisma:generate": "dotenv -e ../../.env.example -- prisma generate",
     "prisma:validate": "dotenv -e ../../.env.example -- prisma validate",
     "prisma:migrate": "dotenv -e ../../.env -- prisma migrate dev",
-    "prisma:deploy": "prisma migrate deploy"
+    "prisma:deploy": "prisma migrate deploy",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",
@@ -35,6 +36,7 @@
     "@types/express": "^5.0.3",
     "@types/node": "^24.0.0",
     "@types/supertest": "^6.0.3",
+    "@vitest/coverage-v8": "4.1.12",
     "dotenv-cli": "^8.0.0",
     "supertest": "^7.1.4",
     "tsup": "^8.5.0",

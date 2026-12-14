@@ -82,8 +82,10 @@ jobs:
           pnpm exec prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://eee:ci@localhost:5432/eee_shadow --exit-code
 
       # The engine runs first and fails fast: nothing else matters if the solver is wrong.
+      # NFR-12: coverage of at least 90% (lines and functions) for the engine and 70% elsewhere. Below it, the
+      # step fails.
       - name: Test circuit engine
-        run: pnpm --filter @eee/circuit-engine test
+        run: pnpm --filter @eee/circuit-engine test:coverage
 
       # NFR-3: 200 nodes in under 100 ms and 1000 nodes in under 2 s, with every result verified.
       - name: Benchmark circuit engine
@@ -92,7 +94,7 @@ jobs:
       - name: Test other packages
         env:
           TEST_DATABASE_URL: postgresql://eee:ci@localhost:5432/eee_ci?schema=public
-        run: pnpm -r --filter '!@eee/circuit-engine' test
+        run: pnpm -r --filter '!@eee/circuit-engine' test:coverage
 
       - name: Build
         run: pnpm build
