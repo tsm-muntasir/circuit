@@ -4,6 +4,9 @@ on:
   push:
     branches: ['**']
   pull_request:
+  # Also run by hand, for example after the "Update lockfile" workflow commits (commits made with the
+  # workflow token do not start other workflows).
+  workflow_dispatch:
 
 permissions:
   contents: read

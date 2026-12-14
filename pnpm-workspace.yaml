@@ -9,3 +9,13 @@ onlyBuiltDependencies:
   - '@prisma/engines'
   - prisma
   - esbuild
+
+# Patched versions of transitive dependencies with known advisories, until the packages that pull them in
+# (both via prisma > @prisma/config) depend on them directly. Remove an entry once `pnpm why` shows the
+# parent requires the patched version itself.
+overrides:
+  # GHSA-7589-6fvf-x4pw (ReDoS in Schema.TemplateLiteral). A minor upgrade within 3.x.
+  effect: ^3.22.1
+  # GHSA-ggr8-5vv4-36mx (stack exhaustion on self-referencing inputs). 8.0 stops aliasing inputs into the
+  # merge target, which Prisma's config loading does not rely on; CI's prisma validate and migrate steps check it.
+  deepmerge-ts: ^8.0.0
