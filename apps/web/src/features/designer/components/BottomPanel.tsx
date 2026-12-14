@@ -77,9 +77,11 @@ export function BottomPanel({
         <button
           type="button"
           role="tab"
-          className="nav-link"
-          disabled
-          title="Available when the solvers are added (Phase 4)"
+          id="tab-results"
+          aria-selected={tab === 'results'}
+          aria-controls="panel-results"
+          className={`nav-link${tab === 'results' ? ' active' : ''}`}
+          onClick={() => setTab('results')}
         >
           Results
         </button>
