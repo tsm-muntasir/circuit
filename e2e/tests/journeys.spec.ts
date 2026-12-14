@@ -195,7 +195,9 @@ test('a forgotten password is reset with the link that arrives by e-mail', async
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByLabel('Password').fill(newPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'My Projects' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Account menu for Forgetful Student' }),
+  ).toBeVisible();
 
   // A reset link works once.
   await page.goto(new URL(link!).pathname + new URL(link!).search);
