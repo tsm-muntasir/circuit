@@ -11,6 +11,9 @@ import type { VerificationCheck } from '../verify/report.ts';
 import { ENGINE_VERSION } from '../version.ts';
 import type { DCResult, ElementResult } from './types.ts';
 
+/** How many times machine epsilon, times the voltages involved, a computed resistor current may be off by. */
+const ROUNDOFF_FACTOR = 16;
+
 function failed(diagnostics: Diagnostic[]): DCResult {
   return { status: 'failed', diagnostics, engineVersion: ENGINE_VERSION };
 }
@@ -153,15 +156,32 @@ function verify(
     if (node === GROUND_NODE) continue;
     let sum = 0;
     let scale = 0;
+    // A resistor's current is (Va - Vb) / R, and each voltage is only known to a rounding error. Where two voltages
+    // agree to the last digit, the current is that rounding divided by R. This is the size of that error.
+    let roundoff = 0;
     for (const element of circuit.elements) {
       for (const [terminal, at] of Object.entries(element.nodes)) {
         if (at !== node) continue;
         const current = elements[element.id]!.terminalCurrents[terminal] ?? 0;
         sum += current;
         scale += Math.abs(current);
+        if (element.type === 'resistor') {
+          const va = Math.abs(nodeVoltages[element.nodes['A']!] ?? 0);
+          const vb = Math.abs(nodeVoltages[element.nodes['B']!] ?? 0);
+          roundoff +=
+            (ROUNDOFF_FACTOR * Number.EPSILON * (va + vb)) /
+            (element.params['resistance'] as number);
+        }
       }
     }
-    const relative = Math.abs(sum) <= noise || scale === 0 ? 0 : Math.abs(sum) / scale;
+    // An imbalance is rounding, and is not held against the result, only if both hold: it is no larger than the
+    // rounding error of the currents that meet here, and it is within the check's own tolerance of the circuit's
+    // largest current. The second condition keeps a circuit whose real currents are lost in rounding (a 1 nohm
+    // resistor beside a 1 Gohm one) unverified. Found by the nightly search of 100,000 networks: nodes held at one
+    // voltage by 1 ohm resistors carry currents of a few 1e-15 A that do not cancel.
+    const allowance = Math.min(roundoff, TOLERANCE.kcl * largestCurrent);
+    const relative =
+      Math.abs(sum) <= Math.max(noise, allowance) || scale === 0 ? 0 : Math.abs(sum) / scale;
     worstKcl = Math.max(worstKcl, relative);
   }
   checks.push(

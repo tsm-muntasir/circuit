@@ -390,7 +390,32 @@ describe('DC: robustness', () => {
     );
     assert.equal(r.verification.verified, false);
     const failedIds = r.verification.checks.filter((c) => !c.passed).map((c) => c.id);
-    assert.ok(failedIds.includes('kcl') || failedIds.includes('power'), failedIds.join());
+    // Both checks see it. The KCL check must too: the rounding allowance may not excuse a lost current.
+    assert.ok(failedIds.includes('kcl'), failedIds.join());
+    assert.ok(failedIds.includes('power'), failedIds.join());
+  });
+
+  it('verifies nodes held at one voltage by 1 ohm resistors, whose currents are a few 1e-15 A of rounding', () => {
+    // Found by the nightly search (seed 24446953). n2 and n3 sit within one ulp of n1, so each current
+    // into them is that ulp divided by about 1 ohm. These do not cancel exactly, and are not a fault.
+    const r = solved(
+      solveDC(
+        circuit(
+          R('Rt1', 'n1', '0', 7075.19804122542),
+          R('Rt2', 'n2', 'n1', 1.2647156347202264),
+          R('Rt3', 'n3', 'n1', 1.542532439195425),
+          R('Rt4', 'n4', 'n1', 1.4138867731822895),
+          R('Rx0', 'n2', 'n1', 38.62625244058029),
+          R('Rx1', 'n3', 'n1', 191.24016997034713),
+          R('Rx2', 'n3', 'n2', 140.82077924205925),
+          R('Rx5', 'n3', 'n2', 9567.00788900824),
+          V('Vs', 'n1', '0', 12.6776486299932),
+          I('Is', 'n4', 'n1', -0.0007558870199136437),
+        ),
+      ),
+    );
+    assert.equal(r.verification.verified, true);
+    close(r.nodeVoltages['n4']!, 12.678717368652677, 'V(n4)');
   });
 });
 
