@@ -1,11 +1,11 @@
 # EEE Circuit Studio
 
 Web platform for designing, analysing, simulating and learning electrical circuits.
-Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 6 (learning and calculators) done**: DC and AC solvers, nine network theorems, five analysis methods, frequency sweeps, transient analysis, twenty verified calculators, a Problem Solver, practice problems that mark themselves, a step-by-step learning mode and ten lessons. Next is Phase 7 (accounts and projects). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
+Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 7 (accounts and projects) done**: DC and AC solvers, theorems and methods, frequency sweeps, transient analysis, twenty calculators, a Problem Solver, practice, lessons, and now accounts, projects with folders and versions, conflict-safe autosave, data export and account deletion. Next is Phase 8 (hardening). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
 
 ## Prerequisites
 
-- Node.js 22.18 or newer (24 works)
+- Node.js 24.7 or newer (password hashing uses the Argon2id built into `node:crypto`)
 - pnpm 10 (`corepack enable` picks up the version pinned in `package.json`)
 - Docker, for PostgreSQL and the mail catcher
 
@@ -16,7 +16,7 @@ cp .env.example .env          # local settings; never commit .env
 pnpm install                  # also generates the Prisma client
 git add pnpm-lock.yaml        # commit the lockfile. CI and Docker use --frozen-lockfile
 pnpm db:up                    # starts PostgreSQL and Mailpit in Docker
-pnpm db:migrate               # creates the first migration from prisma/schema.prisma
+pnpm db:migrate               # applies the migrations in apps/api/prisma/migrations
 pnpm dev                      # web on http://localhost:5173, API on http://localhost:4000
 ```
 
@@ -49,6 +49,6 @@ docs/                    Design documents
 docker/, .github/        Dockerfiles, nginx config, CI
 ```
 
-See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md), [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md), [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) [`docs/11-phase-5-ac-transient.md`](docs/11-phase-5-ac-transient.md) and [`docs/12-phase-6-learning.md`](docs/12-phase-6-learning.md) for decisions, what has been verified and what has not.
+See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md), [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md), [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) [`docs/11-phase-5-ac-transient.md`](docs/11-phase-5-ac-transient.md) and [`docs/12-phase-6-learning.md`](docs/12-phase-6-learning.md) and [`docs/13-phase-7-accounts.md`](docs/13-phase-7-accounts.md) for decisions, what has been verified and what has not.
 
 Open the designer at http://localhost:5173/designer.

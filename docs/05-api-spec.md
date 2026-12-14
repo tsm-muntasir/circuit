@@ -60,6 +60,8 @@ Analysis outcomes that are **user-caused** (singular circuit, unsupported elemen
 
 ### 3.1 Auth
 
+> **As built (Phase 7):** register, login, refresh, logout and every `/users/me` endpoint exist. Password reset is not built (it needs e-mail delivery). A taken address on registration is a 409. `DELETE /users/me` ends every session at once. See `13-phase-7-accounts.md`.
+
 | Method | Path                           | Auth   | Description                                                                                                                                                                                                                  |
 | ------ | ------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | POST   | `/auth/register`               | public | `{ email, password, displayName }`. Returns 201 with the user and an access token, and sets the refresh cookie. Same response shape whether or not the e-mail was already registered, when e-mail verification is on (later) |
@@ -80,6 +82,8 @@ Analysis outcomes that are **user-caused** (singular circuit, unsupported elemen
 | GET    | `/users/me/export`          | All the user's data as a JSON archive                           |
 
 ### 3.3 Projects and folders
+
+> **As built (Phase 7):** all of these exist. A save without `If-Match` is a 428. Restoring a version keeps the replaced draft as an automatic version first. Projects also have `componentCount` in summaries.
 
 | Method | Path                                        | Description                                                                                                                                   |
 | ------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -223,6 +227,8 @@ Calculator math runs in the browser. The API only stores usage.
 | GET, PUT, DELETE | `/favorites/components/:componentType` | Favourite components. `GET /favorites/components` lists them |
 
 ### 3.7 Learning and practice
+
+> **As built (Phase 7):** `GET /learning/progress`, `PUT /learning/progress/:slug`, `POST /practice/attempts` (body `{ template, unknown, seed, answer }`, marked on the server) and `GET /practice/scores`. Practice sessions are not built.
 
 | Method | Path                                  | Description                                                                                                                                                                                                                     |
 | ------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
