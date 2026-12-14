@@ -1,23 +1,8 @@
-import {
-  ENGINE_VERSION,
-  compile,
-  createDiagnostic,
-  solveAC,
-  solveACSweep,
-  solveDC,
-  solveFundamental,
-  solveMethod,
-  solveTheorem,
-  solveProblem,
-  solveTransient,
-  stepCount,
-} from '@eee/circuit-engine';
+import { createDiagnostic, stepCount } from '@eee/circuit-engine';
 import type {
   ACResult,
   ACSweepResult,
-  Circuit,
   DCResult,
-  Diagnostic,
   FundamentalResult,
   MethodResult,
   ProblemResult,
@@ -35,99 +20,120 @@ import {
   transientOptionsSchema,
 } from '@eee/schemas';
 import type { ZodType } from 'zod';
+import {
+  type AnalysisJob,
+  type JobOf,
+  type JobResults,
+  type RejectedRequest,
+  type ValidationSummary,
+  rejected,
+} from '../analysis/jobs';
+import { AnalysisBusyError, AnalysisTimeoutError, type AnalysisRunner } from '../analysis/pool';
 import { AppError } from '../utils/errors';
 import { fieldErrorsFromZod } from '../utils/zod';
 
-/** What an analysis returns when the circuit could not even be handed to a solver. */
-export interface RejectedRequest {
-  status: 'failed';
-  diagnostics: Diagnostic[];
-  engineVersion: string;
-}
-
-export interface ValidationSummary {
-  /** True when the document compiled to a circuit without errors. */
-  compiled: boolean;
-  diagnostics: Diagnostic[];
-  nodes: number;
-  elements: number;
-}
-
-function rejected(diagnostics: Diagnostic[]): RejectedRequest {
-  return { status: 'failed', diagnostics, engineVersion: ENGINE_VERSION };
-}
+export type { RejectedRequest, ValidationSummary } from '../analysis/jobs';
 
 /**
  * Runs the circuit engine for the API. The server never trusts a client's idea of a circuit: it
  * receives the drawing, compiles it itself, and solves the result. Problems with the circuit
  * (no ground, a loop of voltage sources) are answers, not HTTP errors, so they come back as a
  * normal response with diagnostics for the editor to show.
+ *
+ * Options are checked here, on the request thread, so a bad one is a 422 at once. The engine work goes to the
+ * runner (a worker pool in production), which stops a job that runs too long: that is an answer too, with an
+ * E_TIMEOUT diagnostic.
  */
 export class AnalysisService {
-  private readonly maxNodes: number;
   private readonly maxTransientSteps: number;
+  private readonly runner: AnalysisRunner;
 
-  constructor(limits: { maxNodes: number; maxTransientSteps: number }) {
-    this.maxNodes = limits.maxNodes;
+  constructor(limits: { maxTransientSteps: number }, runner: AnalysisRunner) {
     this.maxTransientSteps = limits.maxTransientSteps;
+    this.runner = runner;
   }
 
-  validate(document: SchematicDocument): ValidationSummary {
-    const result = compile(document, { reportCrossings: true });
-    return {
-      compiled: result.circuit !== undefined,
-      diagnostics: result.diagnostics,
-      nodes: result.circuit?.nodes.length ?? 0,
-      elements: result.circuit?.elements.length ?? 0,
-    };
-  }
-
-  /** Compile and check size. Returns a circuit, or the answer to send back instead. */
-  private prepare(
-    document: SchematicDocument,
-  ): { circuit: Circuit } | { rejection: RejectedRequest } {
-    const result = compile(document);
-    if (result.circuit === undefined) return { rejection: rejected(result.diagnostics) };
-    if (result.circuit.nodes.length > this.maxNodes) {
-      return {
-        rejection: rejected([
+  /** Run a job. A timeout becomes an answer; a full queue is a 503, since trying again later can work. */
+  private async execute<K extends Exclude<AnalysisJob['kind'], 'solve' | 'validate'>>(
+    job: JobOf<K>,
+  ): Promise<JobResults[K] | RejectedRequest> {
+    try {
+      return await this.runner.run<K>(job);
+    } catch (error) {
+      if (error instanceof AnalysisTimeoutError) {
+        return rejected([
           createDiagnostic(
-            'E_LIMIT_EXCEEDED',
-            `The circuit has ${result.circuit.nodes.length} nodes. This server solves at most ${this.maxNodes}.`,
+            'E_TIMEOUT',
+            `The analysis did not finish within ${error.timeoutMs / 1000} s and was stopped.`,
             {
-              suggestion: 'Simplify the circuit, or run the analysis in the browser.',
+              suggestion:
+                'Simplify the circuit, use fewer points or a larger time step, or run the analysis in the browser.',
             },
           ),
-        ]),
-      };
+        ]);
+      }
+      throw this.unavailable(error);
     }
-    return { circuit: result.circuit };
   }
 
-  dc(document: SchematicDocument): DCResult | RejectedRequest {
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveDC(prepared.circuit);
+  /** For jobs whose answer has no room for diagnostics: a timeout is a 503 as well. */
+  private async executeOrFail<K extends 'solve' | 'validate'>(
+    job: JobOf<K>,
+  ): Promise<JobResults[K]> {
+    try {
+      return await this.runner.run<K>(job);
+    } catch (error) {
+      if (error instanceof AnalysisTimeoutError) {
+        throw AppError.serviceUnavailable('ANALYSIS_TIMEOUT', error.message, error);
+      }
+      throw this.unavailable(error);
+    }
   }
 
-  ac(document: SchematicDocument, options: Record<string, unknown>): ACResult | RejectedRequest {
-    const parsed = this.parseRequest(acOptionsSchema, options);
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveAC(prepared.circuit, parsed);
+  private unavailable(error: unknown): unknown {
+    return error instanceof AnalysisBusyError
+      ? AppError.serviceUnavailable(
+          'ANALYSIS_BUSY',
+          'The server is busy. Try again in a moment.',
+          error,
+        )
+      : error;
+  }
+
+  validate(document: SchematicDocument): Promise<ValidationSummary> {
+    return this.executeOrFail<'validate'>({ kind: 'validate', document });
+  }
+
+  dc(document: SchematicDocument): Promise<DCResult | RejectedRequest> {
+    return this.execute<'dc'>({ kind: 'dc', document });
+  }
+
+  ac(
+    document: SchematicDocument,
+    options: Record<string, unknown>,
+  ): Promise<ACResult | RejectedRequest> {
+    return this.execute<'ac'>({
+      kind: 'ac',
+      document,
+      options: this.parseRequest(acOptionsSchema, options),
+    });
   }
 
   acSweep(
     document: SchematicDocument,
     options: Record<string, unknown>,
-  ): ACSweepResult | RejectedRequest {
-    const parsed = this.parseRequest(acSweepOptionsSchema, options);
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveACSweep(prepared.circuit, parsed);
+  ): Promise<ACSweepResult | RejectedRequest> {
+    return this.execute<'acSweep'>({
+      kind: 'acSweep',
+      document,
+      options: this.parseRequest(acSweepOptionsSchema, options),
+    });
   }
 
-  transient(
+  async transient(
     document: SchematicDocument,
     options: Record<string, unknown>,
-  ): TransientResult | RejectedRequest {
+  ): Promise<TransientResult | RejectedRequest> {
     const parsed = this.parseRequest(transientOptionsSchema, options);
     const steps = stepCount(parsed.stopTime, parsed.timeStep);
     if (steps > this.maxTransientSteps) {
@@ -141,20 +147,19 @@ export class AnalysisService {
         ),
       ]);
     }
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveTransient(prepared.circuit, parsed);
+    return this.execute<'transient'>({ kind: 'transient', document, options: parsed });
   }
 
   /**
    * The Problem Solver. The template builds the circuit, so no document is involved. A missing or impossible
    * value is the caller's mistake and is a 422 that names the field; a circuit that cannot be solved is an answer.
    */
-  solve(body: unknown): ProblemResult {
+  async solve(body: unknown): Promise<ProblemResult> {
     const request = problemRequestSchema.safeParse(body);
     if (!request.success) {
       throw AppError.validation(fieldErrorsFromZod(request.error));
     }
-    const result = solveProblem(request.data);
+    const result = await this.executeOrFail<'solve'>({ kind: 'solve', request: request.data });
     if (result.status === 'invalid') {
       throw AppError.validation(
         result.errors.map((e) => ({
@@ -175,33 +180,31 @@ export class AnalysisService {
     document: SchematicDocument,
     theorem: string,
     options: Record<string, unknown>,
-  ): TheoremResult | RejectedRequest {
+  ): Promise<TheoremResult | RejectedRequest> {
     const request = this.parseRequest(theoremRequestSchema, { theorem, ...options });
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveTheorem(prepared.circuit, request);
+    return this.execute<'theorem'>({ kind: 'theorem', document, request });
   }
 
   method(
     document: SchematicDocument,
     method: string,
     options: Record<string, unknown>,
-  ): MethodResult | RejectedRequest {
+  ): Promise<MethodResult | RejectedRequest> {
     const request = this.parseRequest(methodRequestSchema, { method, ...options });
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared ? prepared.rejection : solveMethod(prepared.circuit, request);
+    return this.execute<'method'>({ kind: 'method', document, request });
   }
 
   fundamental(
     topic: string,
     options: Record<string, unknown>,
     document?: SchematicDocument,
-  ): FundamentalResult | RejectedRequest {
+  ): Promise<FundamentalResult | RejectedRequest> {
     const request = this.parseRequest(fundamentalRequestSchema, { topic, ...options });
-    if (document === undefined) return solveFundamental(request);
-    const prepared = this.prepare(document);
-    return 'rejection' in prepared
-      ? prepared.rejection
-      : solveFundamental(request, prepared.circuit);
+    return this.execute<'fundamental'>({
+      kind: 'fundamental',
+      request,
+      ...(document !== undefined && { document }),
+    });
   }
 
   /** Validate the analysis options. A bad option is the caller's mistake, so it is a 422. */

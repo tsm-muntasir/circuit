@@ -1,4 +1,5 @@
 import { pino } from 'pino';
+import type { AnalysisRunner } from '../src/analysis/pool';
 import { createApp } from '../src/app';
 import type { AppConfig } from '../src/app';
 import type { HealthRepository } from '../src/repositories/health.repository';
@@ -33,6 +34,7 @@ export interface TestAppOptions {
   store?: Store;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
+  analysis?: AnalysisRunner;
 }
 
 export function buildTestApp(overrides: TestAppOptions = {}) {
@@ -43,5 +45,6 @@ export function buildTestApp(overrides: TestAppOptions = {}) {
     store: overrides.store ?? createMemoryStore(overrides.now),
     ...(overrides.now !== undefined && { now: overrides.now }),
     sleep: overrides.sleep ?? (async () => undefined),
+    ...(overrides.analysis !== undefined && { analysis: overrides.analysis }),
   });
 }

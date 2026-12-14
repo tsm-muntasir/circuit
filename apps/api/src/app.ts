@@ -25,6 +25,7 @@ import { FolderService } from './services/folder.service';
 import { LearningService } from './services/learning.service';
 import { ProjectService } from './services/project.service';
 import { createApiRouter } from './routes';
+import { createInlineRunner, type AnalysisRunner } from './analysis/pool';
 import { AnalysisService } from './services/analysis.service';
 import { HealthService } from './services/health.service';
 import { jsonReplacer } from './utils/json';
@@ -60,6 +61,11 @@ export interface AppDependencies {
   now?: () => Date;
   /** How the login delay waits, replaceable in tests. */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Runs analyses. server.ts passes a worker pool (and closes it on shutdown). Without one, analyses run on the
+   * request thread, which is what most tests want.
+   */
+  analysis?: AnalysisRunner;
 }
 
 /**
@@ -73,6 +79,7 @@ export function createApp({
   store,
   now = () => new Date(),
   sleep,
+  analysis = createInlineRunner({ maxNodes: config.ANALYSIS_MAX_NODES }),
 }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -107,10 +114,7 @@ export function createApp({
     createApiRouter({
       health: createHealthController(healthService),
       analysis: createAnalysisController(
-        new AnalysisService({
-          maxNodes: config.ANALYSIS_MAX_NODES,
-          maxTransientSteps: config.ANALYSIS_MAX_TRANSIENT_STEPS,
-        }),
+        new AnalysisService({ maxTransientSteps: config.ANALYSIS_MAX_TRANSIENT_STEPS }, analysis),
       ),
       analysisLimiter: createRateLimiter({ windowMs: 60_000, max: config.ANALYSIS_RATE_LIMIT_MAX }),
       accounts: {

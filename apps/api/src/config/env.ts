@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -25,8 +26,22 @@ const envSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   /** Largest circuit (in nodes) an analysis request may contain. The solver is dense, so cost grows with the cube. */
   ANALYSIS_MAX_NODES: z.coerce.number().int().positive().default(200),
-  /** Most time steps a transient request may take. The request runs on the server's one thread, so this bounds how long it can block. */
+  /** Most time steps a transient request may take. With the time limit below, this bounds the work one request can ask for. */
   ANALYSIS_MAX_TRANSIENT_STEPS: z.coerce.number().int().positive().default(20_000),
+  /**
+   * Worker threads that run analyses, so that a long one does not hold up other requests. 0 runs them on the
+   * request thread with no time limit (for debugging only). The default leaves one core for the request thread.
+   */
+  ANALYSIS_WORKERS: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(64)
+    .default(() => Math.max(1, Math.min(4, availableParallelism() - 1))),
+  /** How long one analysis may run before it is stopped and answered with E_TIMEOUT. */
+  ANALYSIS_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(10_000),
+  /** Analyses that may wait for a worker. Beyond this the API answers 503 ANALYSIS_BUSY. */
+  ANALYSIS_QUEUE_MAX: z.coerce.number().int().min(0).default(32),
   ANALYSIS_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   /** Key that signs access tokens. At least 32 characters; generate one with `openssl rand -base64 48`. */
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),

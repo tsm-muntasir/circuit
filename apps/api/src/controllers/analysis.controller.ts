@@ -25,44 +25,44 @@ interface OptionsBody extends DocumentBody {
 /** HTTP in and out only. Analysis failures are normal 200 responses with `status` and diagnostics. */
 export function createAnalysisController(service: AnalysisService): AnalysisController {
   return {
-    validate: (_req, res) => {
-      res.json(service.validate(getValidated<DocumentBody>(res, 'body').document));
+    validate: async (_req, res) => {
+      res.json(await service.validate(getValidated<DocumentBody>(res, 'body').document));
     },
-    dc: (_req, res) => {
-      res.json(service.dc(getValidated<DocumentBody>(res, 'body').document));
+    dc: async (_req, res) => {
+      res.json(await service.dc(getValidated<DocumentBody>(res, 'body').document));
     },
-    ac: (_req, res) => {
+    ac: async (_req, res) => {
       const { document, options } = getValidated<OptionsBody>(res, 'body');
-      res.json(service.ac(document, options));
+      res.json(await service.ac(document, options));
     },
-    acSweep: (_req, res) => {
+    acSweep: async (_req, res) => {
       const { document, options } = getValidated<OptionsBody>(res, 'body');
-      res.json(service.acSweep(document, options));
+      res.json(await service.acSweep(document, options));
     },
-    transient: (_req, res) => {
+    transient: async (_req, res) => {
       const { document, options } = getValidated<OptionsBody>(res, 'body');
-      res.json(service.transient(document, options));
+      res.json(await service.transient(document, options));
     },
-    solve: (_req, res) => {
-      res.json(service.solve(getValidated<unknown>(res, 'body')));
+    solve: async (_req, res) => {
+      res.json(await service.solve(getValidated<unknown>(res, 'body')));
     },
-    theorem: (_req, res) => {
+    theorem: async (_req, res) => {
       const { theorem } = getValidated<{ theorem: string }>(res, 'params');
       const { document, options } = getValidated<OptionsBody>(res, 'body');
-      res.json(service.theorem(document, theorem, options));
+      res.json(await service.theorem(document, theorem, options));
     },
-    method: (_req, res) => {
+    method: async (_req, res) => {
       const { method } = getValidated<{ method: string }>(res, 'params');
       const { document, options } = getValidated<OptionsBody>(res, 'body');
-      res.json(service.method(document, method, options));
+      res.json(await service.method(document, method, options));
     },
-    fundamental: (_req, res) => {
+    fundamental: async (_req, res) => {
       const { topic } = getValidated<{ topic: string }>(res, 'params');
       const { document, options } = getValidated<{
         document?: SchematicDocument;
         options: Record<string, unknown>;
       }>(res, 'body');
-      res.json(service.fundamental(topic, options, document));
+      res.json(await service.fundamental(topic, options, document));
     },
   };
 }
