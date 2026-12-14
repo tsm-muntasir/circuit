@@ -25,12 +25,40 @@ services:
       - '1025:1025' # SMTP
       - '8025:8025' # web UI
 
+  # Applies the database migrations once, then exits. The API starts only after it succeeds.
+  migrate:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: eee-circuit-studio-api
+    command: ['node_modules/.bin/prisma', 'migrate', 'deploy']
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eee}:${POSTGRES_PASSWORD:-eee_dev_password}@db:5432/${POSTGRES_DB:-eee_circuit_studio}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
   api:
     profiles: ['app']
     build:
       context: .
       dockerfile: docker/api.Dockerfile
+    image: eee-circuit-studio-api
     restart: unless-stopped
+    healthcheck:
+      # The slim image has no curl, so ask Node. /ready also checks the database.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4000/api/v1/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     environment:
       NODE_ENV: production
       PORT: 4000
@@ -42,6 +70,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     expose:
       - '4000'
 
@@ -54,7 +84,8 @@ services:
     ports:
       - '8080:80'
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   db-data:

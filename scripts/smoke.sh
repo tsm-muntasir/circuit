@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Smoke test for a running stack (NFR-13): `docker compose --profile app up` and then this script.
+# Talks to the web container only, so it also checks that nginx serves the app and proxies /api.
+#
+#   BASE_URL=http://localhost:8080 scripts/smoke.sh
+set -euo pipefail
+
+BASE_URL="${BASE_URL:-http://localhost:8080}"
+fail() {
+  echo "SMOKE FAIL: $*" >&2
+  exit 1
+}
+
+echo "Waiting for $BASE_URL/api/v1/ready"
+for attempt in $(seq 1 60); do
+  if curl -fsS "$BASE_URL/api/v1/ready" >/dev/null 2>&1; then break; fi
+  [ "$attempt" -eq 60 ] && fail "the API did not become ready"
+  sleep 2
+done
+
+echo "The web app is served, and a client-side route falls back to index.html"
+curl -fsS "$BASE_URL/" | grep -q 'id="root"' || fail "index.html has no root element"
+curl -fsS "$BASE_URL/designer" | grep -q 'id="root"' || fail "/designer does not serve index.html"
+
+echo "The engine answers through the API"
+solve=$(curl -fsS -X POST "$BASE_URL/api/v1/analysis/solve" -H 'Content-Type: application/json' \
+  -d '{"template":"series-parallel","unknown":"itotal","values":{"vs":12,"r1":4,"r2":6,"r3":12}}')
+# 12 V across 4 + (6 || 12) = 8 ohms is 1.5 A.
+echo "$solve" | jq -e '.status == "ok" and (.answer.value - 1.5 | fabs) < 1e-9' >/dev/null ||
+  fail "unexpected solve result: $solve"
+
+echo "An account can be registered and used (this needs the migrated database)"
+email="smoke-$(date +%s)-$RANDOM@example.com"
+register=$(curl -fsS -X POST "$BASE_URL/api/v1/auth/register" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$email\",\"password\":\"smoke-test-password-1\",\"displayName\":\"Smoke\"}")
+token=$(echo "$register" | jq -r '.accessToken')
+[ -n "$token" ] && [ "$token" != "null" ] || fail "no access token in: $register"
+me=$(curl -fsS "$BASE_URL/api/v1/users/me" -H "Authorization: Bearer $token")
+echo "$me" | jq -e --arg email "$email" '.. | objects | select(has("email")) | .email == $email' >/dev/null ||
+  fail "/users/me did not return the new account: $me"
+
+echo "Security headers are set"
+headers=$(curl -fsS -D - -o /dev/null "$BASE_URL/")
+echo "$headers" | grep -qi '^x-content-type-options: nosniff' || fail "missing X-Content-Type-Options"
+
+echo "SMOKE OK"
