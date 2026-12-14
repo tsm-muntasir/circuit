@@ -27,9 +27,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      # No lockfile is committed yet. Once pnpm-lock.yaml exists, switch to --frozen-lockfile
+      # and add `cache: pnpm` to setup-node.
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 
       - name: Validate Prisma schema
         run: pnpm --filter @eee/api prisma:validate
