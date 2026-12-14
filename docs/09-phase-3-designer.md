@@ -73,7 +73,7 @@ First real run, with a fresh `pnpm install`: `prisma validate`, Prettier, ESLint
 ## Known gaps and risks
 
 1. **The canvas has never been looked at in a browser.** Its tests pass, but expect visual and interaction bugs on first use: symbol proportions, label positions, pointer handling, the PNG export (it relies on the browser decoding an SVG image).
-2. **Keyboard-only editing is incomplete.** Placing and wiring need a pointer. The Parts table gives screen-reader users the structure, and shortcuts cover edit operations, but NFR-10 (every control keyboard-operable, including wiring) is **not met** yet. It must be fixed before the 0.1 release.
+2. **Keyboard-only editing is incomplete.** Placing and wiring need a pointer. The Parts table gives screen-reader users the structure, and shortcuts cover edit operations, but NFR-10 (every control keyboard-operable, including wiring) is **not met** yet. It must be fixed before the 0.1 release. _(Phase 8: Enter places a part from the library, and the Parts tab has a form for wiring. See [14-phase-8-hardening.md](14-phase-8-hardening.md).)_
 3. **Rendering performance** is untested. The whole drawing layer re-renders when the document changes. Per-part memoisation is the first step if NFR-4 fails.
 4. **Wire routing is basic**: one elbow, no avoidance of parts. Bend points can be added by clicking, but there is no way to drag an existing wire's bend points yet.
 5. The document schema in `@eee/schemas` is compiled in CI and matches the engine type.

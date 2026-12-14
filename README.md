@@ -1,7 +1,7 @@
 # EEE Circuit Studio
 
 Web platform for designing, analysing, simulating and learning electrical circuits.
-Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 7 (accounts and projects) done**: DC and AC solvers, theorems and methods, frequency sweeps, transient analysis, twenty calculators, a Problem Solver, practice, lessons, and now accounts, projects with folders and versions, conflict-safe autosave, data export and account deletion. Next is Phase 8 (hardening). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
+Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 8 (hardening) done**: DC and AC solvers, theorems and methods, frequency sweeps, transient analysis, twenty calculators, a Problem Solver, practice, lessons, accounts and projects with conflict-safe autosave. Phase 8 made large solves fast enough for 1000 nodes, moved server analyses into worker threads with a time limit, and added keyboard placing and wiring, an error-tracking hook and a Content-Security-Policy. CI runs lint, type checks, tests with coverage gates, a solver benchmark, a dependency audit, and Playwright with axe against the Docker stack. Next is Phase 9 (deployment).
 
 ## Prerequisites
 
@@ -14,7 +14,6 @@ Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 7 
 ```bash
 cp .env.example .env          # local settings; never commit .env
 pnpm install                  # also generates the Prisma client
-git add pnpm-lock.yaml        # commit the lockfile. CI and Docker use --frozen-lockfile
 pnpm db:up                    # starts PostgreSQL and Mailpit in Docker
 pnpm db:migrate               # applies the migrations in apps/api/prisma/migrations
 pnpm dev                      # web on http://localhost:5173, API on http://localhost:4000
@@ -34,7 +33,11 @@ database and engine are connected.
 | `pnpm format` / `pnpm format:check`       | Prettier                                                                          |
 | `pnpm build`                              | Production builds                                                                 |
 | `pnpm db:validate`                        | `prisma validate`                                                                 |
-| `docker compose --profile app up --build` | Run the API and web as containers (needs the lockfile committed)                  |
+| `pnpm -r test:coverage`                   | Tests with the coverage gates (90% engine, 70% elsewhere)                         |
+| `pnpm --filter @eee/circuit-engine bench` | Solver timings against the NFR-3 budgets                                          |
+| `docker compose --profile app up --build` | Run migrations, the API and web as containers (set `JWT_SECRET` first)            |
+| `scripts/smoke.sh`                        | Smoke test of the running stack on http://localhost:8080                          |
+| `pnpm --filter @eee/e2e e2e`              | Playwright and axe browser tests against the running stack                        |
 
 ## Layout
 
@@ -45,10 +48,12 @@ packages/circuit-engine  Pure TypeScript engine. No dependencies. Tests run with
 packages/calculators     Twenty calculators, each checking its own answer
 packages/content         Lessons in Markdown, and the checks that tie them to the solver
 packages/schemas         Zod schemas shared by web and API
+e2e                      Playwright and axe browser tests
+scripts/                 Smoke test for the Docker stack
 docs/                    Design documents
 docker/, .github/        Dockerfiles, nginx config, CI
 ```
 
-See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md), [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md), [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) [`docs/11-phase-5-ac-transient.md`](docs/11-phase-5-ac-transient.md) and [`docs/12-phase-6-learning.md`](docs/12-phase-6-learning.md) and [`docs/13-phase-7-accounts.md`](docs/13-phase-7-accounts.md) for decisions, what has been verified and what has not.
+See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md), [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md), [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) [`docs/11-phase-5-ac-transient.md`](docs/11-phase-5-ac-transient.md) and [`docs/12-phase-6-learning.md`](docs/12-phase-6-learning.md) [`docs/13-phase-7-accounts.md`](docs/13-phase-7-accounts.md) and [`docs/14-phase-8-hardening.md`](docs/14-phase-8-hardening.md) for decisions, what has been verified and what has not.
 
 Open the designer at http://localhost:5173/designer.

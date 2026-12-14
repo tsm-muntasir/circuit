@@ -139,6 +139,15 @@ jobs:
           E2E_BASE_URL: http://localhost:8080
         run: pnpm --filter @eee/e2e e2e
 
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: e2e/screenshots
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Keep the browser test report
         if: failure()
         uses: actions/upload-artifact@v4
