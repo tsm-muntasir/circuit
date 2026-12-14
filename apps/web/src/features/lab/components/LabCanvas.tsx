@@ -2,6 +2,8 @@ import { COMPONENT_DEFS, documentBounds, hitTest } from '@eee/circuit-engine';
 import type { SchematicDocument } from '@eee/circuit-engine';
 import { useMemo, useRef } from 'react';
 import type { Annotation } from '../../analysis/logic/annotations';
+import '../../analysis/components/analysis.css';
+import '../../designer/components/designer.css';
 import { SchematicLayer } from '../../designer/components/SchematicLayer';
 import type { LaneState } from '../logic/playback';
 import { FlowLayer } from './FlowLayer';
