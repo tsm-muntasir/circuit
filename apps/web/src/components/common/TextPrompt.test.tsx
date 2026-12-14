@@ -60,7 +60,8 @@ describe('useTextPrompt', () => {
       (d: HTMLElement) => fireEvent.click(within(d).getAllByRole('button', { name: 'Cancel' })[1]!),
       (d: HTMLElement) => fireEvent.keyDown(d, { key: 'Escape' }),
     ]) {
-      await act(async () => close(open()));
+      const dialog = open();
+      await act(async () => close(dialog));
       expect(screen.getByText('cancelled')).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     }
