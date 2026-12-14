@@ -32,7 +32,7 @@ test.describe('the designer, by hand', () => {
     );
     await expect(page.getByText('Verified').first()).toBeVisible();
     await expect(page.getByRole('cell', { name: /^2\.5\d* V$/ }).first()).toBeVisible();
-    await expect(page.getByRole('cell', { name: /^2\.5\d* mA$/ }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: /^2\.5\d* mA, P = / }).first()).toBeVisible();
   });
 
   test('two wires that cross are not connected, only a junction would join them', async ({
@@ -82,7 +82,7 @@ test.describe('the designer, by hand', () => {
     await page.getByRole('tab', { name: 'Analysis' }).click();
     await page.getByRole('button', { name: /Solve/ }).click();
     await expect(page.getByText('Verified').first()).toBeVisible();
-    await expect(page.getByRole('cell', { name: /^5(\.0+)? mA$/ }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: /^5(\.0+)? mA, P = / }).first()).toBeVisible();
   });
 
   test('undo and redo take a part off and put it back', async ({ page }) => {
@@ -181,7 +181,7 @@ test('a forgotten password is reset with the link that arrives by e-mail', async
 
   const newPassword = 'a different long passphrase 2';
   await page.goto(new URL(link!).pathname + new URL(link!).search);
-  await page.getByLabel('New password').fill(newPassword);
+  await page.getByLabel('New password', { exact: true }).fill(newPassword);
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Your password has been changed' }),
@@ -199,7 +199,7 @@ test('a forgotten password is reset with the link that arrives by e-mail', async
 
   // A reset link works once.
   await page.goto(new URL(link!).pathname + new URL(link!).search);
-  await page.getByLabel('New password').fill('yet another long passphrase 3');
+  await page.getByLabel('New password', { exact: true }).fill('yet another long passphrase 3');
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
 });

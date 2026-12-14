@@ -1,3 +1,4 @@
+import './zodConfig';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import 'bootstrap/dist/css/bootstrap.min.css';

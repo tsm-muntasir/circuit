@@ -110,6 +110,10 @@ jobs:
       # The smoke and browser tests register several accounts from one address.
       AUTH_REGISTER_RATE_MAX: 50
       AUTH_LOGIN_RATE_MAX: 50
+      AUTH_RESET_RATE_MAX: 50
+      # Three browsers load every page from one address, which the per-address limits would refuse.
+      RATE_LIMIT_MAX: 10000
+      ANALYSIS_RATE_LIMIT_MAX: 1000
     steps:
       - uses: actions/checkout@v4
 

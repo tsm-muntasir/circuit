@@ -70,6 +70,8 @@ services:
       AUTH_LOGIN_RATE_MAX: ${AUTH_LOGIN_RATE_MAX:-10}
       AUTH_REGISTER_RATE_MAX: ${AUTH_REGISTER_RATE_MAX:-5}
       AUTH_RESET_RATE_MAX: ${AUTH_RESET_RATE_MAX:-10}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+      ANALYSIS_RATE_LIMIT_MAX: ${ANALYSIS_RATE_LIMIT_MAX:-60}
       # Links in e-mails point here. Mail goes to the Mailpit container, whose inbox is at http://localhost:8025.
       # Production needs a real mail server in SMTP_URL.
       APP_URL: ${APP_URL:-http://localhost:8080}
