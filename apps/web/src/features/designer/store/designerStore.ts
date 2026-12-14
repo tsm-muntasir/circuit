@@ -67,7 +67,8 @@ export function fitViewport(
   doc: SchematicDocument,
   size: { width: number; height: number },
 ): Viewport {
-  const bounds = documentBounds(doc, 40);
+  // The margin leaves room for the text beside vertical parts and for solved currents (about 90 px wide).
+  const bounds = documentBounds(doc, 100);
   if (bounds === undefined || size.width <= 0 || size.height <= 0) {
     return { x: size.width / 2, y: size.height / 2, zoom: 1 };
   }
