@@ -11,6 +11,8 @@ export interface LabelPlacement {
   value: LabelSpot;
   /** Where a solved current goes, below the value. */
   current: LabelSpot;
+  /** Where a power reading goes, below the current. */
+  power: LabelSpot;
   /** The arrow for "from the first terminal to the second", in the direction the part is drawn. */
   arrow: '→' | '←' | '↓' | '↑';
 }
@@ -38,6 +40,7 @@ export function labelPlacement(component: SchematicComponent, grid: number): Lab
       ref: { at: { x, y: centreY - 14 }, anchor: 'start' },
       value: { at: { x, y: centreY + 4 }, anchor: 'start' },
       current: { at: { x, y: centreY + 22 }, anchor: 'start' },
+      power: { at: { x, y: centreY + 40 }, anchor: 'start' },
       arrow,
     };
   }
@@ -45,6 +48,7 @@ export function labelPlacement(component: SchematicComponent, grid: number): Lab
     ref: { at: { x: centreX, y: bounds.y - 8 }, anchor: 'middle' },
     value: { at: { x: centreX, y: bounds.y + bounds.height + 14 }, anchor: 'middle' },
     current: { at: { x: centreX, y: bounds.y + bounds.height + grid * 1.9 }, anchor: 'middle' },
+    power: { at: { x: centreX, y: bounds.y + bounds.height + grid * 1.9 + 18 }, anchor: 'middle' },
     arrow,
   };
 }

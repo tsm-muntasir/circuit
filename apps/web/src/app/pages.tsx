@@ -40,6 +40,9 @@ function lazyPage(load: () => Promise<ComponentType>): LazyPage {
 export const DesignerPage = lazyPage(() =>
   import('../pages/DesignerPage').then((m) => m.DesignerPage),
 );
+export const SimulationLabPage = lazyPage(() =>
+  import('../features/lab/components/SimulationLabPage').then((m) => m.SimulationLabPage),
+);
 export const SolverPage = lazyPage(() =>
   import('../features/solver/components/SolverPage').then((m) => m.SolverPage),
 );
@@ -67,6 +70,7 @@ export const SettingsPage = lazyPage(() =>
 
 const ALL: readonly LazyPage[] = [
   DesignerPage,
+  SimulationLabPage,
   SolverPage,
   LearningPage,
   LessonPage,

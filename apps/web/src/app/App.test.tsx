@@ -12,10 +12,9 @@ function renderAt(path: string) {
 }
 
 describe('App routing', () => {
-  it('shows a placeholder that names the phase for unbuilt features', () => {
+  it('opens the Simulation Lab, which offers an example when there is no circuit yet', () => {
     renderAt('/simulation');
     expect(screen.getByRole('heading', { level: 1, name: 'Simulation Lab' })).toBeInTheDocument();
-    expect(screen.getByText(/Planned for/)).toBeInTheDocument();
   });
 
   it('shows the not-found page for unknown routes', () => {

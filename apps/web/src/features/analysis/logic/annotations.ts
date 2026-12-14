@@ -4,7 +4,7 @@ import { labelPlacement } from '../../designer/symbols/labelPlacement';
 
 export interface Annotation {
   id: string;
-  kind: 'voltage' | 'current';
+  kind: 'voltage' | 'current' | 'power';
   position: Point;
   anchor: 'start' | 'middle';
   text: string;

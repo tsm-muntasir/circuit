@@ -61,6 +61,8 @@ export {
 } from './hit.ts';
 export type { Hit, HitOptions, Rect } from './hit.ts';
 export { routeOrthogonal } from './routing.ts';
+export { deriveWireFlows, wireCurrent } from './wireFlow.ts';
+export type { FlowTerm, WireFlows } from './wireFlow.ts';
 export {
   EMPTY_SELECTION,
   applyEdit,

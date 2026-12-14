@@ -4,7 +4,6 @@ import { RegisterPage, SignInPage } from '../features/auth/components/AuthPages'
 import { RequireAuth } from '../features/auth/components/RequireAuth';
 import { DashboardPage } from '../pages/DashboardPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import { PlaceholderPage } from '../pages/PlaceholderPage';
 import {
   CalculatorPage,
   CalculatorsPage,
@@ -14,16 +13,9 @@ import {
   PracticePage,
   ProjectsPage,
   SettingsPage,
+  SimulationLabPage,
   SolverPage,
 } from './pages';
-
-const PLACEHOLDERS: readonly { path: string; summary: string }[] = [
-  {
-    path: '/simulation',
-    summary:
-      'DC, AC and transient analysis already run from the Analysis tab of the designer. A separate lab with animated current flow is planned.',
-  },
-];
 
 export function App() {
   return (
@@ -32,6 +24,7 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="/designer" element={<DesignerPage />} />
         <Route path="/solver" element={<SolverPage />} />
+        <Route path="/simulation" element={<SimulationLabPage />} />
         <Route path="/learning" element={<LearningPage />} />
         <Route path="/learning/:id" element={<LessonPage />} />
         <Route path="/practice" element={<PracticePage />} />
@@ -55,13 +48,6 @@ export function App() {
             </RequireAuth>
           }
         />
-        {PLACEHOLDERS.map((page) => (
-          <Route
-            key={page.path}
-            path={page.path}
-            element={<PlaceholderPage path={page.path} summary={page.summary} />}
-          />
-        ))}
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

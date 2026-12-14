@@ -1,0 +1,45 @@
+.lab {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+@media (max-width: 991.98px) {
+  .lab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lab__canvas {
+  width: 100%;
+  height: min(52vh, 460px);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.flow__marks {
+  fill: none;
+  stroke: var(--q-current);
+  stroke-width: 5;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.flow__arrow {
+  fill: var(--q-current);
+  pointer-events: none;
+}
+
+.lab__transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.lab__scrub {
+  width: 100%;
+}

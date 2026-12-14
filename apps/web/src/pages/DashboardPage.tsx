@@ -11,7 +11,7 @@ import { useAuthStore } from '../stores/authStore';
 const QUICK_ACTIONS: readonly { to: string; label: string; icon: string }[] = [
   { to: '/designer', label: 'Open the designer', icon: 'diagram-3' },
   { to: '/solver', label: 'Solve a circuit', icon: 'calculator' },
-  { to: '/designer', label: 'Run a simulation', icon: 'activity' },
+  { to: '/simulation', label: 'Run a simulation', icon: 'activity' },
   { to: '/calculators', label: 'Open a calculator', icon: 'cpu' },
   { to: '/learning', label: 'Continue learning', icon: 'book' },
   { to: '/practice', label: 'Practise', icon: 'patch-question' },
