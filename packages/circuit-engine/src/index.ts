@@ -5,7 +5,9 @@
  * Phase 4: linear solver, MNA, structure checks, DC analysis with verification, and the Thevenin,
  * Norton, superposition, maximum power, source transformation, Millman, reciprocity, compensation and
  * substitution theorems; fundamentals; and the nodal, mesh, loop, branch-current and equivalent-resistance
- * methods. AC and transient analysis follow in Phase 5.
+ * methods.
+ * Phase 5: complex linear solves, the complex MNA assembler, AC (phasor) analysis, frequency sweeps and
+ * transient analysis, each with its own verification.
  */
 export { ENGINE_VERSION } from './version.ts';
 export * from './units/index.ts';

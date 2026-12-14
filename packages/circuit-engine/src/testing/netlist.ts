@@ -65,3 +65,68 @@ export const AMP = (id: string, input: string, out: string, gain: number): Eleme
   element(id, 'amplifier_ideal', { IN: input, OUT: out }, { gain });
 export const D = (id: string, a: string, k: string): Element =>
   element(id, 'diode', { A: a, K: k }, { saturationCurrent: 1e-14, emissionCoefficient: 1 });
+
+/** AC voltage source: peak `amplitude` volts at `frequency` Hz and `phaseDeg` degrees, plus an optional DC offset. */
+export const VAC = (
+  id: string,
+  p: string,
+  n: string,
+  amplitude: number,
+  frequency: number,
+  phaseDeg = 0,
+  dcOffset = 0,
+): Element =>
+  element(id, 'ac_voltage', { P: p, N: n }, { amplitude, frequency, phase: phaseDeg, dcOffset });
+/** AC current source, driving current from node a through the source into node b. */
+export const IAC = (
+  id: string,
+  a: string,
+  b: string,
+  amplitude: number,
+  frequency: number,
+  phaseDeg = 0,
+  dcOffset = 0,
+): Element =>
+  element(id, 'ac_current', { A: a, B: b }, { amplitude, frequency, phase: phaseDeg, dcOffset });
+/** Capacitor with an initial voltage V(a) - V(b). */
+export const CI = (
+  id: string,
+  a: string,
+  b: string,
+  farads: number,
+  initialVoltage: number,
+): Element => element(id, 'capacitor', { A: a, B: b }, { capacitance: farads, initialVoltage });
+/** Inductor with an initial current into terminal a. */
+export const LI = (
+  id: string,
+  a: string,
+  b: string,
+  henries: number,
+  initialCurrent: number,
+): Element => element(id, 'inductor', { A: a, B: b }, { inductance: henries, initialCurrent });
+/** Coupled inductors: winding 1 between a1 and b1, winding 2 between a2 and b2. */
+export const K = (
+  id: string,
+  a1: string,
+  b1: string,
+  a2: string,
+  b2: string,
+  l1: number,
+  l2: number,
+  coupling: number,
+): Element =>
+  element(
+    id,
+    'coupled_inductors',
+    { A1: a1, B1: b1, A2: a2, B2: b2 },
+    { inductance1: l1, inductance2: l2, coupling },
+  );
+/** Ideal transformer with turns ratio N1:N2. */
+export const XFMR = (
+  id: string,
+  p1: string,
+  p2: string,
+  s1: string,
+  s2: string,
+  turnsRatio: number,
+): Element => element(id, 'transformer_ideal', { P1: p1, P2: p2, S1: s1, S2: s2 }, { turnsRatio });
