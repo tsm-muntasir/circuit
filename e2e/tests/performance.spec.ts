@@ -161,6 +161,6 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
       type: 'edit',
       description: `median ${median} ms of ${timings.join(', ')}`,
     });
-    expect(median).toBeLessThan(250);
+    expect(median).toBeLessThan(150);
   });
 });

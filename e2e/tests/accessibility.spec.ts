@@ -17,6 +17,9 @@ const PAGES: { path: string; heading: RegExp }[] = [
   { path: '/calculators/resonance', heading: /./ },
   { path: '/signin', heading: /Sign in/ },
   { path: '/register', heading: /Create an account/ },
+  { path: '/forgot-password', heading: /Forgot your password/ },
+  { path: '/reset-password', heading: /Choose a new password/ },
+  { path: '/verify-email', heading: /Confirm your e-mail address/ },
   { path: '/simulation', heading: /Simulation Lab/ },
   { path: '/no-such-page', heading: /Page not found/ },
 ];

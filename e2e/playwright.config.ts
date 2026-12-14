@@ -22,6 +22,18 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       testIgnore: /responsive\.spec\.ts/,
     },
+    // The other engines run the journeys and the accessibility pass. The frame-rate measurements and the
+    // screenshots stay on Chromium, which is the one that has the profiler.
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      testMatch: /(flows|journeys|accessibility)\.spec\.ts/,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: /(flows|journeys|accessibility)\.spec\.ts/,
+    },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /responsive\.spec\.ts/ },
   ],
 });
