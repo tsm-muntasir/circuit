@@ -1,0 +1,60 @@
+/**
+ * One worked example for each calculator: inputs that give a sensible answer. The calculator page offers them
+ * as a starting point, and the tests run every one and require a verified result.
+ */
+export const EXAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ohm: { voltage: '12', resistance: '470' },
+  'resistor-combination': { mode: 'parallel', values: '1k, 2.2k, 4.7k' },
+  'voltage-divider': { source: '12', resistors: '10k, 4.7k', target: '2' },
+  'current-divider': { source: '10m', resistors: '1k, 2.2k, 4.7k', target: '1' },
+  'color-code': {
+    mode: 'decode',
+    bands: '4',
+    d1: 'yellow',
+    d2: 'violet',
+    mult: 'red',
+    tol: 'gold',
+  },
+  reactance: { frequency: '1k', inductance: '10m', capacitance: '1u' },
+  impedance: {
+    frequency: '1k',
+    connection: 'series',
+    resistance: '100',
+    inductance: '10m',
+    capacitance: '1u',
+  },
+  resonance: { connection: 'series', inductance: '10m', capacitance: '1u', resistance: '10' },
+  rlc: {
+    voltage: '10',
+    frequency: '1k',
+    connection: 'series',
+    resistance: '100',
+    inductance: '10m',
+    capacitance: '1u',
+  },
+  'time-constant': { kind: 'rc', resistance: '1k', capacitance: '1u', source: '5', time: '1m' },
+  capacitor: { mode: 'combine', connection: 'parallel', values: '10u, 22u, 47u' },
+  inductor: { mode: 'combine', connection: 'series', values: '10m, 22m' },
+  decibel: { mode: 'voltage-to-db', value: '10' },
+  'three-phase': {
+    connection: 'star',
+    voltage: '400',
+    pf: '0.85',
+    pfType: 'lagging',
+    known: 'current',
+    current: '10',
+  },
+  transformer: { v1: '230', n1: '1000', n2: '100', load: '10' },
+  'power-factor': {
+    p: '10k',
+    pf: '0.7',
+    type: 'lagging',
+    voltage: '230',
+    frequency: '50',
+    target: '0.95',
+  },
+  efficiency: { mode: 'powers', pin: '1000', pout: '900' },
+  'frequency-conversion': { from: 'frequency', value: '50' },
+  'complex-numbers': { operation: 'multiply', a: '3+4j', b: '1-2j' },
+  phasors: { waves: '10∠30°; 5∠-60°', function: 'cos', kind: 'peak', frequency: '50' },
+};

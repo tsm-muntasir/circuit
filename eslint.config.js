@@ -64,6 +64,27 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/calculators/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/testHelpers.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', 'fs', 'path', 'os', 'crypto', 'express', 'react', 'react-*'],
+              message: 'The calculators must stay pure: no Node, DOM or framework imports.',
+            },
+            {
+              group: ['@eee/*', '!@eee/circuit-engine'],
+              message: 'The calculators may import only the circuit engine from the workspace.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [

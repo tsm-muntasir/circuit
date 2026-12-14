@@ -1,0 +1,21 @@
+{
+  "name": "@eee/calculators",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The calculator suite: pure functions with metadata, formulas, steps and a self-check for every result.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@eee/circuit-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

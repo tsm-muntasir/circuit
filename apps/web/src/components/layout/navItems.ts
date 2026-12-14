@@ -18,7 +18,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   { path: '/solver', label: 'Circuit Solver', icon: 'calculator', plannedFor: 'Phases 4 and 6' },
   { path: '/simulation', label: 'Simulation Lab', icon: 'activity', plannedFor: 'Phase 5' },
-  { path: '/calculators', label: 'Engineering Calculators', icon: 'cpu', plannedFor: 'Phase 6' },
+  {
+    path: '/calculators',
+    label: 'Engineering Calculators',
+    icon: 'cpu',
+    plannedFor: 'Phase 6 (available)',
+  },
   { path: '/learning', label: 'Learning Center', icon: 'book', plannedFor: 'Phase 6' },
   { path: '/practice', label: 'Practice Problems', icon: 'patch-question', plannedFor: 'Phase 6' },
   { path: '/projects', label: 'My Projects', icon: 'folder2-open', plannedFor: 'Phase 7' },
