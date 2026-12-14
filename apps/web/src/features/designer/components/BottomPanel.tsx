@@ -1,6 +1,6 @@
 import { COMPONENT_DEFS, currentDocument } from '@eee/circuit-engine';
 import type { Diagnostic } from '@eee/circuit-engine';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Compiled } from '../hooks/useCompiled';
 import { ResultsView } from '../../analysis/components/ResultsView';
 import { summarise } from '../../analysis/logic/run';
@@ -176,9 +176,38 @@ function ProblemList({ problems, compiled }: { problems: Diagnostic[]; compiled:
   );
 }
 
+/** One row of the parts table. Equal text means no redraw, so an edit redraws the rows it changes, not all of them. */
+const PartRow = memo(function PartRow({
+  id,
+  reference,
+  label,
+  nodes,
+}: {
+  id: string;
+  reference: string;
+  label: string;
+  nodes: string;
+}) {
+  const setSelection = useDesignerStore((s) => s.setSelection);
+  return (
+    <tr>
+      <th scope="row">
+        <button
+          type="button"
+          className="btn btn-link btn-sm p-0"
+          onClick={() => setSelection({ componentIds: [id] })}
+        >
+          {reference}
+        </button>
+      </th>
+      <td>{label}</td>
+      <td className="mono">{nodes}</td>
+    </tr>
+  );
+});
+
 function PartsTable({ compiled }: { compiled: Compiled }) {
   const doc = useDesignerStore((s) => currentDocument(s.session));
-  const setSelection = useDesignerStore((s) => s.setSelection);
   const parts = Object.values(doc.components).sort((a, b) =>
     a.ref.localeCompare(b.ref, undefined, { numeric: true }),
   );
@@ -197,26 +226,18 @@ function PartsTable({ compiled }: { compiled: Compiled }) {
       </thead>
       <tbody>
         {parts.map((part) => (
-          <tr key={part.id}>
-            <th scope="row">
-              <button
-                type="button"
-                className="btn btn-link btn-sm p-0"
-                onClick={() => setSelection({ componentIds: [part.id] })}
-              >
-                {part.ref}
-              </button>
-            </th>
-            <td>{COMPONENT_DEFS[part.type].label}</td>
-            <td className="mono">
-              {COMPONENT_DEFS[part.type].terminals
-                .map(
-                  (terminal) =>
-                    `${terminal}: ${compiled.terminalNodes[`${part.id}.${terminal}`] ?? 'not connected'}`,
-                )
-                .join(', ')}
-            </td>
-          </tr>
+          <PartRow
+            key={part.id}
+            id={part.id}
+            reference={part.ref}
+            label={COMPONENT_DEFS[part.type].label}
+            nodes={COMPONENT_DEFS[part.type].terminals
+              .map(
+                (terminal) =>
+                  `${terminal}: ${compiled.terminalNodes[`${part.id}.${terminal}`] ?? 'not connected'}`,
+              )
+              .join(', ')}
+          />
         ))}
       </tbody>
     </table>

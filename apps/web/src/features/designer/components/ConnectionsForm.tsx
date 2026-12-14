@@ -51,6 +51,19 @@ export function ConnectionsForm({
   const baseId = useId();
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const options = useMemo(() => terminalOptions(doc, terminalNodes), [doc, terminalNodes]);
+  // The drop-downs hold a choice for every terminal, a thousand with five hundred parts. Their markup is rebuilt only
+  // when the text of a choice changes, not on every edit that leaves the terminals as they were.
+  const signature = options.map((o) => `${o.value}=${o.label}`).join('|');
+  const choices = useMemo(
+    () =>
+      options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      )),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [signature],
+  );
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [message, setMessage] = useState('');
@@ -110,11 +123,7 @@ export function ConnectionsForm({
               onChange={(event) => setFrom(event.target.value)}
             >
               <option value="">Choose a terminal</option>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+              {choices}
             </select>
           </div>
           <div>
@@ -128,11 +137,7 @@ export function ConnectionsForm({
               onChange={(event) => setTo(event.target.value)}
             >
               <option value="">Choose a terminal</option>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
+              {choices}
             </select>
           </div>
           <button type="submit" className="btn btn-sm btn-outline-primary">
