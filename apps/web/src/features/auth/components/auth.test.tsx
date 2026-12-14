@@ -17,6 +17,7 @@ const user: User = {
   institution: null,
   theme: 'dark',
   symbolStandard: 'ANSI',
+  emailVerified: true,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const session = { accessToken: 't', expiresIn: 900, user };
