@@ -1,0 +1,52 @@
+/* Solver, practice, learning mode and lesson pages. Step styling is shared with the analysis panel. */
+.solver__diagram {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  white-space: pre;
+  line-height: 1.25;
+}
+
+.steps__item--current {
+  outline: 2px solid var(--accent);
+}
+
+.lesson {
+  max-width: 46rem;
+  line-height: 1.6;
+}
+
+.lesson__callout {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--accent);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.lesson__callout > p:last-child {
+  margin-bottom: 0;
+}
+
+.lesson__callout--mistake {
+  border-left-color: var(--err);
+}
+
+.lesson__callout--application {
+  border-left-color: var(--ok);
+}
+
+.lesson__callout--note {
+  border-left-color: var(--warn);
+}
+
+.lesson__example {
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}

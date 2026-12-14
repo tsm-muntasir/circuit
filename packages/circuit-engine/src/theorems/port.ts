@@ -89,6 +89,15 @@ function relativeDifference(a: number, b: number): number {
   return scale <= NOISE_FLOOR ? 0 : Math.abs(a - b) / scale;
 }
 
+function voltageScale(solved: { nodeVoltages: Record<string, number> }): number {
+  return Math.max(0, ...Object.values(solved.nodeVoltages).map(Math.abs));
+}
+
+function identityError(a: number, b: number, voltageFloor: number): number {
+  const scale = Math.max(Math.abs(a), Math.abs(b));
+  return scale <= Math.max(NOISE_FLOOR, 1e-12 * voltageFloor) ? 0 : Math.abs(a - b) / scale;
+}
+
 export function analysePort(circuit: Circuit, port: PortSpec): PortOutcome {
   // 1. Is the theorem applicable? Linear elements only, and a sensible port.
   const reasons: string[] = [];
@@ -193,7 +202,9 @@ export function analysePort(circuit: Circuit, port: PortSpec): PortOutcome {
       checkRelative(
         'identity.vth-in-rth',
         'Vth = In × Rth',
-        relativeDifference(vth, shortCircuit.current * rth),
+        // A port that is exactly balanced has Vth = 0 and In = 0 up to rounding. Differences below 1e-12 of the
+        // largest voltage in the circuit are rounding, not disagreement.
+        identityError(vth, shortCircuit.current * rth, voltageScale(openResult)),
         TOLERANCE.identity,
       ),
     );

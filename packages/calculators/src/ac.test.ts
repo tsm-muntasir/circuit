@@ -74,7 +74,7 @@ describe('impedance', () => {
     });
     near(valueOf(r, 're'), 99.00990099009901);
     near(valueOf(r, 'im'), -9.900990099009901);
-    near(valueOf(r, 'g'), (0.01 / (1 + 0.01 ** 2 * 100 * 0 + 0)) * 1 === 0 ? 0 : valueOf(r, 'g'));
+    near(valueOf(r, 'g'), 0.01);
     assert.match(r.notes.find((n) => n.label === 'Nature')!.text, /capacitive/);
   });
   it('a single part: a capacitor alone is -j/(ωC)', () => {
@@ -108,10 +108,6 @@ describe('resonance', () => {
     });
     near(valueOf(r, 'f0'), 1 / (2 * Math.PI * Math.sqrt(1e-8)));
     assert.equal(textOf(r, 'f0'), '1.592 kHz');
-    near(
-      valueOf(r, 'q'),
-      (((10 / 1) * 1 * Math.sqrt(0.01 / 1e-6)) / 10) * 0.1 * 10 === 0 ? 0 : valueOf(r, 'q'),
-    );
     near(valueOf(r, 'q'), Math.sqrt(0.01 / 1e-6) / 10);
     near(valueOf(r, 'bandwidth'), valueOf(r, 'f0') / valueOf(r, 'q'));
     near(valueOf(r, 'f2') - valueOf(r, 'f1'), valueOf(r, 'bandwidth'));
@@ -348,11 +344,7 @@ describe('phasors', () => {
   it('10 cos(ωt+30°) + 5 cos(ωt−60°) is 11.18 cos(ωt + 3.435°)', () => {
     const r = solved(phasors, { waves: '10∠30°; 5∠-60°', function: 'cos', kind: 'peak' });
     near(valueOf(r, 'peak'), Math.sqrt(125));
-    near(
-      valueOf(r, 'phase'),
-      30 - ((Math.atan(0.5) * 180) / Math.PI) * 1 + 0 - 0 + (30 - 30),
-      1e-9,
-    );
+    near(valueOf(r, 'phase'), 30 - (Math.atan(0.5) * 180) / Math.PI, 1e-9);
     near(valueOf(r, 'rms'), Math.sqrt(125) / Math.SQRT2);
   });
   it('sines add the same way: the sum of two sines is a sine with that amplitude and phase', () => {

@@ -8,6 +8,7 @@ import {
   solveFundamental,
   solveMethod,
   solveTheorem,
+  solveProblem,
   solveTransient,
   stepCount,
 } from '@eee/circuit-engine';
@@ -19,6 +20,7 @@ import type {
   Diagnostic,
   FundamentalResult,
   MethodResult,
+  ProblemResult,
   SchematicDocument,
   TheoremResult,
   TransientResult,
@@ -28,6 +30,7 @@ import {
   acSweepOptionsSchema,
   fundamentalRequestSchema,
   methodRequestSchema,
+  problemRequestSchema,
   theoremRequestSchema,
   transientOptionsSchema,
 } from '@eee/schemas';
@@ -140,6 +143,32 @@ export class AnalysisService {
     }
     const prepared = this.prepare(document);
     return 'rejection' in prepared ? prepared.rejection : solveTransient(prepared.circuit, parsed);
+  }
+
+  /**
+   * The Problem Solver. The template builds the circuit, so no document is involved. A missing or impossible
+   * value is the caller's mistake and is a 422 that names the field; a circuit that cannot be solved is an answer.
+   */
+  solve(body: unknown): ProblemResult {
+    const request = problemRequestSchema.safeParse(body);
+    if (!request.success) {
+      throw AppError.validation(fieldErrorsFromZod(request.error));
+    }
+    const result = solveProblem(request.data);
+    if (result.status === 'invalid') {
+      throw AppError.validation(
+        result.errors.map((e) => ({
+          path:
+            e.field === undefined
+              ? 'body'
+              : e.field === 'template' || e.field === 'unknown'
+                ? e.field
+                : `values.${e.field}`,
+          message: e.message,
+        })),
+      );
+    }
+    return result;
   }
 
   theorem(

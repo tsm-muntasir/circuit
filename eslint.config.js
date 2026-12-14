@@ -85,6 +85,28 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/content/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', 'fs', 'path', 'os', 'crypto', 'express', 'react', 'react-*'],
+              message: 'The content package must stay pure: no Node, DOM or framework imports.',
+            },
+            {
+              group: ['@eee/*', '!@eee/circuit-engine', '!@eee/calculators'],
+              message:
+                'The content package may import only the circuit engine and the calculators.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [

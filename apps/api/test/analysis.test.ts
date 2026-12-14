@@ -232,6 +232,62 @@ describe('POST /analysis/transient', () => {
   });
 });
 
+describe('POST /analysis/solve', () => {
+  const solve = (body: unknown) =>
+    request(app)
+      .post('/api/v1/analysis/solve')
+      .send(body as object);
+
+  it('solves a template for an unknown: the series-parallel network of golden case 2', async () => {
+    const res = await solve({
+      template: 'series-parallel',
+      unknown: 'itotal',
+      values: { vs: 12, r1: 4, r2: 6, r3: 12 },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.answer.value).toBeCloseTo(1.5, 12);
+    expect(res.body.answer.unit).toBe('A');
+    expect(res.body.method.label).toMatch(/resistance/i);
+    expect(res.body.verification.verified).toBe(true);
+    expect(res.body.steps.length).toBeGreaterThan(3);
+  });
+
+  it('names the field of a missing or impossible value in a 422', async () => {
+    const missing = await solve({
+      template: 'voltage-divider',
+      unknown: 'vout',
+      values: { vs: 10, r1: 1000 },
+    });
+    expect(missing.status).toBe(422);
+    expect(missing.body.errors[0].path).toBe('values.r2');
+    const negative = await solve({
+      template: 'voltage-divider',
+      unknown: 'vout',
+      values: { vs: 10, r1: -1, r2: 5 },
+    });
+    expect(negative.status).toBe(422);
+    expect(negative.body.errors[0].path).toBe('values.r1');
+  });
+
+  it('rejects an unknown template or quantity with a 422', async () => {
+    const template = await solve({ template: 'nope', unknown: 'x', values: {} });
+    expect(template.status).toBe(422);
+    expect(template.body.errors[0].path).toBe('template');
+    const unknown = await solve({
+      template: 'voltage-divider',
+      unknown: 'x',
+      values: { vs: 1, r1: 1, r2: 1 },
+    });
+    expect(unknown.body.errors[0].path).toBe('unknown');
+  });
+
+  it('rejects a body of the wrong shape', async () => {
+    expect((await solve({ template: 'voltage-divider' })).status).toBe(422);
+    expect((await solve({ template: 'a', unknown: 'b', values: { vs: 'ten' } })).status).toBe(422);
+  });
+});
+
 describe('POST /analysis/theorems/:theorem', () => {
   it("Thevenin of the divider's lower resistor: Vth = 10 V, Rth = 1 kΩ", async () => {
     const res = await post('theorems/thevenin', {

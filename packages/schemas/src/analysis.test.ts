@@ -4,6 +4,7 @@ import {
   acSweepOptionsSchema,
   fundamentalRequestSchema,
   methodRequestSchema,
+  problemRequestSchema,
   theoremRequestSchema,
   transientOptionsSchema,
 } from './analysis';
@@ -175,5 +176,27 @@ describe('transientOptionsSchema', () => {
     expect(transientOptionsSchema.safeParse({ ...valid, maxOutputPoints: 99999 }).success).toBe(
       false,
     );
+  });
+});
+
+describe('problemRequestSchema', () => {
+  it('accepts a template, an unknown and numeric values', () => {
+    expect(
+      problemRequestSchema.safeParse({
+        template: 'voltage-divider',
+        unknown: 'vout',
+        values: { vs: 10, r1: 1000, r2: 2000 },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a missing field, text where a number belongs, and a value that is not finite', () => {
+    const base = { template: 'voltage-divider', unknown: 'vout', values: { vs: 10 } };
+    expect(problemRequestSchema.safeParse({ ...base, unknown: undefined }).success).toBe(false);
+    expect(problemRequestSchema.safeParse({ ...base, values: { vs: '10' } }).success).toBe(false);
+    expect(problemRequestSchema.safeParse({ ...base, values: { vs: Number.NaN } }).success).toBe(
+      false,
+    );
+    expect(problemRequestSchema.safeParse({ ...base, template: '' }).success).toBe(false);
   });
 });

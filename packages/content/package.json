@@ -1,0 +1,21 @@
+{
+  "name": "@eee/content",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Lessons written in Markdown, and the parser that turns them into a typed document. Worked examples are solved by the engine, so their numbers are never typed by hand.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@eee/calculators": "workspace:*",
+    "@eee/circuit-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

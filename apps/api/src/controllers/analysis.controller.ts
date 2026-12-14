@@ -42,6 +42,9 @@ export function createAnalysisController(service: AnalysisService): AnalysisCont
       const { document, options } = getValidated<OptionsBody>(res, 'body');
       res.json(service.transient(document, options));
     },
+    solve: (_req, res) => {
+      res.json(service.solve(getValidated<unknown>(res, 'body')));
+    },
     theorem: (_req, res) => {
       const { theorem } = getValidated<{ theorem: string }>(res, 'params');
       const { document, options } = getValidated<OptionsBody>(res, 'body');

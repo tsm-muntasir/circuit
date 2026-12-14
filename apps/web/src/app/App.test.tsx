@@ -13,9 +13,9 @@ function renderAt(path: string) {
 
 describe('App routing', () => {
   it('shows a placeholder that names the phase for unbuilt features', () => {
-    renderAt('/solver');
-    expect(screen.getByRole('heading', { level: 1, name: 'Circuit Solver' })).toBeInTheDocument();
-    expect(screen.getByText('Planned for Phases 4 and 6.')).toBeInTheDocument();
+    renderAt('/projects');
+    expect(screen.getByRole('heading', { level: 1, name: 'My Projects' })).toBeInTheDocument();
+    expect(screen.getByText('Planned for Phase 7.')).toBeInTheDocument();
   });
 
   it('shows the not-found page for unknown routes', () => {

@@ -3,6 +3,7 @@ import {
   documentBodySchema,
   fundamentalBodySchema,
   optionsBodySchema,
+  problemRequestSchema,
 } from '@eee/schemas';
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
@@ -21,6 +22,7 @@ export function createAnalysisRouter(
   router.post('/analysis/ac', validate('body', optionsBodySchema), controller.ac);
   router.post('/analysis/ac-sweep', validate('body', optionsBodySchema), controller.acSweep);
   router.post('/analysis/transient', validate('body', optionsBodySchema), controller.transient);
+  router.post('/analysis/solve', validate('body', problemRequestSchema), controller.solve);
   router.post(
     '/analysis/theorems/:theorem',
     validate('params', analysisParamsSchemas.theorem),

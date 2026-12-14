@@ -391,3 +391,27 @@ describe('Superposition (golden case 4)', () => {
     assert.equal(solveSuperposition(c).status, 'not_applicable');
   });
 });
+
+describe('Thevenin of an exactly balanced bridge', () => {
+  it('has Vth = 0 and In = 0, and rounding noise is not reported as a disagreement', () => {
+    // 1k : 2k = 1.5k : 3k, so the middle terminals are at the same potential.
+    const bridge = circuit(
+      V('V1', 'a', '0', 10),
+      R('R1', 'a', 'b', 1000),
+      R('R2', 'b', '0', 2000),
+      R('R3', 'a', 'c', 1500),
+      R('R4', 'c', '0', 3000),
+      R('Rg', 'b', 'c', 500),
+    );
+    const result = ok(solveThevenin(bridge, { positive: 'b', negative: 'c', loadElementId: 'Rg' }));
+    {
+      assert.equal(
+        result.verification.verified,
+        true,
+        JSON.stringify(result.verification.checks.filter((c) => !c.passed)),
+      );
+      assert.ok(Math.abs(result.answer['Vth']!.value) < 1e-12);
+      close(result.answer['Rth']!.value, (1000 * 2000) / 3000 + (1500 * 3000) / 4500, 'Rth');
+    }
+  });
+});

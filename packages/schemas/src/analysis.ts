@@ -4,6 +4,7 @@ import type {
   ACSweepOptions,
   FundamentalRequest,
   MethodRequest,
+  ProblemRequest,
   TheoremRequest,
   TransientOptions,
 } from '@eee/circuit-engine';
@@ -155,4 +156,11 @@ export const optionsBodySchema = z.object({
 export const fundamentalBodySchema = z.object({
   document: schematicDocumentSchema.optional(),
   options: z.record(z.string(), z.unknown()).default({}),
+});
+
+/** The Problem Solver: a template, the values for its parameters, and the quantity to find. */
+export const problemRequestSchema: z.ZodType<ProblemRequest> = z.object({
+  template: z.string().min(1).max(64),
+  unknown: z.string().min(1).max(64),
+  values: z.record(z.string().min(1).max(32), finite),
 });

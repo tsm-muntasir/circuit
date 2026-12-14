@@ -27,3 +27,6 @@ export * from './fundamentals/index.ts';
 export * from './methods/index.ts';
 export { solveFundamental, solveMethod, solveTheorem } from './dispatch.ts';
 export type { FundamentalRequest, MethodRequest, TheoremRequest } from './dispatch.ts';
+export * from './templates/index.ts';
+export { DEFAULT_RELATIVE_TOLERANCE, answerText, markAnswer } from './marking/marking.ts';
+export type { MarkInput, Marking } from './marking/marking.ts';
