@@ -36,6 +36,9 @@ if (databaseUrl !== undefined && databaseUrl !== '') {
   });
 }
 
+/** Lets the clock move on, so records written one after another have different timestamps. */
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+
 const doc = (name = 'Circuit'): SchematicDocument =>
   createEmptyDocument(crypto.randomUUID(), name, '2026-01-01T00:00:00.000Z');
 
@@ -271,6 +274,7 @@ for (const harness of harnesses) {
         await project(ann.id, 'beta', folder.id);
         const gamma = await project(ann.id, 'gamma filter');
         await project(bob.id, 'alpha bob');
+        await pause();
         await store.projects.update(ann.id, gamma.id, { isFavorite: true });
         await store.projects.setTrashed(ann.id, alpha.id, new Date());
 

@@ -66,15 +66,6 @@ jobs:
       - name: Migrate the test database and check the migrations
         working-directory: apps/api
         run: |
-          if [ ! -f prisma/migrations/migration_lock.toml ]; then
-            echo "::warning::No migrations yet. Generating the initial migration from the schema."
-            mkdir -p prisma/migrations/20261213000000_init
-            pnpm exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > prisma/migrations/20261213000000_init/migration.sql
-            printf 'provider = "postgresql"\n' > prisma/migrations/migration_lock.toml
-            echo "----- BEGIN GENERATED MIGRATION -----"
-            cat prisma/migrations/20261213000000_init/migration.sql
-            echo "----- END GENERATED MIGRATION -----"
-          fi
           pnpm exec prisma migrate deploy
           PGPASSWORD=ci psql -h localhost -U eee -d eee_ci -c 'CREATE DATABASE eee_shadow'
           pnpm exec prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://eee:ci@localhost:5432/eee_shadow --exit-code
