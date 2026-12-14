@@ -39,8 +39,14 @@ me=$(curl -fsS "$BASE_URL/api/v1/users/me" -H "Authorization: Bearer $token")
 echo "$me" | jq -e --arg email "$email" '.. | objects | select(has("email")) | .email == $email' >/dev/null ||
   fail "/users/me did not return the new account: $me"
 
-echo "Security headers are set"
-headers=$(curl -fsS -D - -o /dev/null "$BASE_URL/")
-echo "$headers" | grep -qi '^x-content-type-options: nosniff' || fail "missing X-Content-Type-Options"
+echo "Security headers are set on the app and on its assets"
+asset=$(curl -fsS "$BASE_URL/" | grep -o '/assets/[^"]*\.js' | head -n 1)
+[ -n "$asset" ] || fail "index.html references no script under /assets"
+for path in / /designer "$asset"; do
+  headers=$(curl -fsS -D - -o /dev/null "$BASE_URL$path")
+  for header in content-security-policy x-content-type-options x-frame-options referrer-policy; do
+    echo "$headers" | grep -qi "^$header:" || fail "$path has no $header header"
+  done
+done
 
 echo "SMOKE OK"
