@@ -15,13 +15,13 @@ Phase 6 turns the engine into something a student uses: twenty calculators, a Pr
 
 ### The twenty calculators
 
-| Group      | Calculators                                                                                                                            |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Basic      | Ohm's law and power, series and parallel resistors, voltage divider, current divider, resistor colour code                             |
-| Components | RC and RL time constant, capacitor (combine, energy, parallel plates), inductor (combine, energy, solenoid), decibels (as conversions) |
-| AC         | Reactance, impedance of R, L and C, resonance, RLC circuit response, complex numbers, phasors and sinusoids                            |
-| Power      | Three-phase power, ideal transformer, power factor and its correction, efficiency                                                      |
-| Conversion | Frequency, period and wavelength, decibels                                                                                             |
+| Group      | Calculators                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| Basic      | Ohm's law and power, series and parallel resistors, voltage divider, current divider, resistor colour code  |
+| Components | RC and RL time constant, capacitor (combine, energy, parallel plates), inductor (combine, energy, solenoid) |
+| AC         | Reactance, impedance of R, L and C, resonance, RLC circuit response, complex numbers, phasors and sinusoids |
+| Power      | Three-phase power, ideal transformer, power factor and its correction, efficiency                           |
+| Conversion | Frequency, period and wavelength, decibels                                                                  |
 
 The master prompt's list of twenty is not in the repository. The PRD names eighteen (FR-K1 and FR-K2). The other two are **series and parallel resistors** and the **inductor**, which I added to make twenty. If the master prompt lists others, they are a small change.
 
