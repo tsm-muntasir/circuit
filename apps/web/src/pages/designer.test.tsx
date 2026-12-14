@@ -1,5 +1,13 @@
 import { currentDocument, terminalPosition } from '@eee/circuit-engine';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
@@ -74,15 +82,15 @@ describe('designer page: drawing with the pointer', () => {
 
   it('places a part dropped from the library', () => {
     const canvas = renderDesigner();
-    fireEvent.drop(canvas, {
-      clientX: 100,
-      clientY: 100,
-      dataTransfer: {
-        types: ['application/x-eee-component'],
-        getData: () => 'capacitor',
-      },
+    const drop = createEvent.drop(canvas, {
+      dataTransfer: { types: ['application/x-eee-component'], getData: () => 'capacitor' },
     });
+    // jsdom has no DragEvent, so the generic event it creates has no pointer position. Give it one.
+    Object.defineProperty(drop, 'clientX', { value: 100 });
+    Object.defineProperty(drop, 'clientY', { value: 120 });
+    fireEvent(canvas, drop);
     expect(parts().map((p) => p.type)).toEqual(['capacitor']);
+    expect(parts()[0]!.position).toEqual({ x: 100, y: 120 });
   });
 
   it('selects a part on click, clears the selection on empty canvas, and drags a part as one undo step', () => {
@@ -245,8 +253,9 @@ describe('designer page: keyboard', () => {
 describe('designer page: toolbar', () => {
   it('enables the edit buttons only when there is something to act on', () => {
     const canvas = renderDesigner();
+    // Paste is not checked here: the clipboard outlives a new circuit, as in other editors.
     expect(screen.getByRole('button', { name: 'Delete (Del)' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Paste (Ctrl+V)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Rotate (R)' })).toBeDisabled();
     placeResistor(canvas, 200, 200);
     act(() => state().setSelection({ componentIds: [parts()[0]!.id] }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy (Ctrl+C)' }));
