@@ -103,3 +103,59 @@ test('a new project is named in a dialog, opens in the designer and saves to the
   await page.goto('/projects');
   await expect(page.getByText('E2E bridge').first()).toBeVisible();
 });
+
+test('the Simulation Lab plays an RC step: verified run, moving flow, pause, scrub and stop', async ({
+  page,
+}) => {
+  await page.goto('/simulation');
+  await page.getByLabel('Open an example circuit').selectOption({ label: 'RC step response' });
+  await page.getByRole('button', { name: 'Suggest from circuit' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Transient run' })).toBeVisible();
+  await expect(page.getByText('Verified').first()).toBeVisible();
+
+  // Flow marks are drawn, and they move: their dash offset changes while playing.
+  const marks = page.locator('.flow__marks').first();
+  await expect(marks).toBeAttached();
+  const before = await marks.getAttribute('stroke-dashoffset');
+  await expect
+    .poll(async () => marks.getAttribute('stroke-dashoffset'), { timeout: 5000 })
+    .not.toBe(before);
+
+  // Pausing freezes them.
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const frozen = await marks.getAttribute('stroke-dashoffset');
+  await page.waitForTimeout(400);
+  expect(await marks.getAttribute('stroke-dashoffset')).toBe(frozen);
+
+  // Scrubbing to the end shows the capacitor charged to about 5 V, from the stored result.
+  const slider = page.getByLabel(/^Time:/);
+  const stop = await slider.getAttribute('max');
+  await slider.evaluate((el, value) => {
+    const input = el as HTMLInputElement;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, stop);
+  const capacitor = page.getByRole('row', { name: /^C1/ });
+  await expect(capacitor).toContainText(/4\.9\d* V/);
+
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(capacitor).toContainText(/^C1\s*0 V|^C1\s*[0-9.]+ [µnm]V/);
+});
+
+test('the Simulation Lab draws static arrows when the system asks for reduced motion', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto('/simulation');
+  await page.getByLabel('Open an example circuit').selectOption({ label: 'RC step response' });
+  await page.getByRole('button', { name: 'Suggest from circuit' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Transient run' })).toBeVisible();
+  await expect(page.locator('.flow__arrow').first()).toBeAttached();
+  await expect(page.locator('.flow__marks')).toHaveCount(0);
+  await expect(page.getByLabel(/Animate current flow/)).toBeDisabled();
+  await context.close();
+});

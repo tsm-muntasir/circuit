@@ -26,6 +26,17 @@ test('designer with a solved example', async ({ page }) => {
   await page.screenshot({ path: `${DIR}/designer-rc-transient.png` });
 });
 
+test('simulation lab mid-run', async ({ page }) => {
+  await page.goto('/simulation');
+  await page.getByLabel('Open an example circuit').selectOption({ label: 'RC step response' });
+  await page.getByRole('button', { name: 'Suggest from circuit' }).click();
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByRole('heading', { name: 'Transient run' }).waitFor();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.screenshot({ path: `${DIR}/lab-rc.png`, fullPage: true });
+});
+
 test('other pages', async ({ page }) => {
   for (const [path, name] of [
     ['/', 'dashboard'],
