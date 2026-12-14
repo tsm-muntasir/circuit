@@ -64,15 +64,22 @@ export function reportError(value: unknown, send: typeof fetch = fetch): void {
   }
 }
 
-/** Listen for uncaught errors and rejections. Returns a function that stops listening. */
-export function installErrorReporting(send: typeof fetch = fetch): () => void {
-  const onError = (event: ErrorEvent): void => reportError(event.error ?? event.message, send);
-  const onRejection = (event: PromiseRejectionEvent): void => reportError(event.reason, send);
-  window.addEventListener('error', onError);
-  window.addEventListener('unhandledrejection', onRejection);
+/** Listen for uncaught errors and rejections on `target` (the window). Returns a function that stops listening. */
+export function installErrorReporting(
+  send: typeof fetch = fetch,
+  target: EventTarget = window,
+): () => void {
+  const onError = (event: Event): void => {
+    const { error, message } = event as ErrorEvent;
+    reportError(error ?? message, send);
+  };
+  const onRejection = (event: Event): void =>
+    reportError((event as PromiseRejectionEvent).reason, send);
+  target.addEventListener('error', onError);
+  target.addEventListener('unhandledrejection', onRejection);
   return () => {
-    window.removeEventListener('error', onError);
-    window.removeEventListener('unhandledrejection', onRejection);
+    target.removeEventListener('error', onError);
+    target.removeEventListener('unhandledrejection', onRejection);
   };
 }
 

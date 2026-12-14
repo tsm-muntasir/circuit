@@ -49,14 +49,16 @@ describe('browser error reporting', () => {
   });
 
   it('reports uncaught errors and unhandled rejections once installed, and stops when removed', () => {
-    const stop = installErrorReporting(send as unknown as typeof fetch);
-    window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('bad index') }));
+    // A private target: an error event on the real window would also reach the test runner's own handler.
+    const target = new EventTarget();
+    const stop = installErrorReporting(send as unknown as typeof fetch, target);
+    target.dispatchEvent(new ErrorEvent('error', { error: new RangeError('bad index') }));
     const rejection = new Event('unhandledrejection') as PromiseRejectionEvent;
     Object.defineProperty(rejection, 'reason', { value: new Error('lost promise') });
-    window.dispatchEvent(rejection);
+    target.dispatchEvent(rejection);
     expect(sentBodies(send).map((b) => b.message)).toEqual(['bad index', 'lost promise']);
     stop();
-    window.dispatchEvent(new ErrorEvent('error', { error: new Error('after stop') }));
+    target.dispatchEvent(new ErrorEvent('error', { error: new Error('after stop') }));
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
