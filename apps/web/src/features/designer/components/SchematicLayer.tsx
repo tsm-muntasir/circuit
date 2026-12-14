@@ -1,13 +1,8 @@
-import {
-  COMPONENT_DEFS,
-  componentBounds,
-  endpointKey,
-  terminalPosition,
-  wirePolyline,
-} from '@eee/circuit-engine';
+import { COMPONENT_DEFS, endpointKey, terminalPosition, wirePolyline } from '@eee/circuit-engine';
 import type { Severity, SchematicDocument, SelectionSet } from '@eee/circuit-engine';
 import { memo, useMemo } from 'react';
 import type { Annotation } from '../../analysis/logic/annotations';
+import { labelPlacement } from '../symbols/labelPlacement';
 import { valueLabel } from '../symbols/valueLabel';
 import { ComponentSymbol } from './ComponentSymbol';
 
@@ -113,8 +108,7 @@ export const SchematicLayer = memo(function SchematicLayer({
           const { x, y } = component.position;
           const flipX = component.flip.h ? -1 : 1;
           const flipY = component.flip.v ? -1 : 1;
-          const bounds = componentBounds(component, grid);
-          const centreX = bounds.x + bounds.width / 2;
+          const place = labelPlacement(component, grid);
           const value = doc.settings.showValues ? valueLabel(component) : '';
           const className =
             'designer-component' +
@@ -133,16 +127,21 @@ export const SchematicLayer = memo(function SchematicLayer({
                 />
               </g>
               {doc.settings.showLabels && component.type !== 'ground' && (
-                <text className="sym-label" x={centreX} y={bounds.y - 8} textAnchor="middle">
+                <text
+                  className="sym-label"
+                  x={place.ref.at.x}
+                  y={place.ref.at.y}
+                  textAnchor={place.ref.anchor}
+                >
                   {component.ref}
                 </text>
               )}
               {value !== '' && (
                 <text
                   className="sym-value"
-                  x={centreX}
-                  y={bounds.y + bounds.height + 14}
-                  textAnchor="middle"
+                  x={place.value.at.x}
+                  y={place.value.at.y}
+                  textAnchor={place.value.anchor}
                 >
                   {value}
                 </text>
@@ -178,7 +177,7 @@ export const SchematicLayer = memo(function SchematicLayer({
               className={`annotation annotation--${a.kind}`}
               x={a.position.x}
               y={a.position.y}
-              textAnchor={a.kind === 'current' ? 'middle' : 'start'}
+              textAnchor={a.anchor}
             >
               {a.text}
             </text>

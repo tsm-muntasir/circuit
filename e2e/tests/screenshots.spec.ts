@@ -20,6 +20,7 @@ test('designer with a solved example', async ({ page }) => {
   page.on('dialog', (d) => void d.accept());
   await page.getByLabel('Open an example circuit').selectOption({ label: 'RC step response' });
   await page.getByLabel('What to find').selectOption({ label: 'Transient response' });
+  await page.getByRole('button', { name: /Suggest from circuit/ }).click();
   await page.getByRole('button', { name: /Solve/ }).click();
   await page.getByRole('img', { name: /against time/ }).waitFor();
   await page.screenshot({ path: `${DIR}/designer-rc-transient.png` });

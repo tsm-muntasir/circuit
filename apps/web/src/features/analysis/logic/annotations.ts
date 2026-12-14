@@ -1,22 +1,20 @@
-import {
-  COMPONENT_DEFS,
-  componentBounds,
-  formatValue,
-  terminalPosition,
-} from '@eee/circuit-engine';
+import { COMPONENT_DEFS, formatValue, terminalPosition } from '@eee/circuit-engine';
 import type { DCSolved, Point, SchematicDocument } from '@eee/circuit-engine';
+import { labelPlacement } from '../../designer/symbols/labelPlacement';
 
 export interface Annotation {
   id: string;
   kind: 'voltage' | 'current';
   position: Point;
+  anchor: 'start' | 'middle';
   text: string;
 }
 
 /**
  * Labels to draw on the schematic after a DC solution: the voltage of each node (once, at the
  * first terminal in reading order) and the current in each part that has two terminals, in the
- * direction from its first terminal to its second. `terminalNodes` comes from `compile()`.
+ * direction from its first terminal to its second, with an arrow pointing that way as the part is drawn.
+ * `terminalNodes` comes from `compile()`.
  */
 export function buildAnnotations(
   doc: SchematicDocument,
@@ -42,6 +40,7 @@ export function buildAnnotations(
         id: `v:${node}`,
         kind: 'voltage',
         position: { x: at.x + 4, y: at.y - 8 },
+        anchor: 'start',
         text: `${formatValue(solved.nodeVoltages[node], 'V')}`,
       });
     }
@@ -50,12 +49,13 @@ export function buildAnnotations(
   for (const part of parts) {
     const element = solved.elements[part.ref];
     if (element === undefined || part.type === 'ground' || part.type === 'open') continue;
-    const bounds = componentBounds(part, grid);
+    const place = labelPlacement(part, grid);
     annotations.push({
       id: `i:${part.ref}`,
       kind: 'current',
-      position: { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height + grid * 1.9 },
-      text: `${formatValue(element.current, 'A')} →`,
+      position: place.current.at,
+      anchor: place.current.anchor,
+      text: `${formatValue(element.current, 'A')} ${place.arrow}`,
     });
   }
   return annotations;
