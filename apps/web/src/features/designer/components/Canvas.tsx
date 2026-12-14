@@ -11,6 +11,8 @@ import {
 import type { Hit, Point, Rect, WireAnchor } from '@eee/circuit-engine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { Annotation } from '../../analysis/logic/annotations';
+import { useAnalysisStore } from '../../analysis/store/analysisStore';
 import { useDesignerStore, zoomAround } from '../store/designerStore';
 import type { Viewport } from '../store/designerStore';
 import { ComponentSymbol } from './ComponentSymbol';
@@ -19,6 +21,13 @@ import type { Flags } from './SchematicLayer';
 
 interface CanvasProps {
   flags?: Flags;
+  highlight?: ReadonlySet<string>;
+  annotations?: readonly Annotation[];
+  /**
+   * Called with what was clicked while the analysis panel is waiting for a terminal or part to be
+   * picked. Returns true when the click was used, so it does not also start a wire or select.
+   */
+  onPick?: (hit: Hit | undefined) => boolean;
 }
 
 type Gesture =
@@ -54,7 +63,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * What a click hits, what a selection box contains, how a wire ends and how parts move are
  * all decided by pure functions in the engine, which have their own tests.
  */
-export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
+export function Canvas({ flags = NO_FLAGS, highlight, annotations, onPick }: CanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [pointer, setPointer] = useState<Point | null>(null);
@@ -68,6 +77,7 @@ export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
   const placing = useDesignerStore((s) => s.placing);
   const viewport = useDesignerStore((s) => s.viewport);
   const showGrid = useDesignerStore((s) => s.showGrid);
+  const picking = useAnalysisStore((s) => s.picking);
   const store = useDesignerStore;
 
   const doc = currentDocument(session);
@@ -135,6 +145,7 @@ export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
         setDraft(null);
         setGesture(null);
         store.getState().armPlacing(null);
+        useAnalysisStore.getState().stopPicking();
       }
     };
     const up = (event: KeyboardEvent): void => {
@@ -206,6 +217,11 @@ export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
     }
 
     const hit = hitTest(doc, raw);
+
+    if (useAnalysisStore.getState().picking !== null && onPick !== undefined) {
+      onPick(hit);
+      return;
+    }
 
     if (draft !== null) {
       const target = anchorFor(hit, raw);
@@ -357,7 +373,7 @@ export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
   const cursor =
     gesture?.kind === 'pan' || tool === 'pan' || spaceDown
       ? 'grab'
-      : placing !== null || draft !== null || tool === 'wire'
+      : placing !== null || draft !== null || tool === 'wire' || picking !== null
         ? 'crosshair'
         : 'default';
 
@@ -398,7 +414,13 @@ export function Canvas({ flags = NO_FLAGS }: CanvasProps) {
           />
         )}
 
-        <SchematicLayer doc={shown} selection={selection} flags={flags} />
+        <SchematicLayer
+          doc={shown}
+          selection={selection}
+          flags={flags}
+          highlight={highlight}
+          annotations={annotations}
+        />
 
         {hoverTerminal !== undefined && (
           <circle className="canvas__hover" cx={hoverTerminal.x} cy={hoverTerminal.y} r={7} />

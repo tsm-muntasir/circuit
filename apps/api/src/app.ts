@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { API_PREFIX } from './config/constants';
 import type { Env } from './config/env';
+import { createAnalysisController } from './controllers/analysis.controller';
 import { createHealthController } from './controllers/health.controller';
 import { createErrorHandler } from './middleware/error-handler';
 import { notFound } from './middleware/not-found';
@@ -12,12 +13,20 @@ import { createRateLimiter } from './middleware/rate-limit';
 import { requestId } from './middleware/request-id';
 import type { HealthRepository } from './repositories/health.repository';
 import { createApiRouter } from './routes';
+import { AnalysisService } from './services/analysis.service';
 import { HealthService } from './services/health.service';
+import { jsonReplacer } from './utils/json';
 import type { Logger } from './utils/logger';
 
 export type AppConfig = Pick<
   Env,
-  'CORS_ORIGINS' | 'BODY_LIMIT' | 'RATE_LIMIT_WINDOW_MS' | 'RATE_LIMIT_MAX' | 'TRUST_PROXY'
+  | 'CORS_ORIGINS'
+  | 'BODY_LIMIT'
+  | 'RATE_LIMIT_WINDOW_MS'
+  | 'RATE_LIMIT_MAX'
+  | 'TRUST_PROXY'
+  | 'ANALYSIS_MAX_NODES'
+  | 'ANALYSIS_RATE_LIMIT_MAX'
 >;
 
 export interface AppDependencies {
@@ -33,6 +42,7 @@ export interface AppDependencies {
 export function createApp({ config, logger, healthRepository }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('json replacer', jsonReplacer);
   if (config.TRUST_PROXY > 0) app.set('trust proxy', config.TRUST_PROXY);
 
   app.use(requestId());
@@ -51,7 +61,14 @@ export function createApp({ config, logger, healthRepository }: AppDependencies)
   app.use(express.json({ limit: config.BODY_LIMIT }));
 
   const healthService = new HealthService(healthRepository);
-  app.use(API_PREFIX, createApiRouter({ health: createHealthController(healthService) }));
+  app.use(
+    API_PREFIX,
+    createApiRouter({
+      health: createHealthController(healthService),
+      analysis: createAnalysisController(new AnalysisService(config.ANALYSIS_MAX_NODES)),
+      analysisLimiter: createRateLimiter({ windowMs: 60_000, max: config.ANALYSIS_RATE_LIMIT_MAX }),
+    }),
+  );
 
   app.use(notFound);
   app.use(createErrorHandler(logger));

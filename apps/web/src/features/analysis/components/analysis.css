@@ -1,0 +1,105 @@
+/* Analysis panel, results and canvas overlays. */
+.designer-component.is-highlight {
+  filter: drop-shadow(0 0 4px var(--accent));
+}
+
+.annotation {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface-1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+  user-select: none;
+}
+
+.annotation--voltage {
+  fill: var(--q-voltage);
+}
+
+.annotation--current {
+  fill: var(--q-current);
+}
+
+.canvas__pick-hint {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: 90%;
+  pointer-events: none;
+}
+
+.results {
+  font-size: 0.85rem;
+}
+
+.results__answers th {
+  width: 40%;
+  font-weight: 600;
+}
+
+.verification summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.verification__list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding-left: 0;
+}
+
+.verification__list .bi-check-circle {
+  color: var(--ok);
+}
+
+.verification__list .bi-x-circle {
+  color: var(--err);
+}
+
+.steps {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.steps__item {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.steps__item--solve,
+.steps__item--result {
+  border-left-color: var(--accent);
+}
+
+.steps__item--check {
+  border-left-color: var(--ok);
+}
+
+.steps__item--note {
+  border-left-color: var(--warn);
+}
+
+.steps__item:hover {
+  background: var(--surface-1);
+}
+
+.math--display {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.plot {
+  margin: var(--space-2) 0;
+}

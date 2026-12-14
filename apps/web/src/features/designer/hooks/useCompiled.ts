@@ -5,6 +5,8 @@ import type { Flags } from '../components/SchematicLayer';
 
 export interface Compiled extends CompileResult {
   flags: Flags;
+  /** The document this was compiled from. It lags the live document while the editor is busy. */
+  source: SchematicDocument;
 }
 
 const RANK: Record<Severity, number> = { info: 0, warning: 1, error: 2 };
@@ -31,6 +33,6 @@ export function useCompiled(doc: SchematicDocument): Compiled {
       for (const id of diagnostic.wireIds ?? []) raise(wires, id, diagnostic.severity);
       for (const id of diagnostic.junctionIds ?? []) raise(junctions, id, diagnostic.severity);
     }
-    return { ...result, flags: { components, wires, junctions } };
+    return { ...result, flags: { components, wires, junctions }, source: deferred };
   }, [deferred]);
 }

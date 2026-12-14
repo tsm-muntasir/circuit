@@ -1,10 +1,13 @@
 import { COMPONENT_DEFS, currentDocument } from '@eee/circuit-engine';
 import type { Diagnostic } from '@eee/circuit-engine';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Compiled } from '../hooks/useCompiled';
+import { ResultsView } from '../../analysis/components/ResultsView';
+import { summarise } from '../../analysis/logic/run';
+import { useAnalysisStore } from '../../analysis/store/analysisStore';
 import { useDesignerStore } from '../store/designerStore';
 
-type Tab = 'problems' | 'parts';
+type Tab = 'problems' | 'parts' | 'results';
 
 const ICON: Record<Diagnostic['severity'], { icon: string; label: string }> = {
   error: { icon: 'x-octagon-fill', label: 'Error' },
@@ -15,8 +18,26 @@ const ICON: Record<Diagnostic['severity'], { icon: string; label: string }> = {
 const RANK: Record<Diagnostic['severity'], number> = { error: 0, warning: 1, info: 2 };
 
 /** Bottom drawer: problems found while compiling, and an outline of the parts and their nodes. */
-export function BottomPanel({ compiled }: { compiled: Compiled }) {
+export function BottomPanel({
+  compiled,
+  onShowAnalysis,
+}: {
+  compiled: Compiled;
+  onShowAnalysis?: () => void;
+}) {
   const [tab, setTab] = useState<Tab>('problems');
+  const outcome = useAnalysisStore((s) => s.outcome);
+  const outcomeId = useAnalysisStore((s) => s.outcomeId);
+  const ranOn = useAnalysisStore((s) => s.ranOn);
+  const status = useAnalysisStore((s) => s.status);
+  const document = useDesignerStore((s) => currentDocument(s.session));
+  const lastStatus = useRef(status);
+  // Show the results as soon as an analysis finishes.
+  useEffect(() => {
+    if (lastStatus.current === 'running' && status === 'done') setTab('results');
+    lastStatus.current = status;
+  }, [status]);
+  const summary = useMemo(() => (outcome === null ? null : summarise(outcome)), [outcome]);
   const problems = [...compiled.diagnostics].sort((a, b) => RANK[a.severity] - RANK[b.severity]);
   const errorCount = problems.filter((d) => d.severity === 'error').length;
   const warningCount = problems.filter((d) => d.severity === 'warning').length;
@@ -64,7 +85,30 @@ export function BottomPanel({ compiled }: { compiled: Compiled }) {
         </button>
       </div>
 
-      {tab === 'problems' ? (
+      {tab === 'results' ? (
+        <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" className="pt-2">
+          {summary === null || outcomeId === null ? (
+            <p className="small mb-0">
+              No result yet. Choose an analysis in the{' '}
+              <button
+                type="button"
+                className="btn btn-link btn-sm p-0 align-baseline"
+                onClick={onShowAnalysis}
+              >
+                Analysis tab
+              </button>{' '}
+              and press Solve.
+            </p>
+          ) : (
+            <ResultsView
+              analysisId={outcomeId}
+              summary={summary}
+              circuit={compiled.circuit}
+              stale={ranOn !== document}
+            />
+          )}
+        </div>
+      ) : tab === 'problems' ? (
         <div id="panel-problems" role="tabpanel" aria-labelledby="tab-problems" className="pt-2">
           <ProblemList problems={problems} compiled={compiled} />
         </div>

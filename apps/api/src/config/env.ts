@@ -23,6 +23,9 @@ const envSchema = z.object({
     .positive()
     .default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  /** Largest circuit (in nodes) an analysis request may contain. The solver is dense, so cost grows with the cube. */
+  ANALYSIS_MAX_NODES: z.coerce.number().int().positive().default(200),
+  ANALYSIS_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
   /** Number of reverse proxies in front of the API (0 = none). Needed for correct client IPs. */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });

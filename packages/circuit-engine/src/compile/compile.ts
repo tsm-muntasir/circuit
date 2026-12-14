@@ -35,6 +35,8 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
   /** `"<componentId>.<terminal>"` to node, for annotating the schematic. */
   terminalNodes: Record<string, NodeId>;
+  /** Junction id to node, so a click on a junction or wire can be resolved to a node. */
+  junctionNodes: Record<string, NodeId>;
 }
 
 interface Terminal {
@@ -235,6 +237,11 @@ export function compile(doc: SchematicDocument, options: CompileOptions = {}): C
     if (terminal.marker) continue;
     const node = nodeOfRoot.get(sets.find(terminal.key));
     if (node !== undefined) terminalNodes[`${terminal.componentId}.${terminal.terminal}`] = node;
+  }
+  const junctionNodes: Record<string, NodeId> = {};
+  for (const id of junctionIds) {
+    const node = nodeOfRoot.get(sets.find(endpointKey({ kind: 'junction', junctionId: id })));
+    if (node !== undefined) junctionNodes[id] = node;
   }
   const terminalNode = (componentId: string, name: string): NodeId =>
     terminalNodes[`${componentId}.${name}`]!;
@@ -495,7 +502,7 @@ export function compile(doc: SchematicDocument, options: CompileOptions = {}): C
 
   // --- 9. Result --------------------------------------------------------------------------
   const hasError = diagnostics.some((d) => d.severity === 'error');
-  if (hasError || groundRoot === undefined) return { diagnostics, terminalNodes };
+  if (hasError || groundRoot === undefined) return { diagnostics, terminalNodes, junctionNodes };
 
   const nodeLabels: Record<NodeId, string[]> = {};
   for (const entry of labelEntries) {
@@ -515,7 +522,7 @@ export function compile(doc: SchematicDocument, options: CompileOptions = {}): C
     sourceMap,
     nodeLabels,
   };
-  return { circuit, diagnostics, terminalNodes };
+  return { circuit, diagnostics, terminalNodes, junctionNodes };
 }
 
 function polylinesCross(a: readonly Point[], b: readonly Point[]): boolean {

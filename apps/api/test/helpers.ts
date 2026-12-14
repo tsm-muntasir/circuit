@@ -5,10 +5,12 @@ import type { HealthRepository } from '../src/repositories/health.repository';
 
 export const testConfig: AppConfig = {
   CORS_ORIGINS: ['http://localhost:5173'],
-  BODY_LIMIT: '1kb',
+  BODY_LIMIT: '2mb',
   RATE_LIMIT_WINDOW_MS: 60_000,
   RATE_LIMIT_MAX: 1000,
   TRUST_PROXY: 0,
+  ANALYSIS_MAX_NODES: 200,
+  ANALYSIS_RATE_LIMIT_MAX: 1000,
 };
 
 export const healthyRepository: HealthRepository = { ping: async () => undefined };

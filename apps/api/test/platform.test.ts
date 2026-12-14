@@ -40,7 +40,7 @@ describe('error responses', () => {
   });
 
   it('returns 413 when the body exceeds the limit', async () => {
-    const res = await request(buildTestApp())
+    const res = await request(buildTestApp({ config: { BODY_LIMIT: '1kb' } }))
       .post('/api/v1/health')
       .set('Content-Type', 'application/json')
       .send(JSON.stringify({ blob: 'x'.repeat(5000) }));

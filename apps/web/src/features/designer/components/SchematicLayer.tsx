@@ -7,6 +7,7 @@ import {
 } from '@eee/circuit-engine';
 import type { Severity, SchematicDocument, SelectionSet } from '@eee/circuit-engine';
 import { memo, useMemo } from 'react';
+import type { Annotation } from '../../analysis/logic/annotations';
 import { valueLabel } from '../symbols/valueLabel';
 import { ComponentSymbol } from './ComponentSymbol';
 
@@ -22,6 +23,10 @@ interface SchematicLayerProps {
   doc: SchematicDocument;
   selection?: SelectionSet;
   flags?: Flags;
+  /** Component ids to draw with an emphasis ring, for example the ones a solution step is about. */
+  highlight?: ReadonlySet<string>;
+  /** Result labels (node voltages, branch currents) to draw over the schematic. */
+  annotations?: readonly Annotation[];
 }
 
 const GRID_BASE = 20;
@@ -39,6 +44,8 @@ export const SchematicLayer = memo(function SchematicLayer({
   doc,
   selection,
   flags = NO_FLAGS,
+  highlight,
+  annotations,
 }: SchematicLayerProps) {
   const grid = doc.settings.gridSize;
   const selected = useMemo(
@@ -112,6 +119,7 @@ export const SchematicLayer = memo(function SchematicLayer({
           const className =
             'designer-component' +
             (selected.components.has(component.id) ? ' is-selected' : '') +
+            (highlight?.has(component.id) === true ? ' is-highlight' : '') +
             severityClass(flags.components.get(component.id));
           return (
             <g key={component.id} className={className} data-component-id={component.id}>
@@ -161,6 +169,22 @@ export const SchematicLayer = memo(function SchematicLayer({
           );
         })}
       </g>
+
+      {annotations !== undefined && annotations.length > 0 && (
+        <g className="schematic__annotations" aria-hidden="true">
+          {annotations.map((a) => (
+            <text
+              key={a.id}
+              className={`annotation annotation--${a.kind}`}
+              x={a.position.x}
+              y={a.position.y}
+              textAnchor={a.kind === 'current' ? 'middle' : 'start'}
+            >
+              {a.text}
+            </text>
+          ))}
+        </g>
+      )}
 
       <g className="schematic__labels">
         {Object.values(doc.netLabels).map((label) => (

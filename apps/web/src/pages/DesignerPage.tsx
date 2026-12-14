@@ -1,5 +1,11 @@
 import { currentDocument } from '@eee/circuit-engine';
-import { useCallback, useEffect, useRef } from 'react';
+import type { DCSolved, Hit } from '@eee/circuit-engine';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnalysisPanel } from '../features/analysis/components/AnalysisPanel';
+import '../features/analysis/components/analysis.css';
+import { buildAnnotations } from '../features/analysis/logic/annotations';
+import { pickValue } from '../features/analysis/logic/picking';
+import { useAnalysisStore } from '../features/analysis/store/analysisStore';
 import { BottomPanel } from '../features/designer/components/BottomPanel';
 import { Canvas } from '../features/designer/components/Canvas';
 import { Palette } from '../features/designer/components/Palette';
@@ -19,6 +25,40 @@ export function DesignerPage() {
   const compiled = useCompiled(doc);
   const autosave = useAutosave(doc);
   const canvasArea = useRef<HTMLDivElement>(null);
+  const [rightTab, setRightTab] = useState<'properties' | 'analysis'>('properties');
+  const outcome = useAnalysisStore((s) => s.outcome);
+  const ranOn = useAnalysisStore((s) => s.ranOn);
+  const highlight = useAnalysisStore((s) => s.highlight);
+  const picking = useAnalysisStore((s) => s.picking);
+  const showAnnotations = useAnalysisStore((s) => s.showAnnotations);
+
+  // Result labels on the drawing, only while the result still belongs to this exact drawing.
+  const annotations = useMemo(() => {
+    if (
+      !showAnnotations ||
+      outcome?.kind !== 'dc' ||
+      outcome.result.status !== 'ok' ||
+      ranOn !== doc ||
+      compiled.source !== doc
+    )
+      return undefined;
+    return buildAnnotations(doc, compiled.terminalNodes, outcome.result as DCSolved);
+  }, [showAnnotations, outcome, ranOn, doc, compiled]);
+
+  // While the analysis panel waits for a pick, a click on the canvas gives it a value.
+  const onPick = useCallback(
+    (hit: Hit | undefined): boolean => {
+      const state = useAnalysisStore.getState();
+      if (state.picking === null) return false;
+      const value = pickValue(doc, compiled, state.picking, hit);
+      if (value !== undefined) {
+        state.setField(state.picking.key, value);
+        state.stopPicking();
+      }
+      return true;
+    },
+    [doc, compiled],
+  );
 
   const fit = useCallback((): void => {
     const box = canvasArea.current?.getBoundingClientRect();
@@ -56,7 +96,18 @@ export function DesignerPage() {
         <Palette />
       </div>
       <div className="designer__canvas" ref={canvasArea}>
-        <Canvas flags={compiled.flags} />
+        <Canvas
+          flags={compiled.flags}
+          highlight={highlight}
+          annotations={annotations}
+          onPick={onPick}
+        />
+        {picking !== null && (
+          <div className="canvas__pick-hint alert alert-info py-1 small" role="status">
+            Click {picking.kind === 'node' ? 'a terminal, junction or wire' : 'a part'} to choose:{' '}
+            {picking.label}. Press Esc to cancel.
+          </div>
+        )}
         {error !== null && (
           <div
             className="alert alert-warning alert-dismissible position-absolute bottom-0 start-0 m-2 py-1 pe-5 small"
@@ -73,10 +124,28 @@ export function DesignerPage() {
         )}
       </div>
       <div className="designer__props">
-        <PropertyEditor />
+        <div className="nav nav-tabs mb-2" role="tablist" aria-label="Side panel">
+          {(['properties', 'analysis'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={rightTab === tab}
+              className={`nav-link${rightTab === tab ? ' active' : ''}`}
+              onClick={() => setRightTab(tab)}
+            >
+              {tab === 'properties' ? 'Properties' : 'Analysis'}
+            </button>
+          ))}
+        </div>
+        {rightTab === 'properties' ? (
+          <PropertyEditor />
+        ) : (
+          <AnalysisPanel circuit={compiled.circuit} document={doc} />
+        )}
       </div>
       <div className="designer__bottom">
-        <BottomPanel compiled={compiled} />
+        <BottomPanel compiled={compiled} onShowAnalysis={() => setRightTab('analysis')} />
       </div>
     </div>
   );

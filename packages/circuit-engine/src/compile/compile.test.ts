@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { rotateComponents, setPort } from '../schematic/commands.ts';
 import type { SchematicDocument } from '../schematic/types.ts';
+import { createSeriesParallelDocument } from '../schematic/samples.ts';
 import { DocBuilder, deepFreeze, voltageDivider } from '../testing/builder.ts';
 import { compile } from './compile.ts';
 import type { CompileResult } from './compile.ts';
@@ -162,6 +163,22 @@ describe('compile: ground, net labels, junctions', () => {
     const nodes = compile(b.doc).terminalNodes;
     assert.equal(nodes[`${r1}.B`], nodes[`${r2}.A`]);
     assert.equal(nodes[`${r1}.B`], nodes[`${r3}.A`]);
+  });
+});
+
+describe('compile: junction nodes', () => {
+  it('maps each junction to the node of its net', () => {
+    const { doc, ids } = createSeriesParallelDocument();
+    const result = compile(doc);
+    assert.equal(result.junctionNodes[ids['jTop']!], result.terminalNodes[`${ids['r2']}.A`]);
+    assert.equal(result.junctionNodes[ids['jBottom']!], result.terminalNodes[`${ids['r2']}.B`]);
+    assert.equal(result.junctionNodes[ids['jBottom']!], '0');
+  });
+
+  it('leaves out a junction that nothing is attached to', () => {
+    const b = new DocBuilder();
+    const j = b.junction(100, 100);
+    assert.equal(compile(b.doc).junctionNodes[j], undefined);
   });
 });
 
