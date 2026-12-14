@@ -239,9 +239,7 @@ describe('designer page: keyboard', () => {
     fireEvent.keyDown(window, { key: 'g' });
     expect(state().showGrid).toBe(!grid);
     fireEvent.keyDown(window, { key: '+' });
-    expect(screen.getByRole('button', { name: 'Fit drawing to view (0)' })).toHaveTextContent(
-      '125%',
-    );
+    expect(screen.getByRole('button', { name: /fit drawing to view/ })).toHaveTextContent('125%');
     fireEvent.keyDown(window, { key: '-' });
     expect(state().viewport.zoom).toBeCloseTo(1, 12);
     fireEvent.keyDown(window, { key: '=' });

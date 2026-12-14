@@ -186,7 +186,8 @@ export function Toolbar({ statusText, fit, viewCentre, projectControls }: Toolba
           type="button"
           className="btn btn-sm btn-outline-secondary"
           onClick={fit}
-          aria-label="Fit drawing to view (0)"
+          // The name starts with the zoom shown on the button, so voice control can say what it sees.
+          aria-label={`${Math.round(viewport.zoom * 100)}%: fit drawing to view (0)`}
           title="Fit drawing to view (0)"
         >
           {Math.round(viewport.zoom * 100)}%

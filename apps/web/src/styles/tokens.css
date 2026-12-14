@@ -7,7 +7,8 @@
   --border: #d8dce2;
   --text-1: #14181f;
   --text-2: #4b5563;
-  --accent: #1f6feb;
+  /* At least 5.1:1 on every light surface (WCAG AA asks 4.5:1 for text), and white on it is 5.9:1. */
+  --accent: #1a5fcc;
   --accent-contrast: #ffffff;
   --canvas-grid: #e3e6eb;
   --wire: #1b2430;
