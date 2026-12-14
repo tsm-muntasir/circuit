@@ -33,6 +33,9 @@ export default defineConfig({
     setupFiles: ['src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
+    // Coverage instrumentation makes the slowest page tests (which render every calculator, lesson or solver
+    // case) take several seconds, past the 5 s default.
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

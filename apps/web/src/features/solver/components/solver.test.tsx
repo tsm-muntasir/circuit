@@ -90,7 +90,7 @@ describe('Circuit Solver page', () => {
         expect(screen.getByText('Verified'), `${circuit}/${unknown}`).toBeInTheDocument();
       }
     }
-  });
+  }, 60_000);
 });
 
 describe('learning mode', () => {
