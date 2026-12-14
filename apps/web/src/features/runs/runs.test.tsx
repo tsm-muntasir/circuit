@@ -1,7 +1,7 @@
 import type { RunComparison, RunSummary } from '@eee/schemas';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../services/apiClient';
+import { ApiError, api } from '../../services/apiClient';
 import { useAuthStore } from '../../stores/authStore';
 import { SavedRunsPanel } from './SavedRunsPanel';
 import { runRequestFor } from './runRequest';
