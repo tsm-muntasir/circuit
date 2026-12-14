@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compile } from '../compile/compile.ts';
 import { solveDC } from '../analysis/dc.ts';
-import type { DCSolved } from '../analysis/dc.ts';
+import type { DCSolved } from '../analysis/types.ts';
 import { approxEqual } from '../verify/tolerances.ts';
 import { createSeriesParallelDocument, createVoltageDividerDocument } from './samples.ts';
 import { addComponent, addWire } from './commands.ts';

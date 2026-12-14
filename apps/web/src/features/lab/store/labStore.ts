@@ -75,7 +75,8 @@ export function createLabStore(client: AnalysisClient = createAnalysisClient()) 
     animate: true,
     probes: [],
 
-    setField: (key, value) => set({ [key]: value, note: null } as Pick<LabState, 'stop' | 'step'>),
+    setField: (key, value) =>
+      set(key === 'stop' ? { stop: value, note: null } : { step: value, note: null }),
     setInitial: (initial) => set({ initial }),
 
     suggest: (circuit) => {

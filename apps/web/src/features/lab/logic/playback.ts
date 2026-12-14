@@ -40,7 +40,7 @@ export function locate(
 }
 
 function lerp(
-  values: readonly number[],
+  values: ArrayLike<number>,
   at: { index: number; next: number; fraction: number },
 ): number {
   const a = values[at.index] ?? 0;
