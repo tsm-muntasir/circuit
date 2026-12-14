@@ -214,7 +214,11 @@ describe('top bar', () => {
     const menu = screen.getByRole('button', { name: 'Account menu for Ann Lee' });
     fireEvent.click(menu);
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'My Projects' })).toHaveAttribute('href', '/projects');
+    const inMenu = screen
+      .getAllByRole('link', { name: 'My Projects' })
+      .filter((link) => link.classList.contains('dropdown-item'));
+    expect(inMenu).toHaveLength(1);
+    expect(inMenu[0]).toHaveAttribute('href', '/projects');
   });
 
   it('signing out ends the session in the app', async () => {

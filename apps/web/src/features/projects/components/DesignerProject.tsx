@@ -27,7 +27,6 @@ export function useDesignerProject(): { mode: DesignerMode; problem: string | nu
   const status = useAuthStore((s) => s.status);
   const openId = useCloudProjectStore((s) => s.project?.id ?? null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (projectId === null) {
@@ -45,7 +44,6 @@ export function useDesignerProject(): { mode: DesignerMode; problem: string | nu
     }
     if (openId === projectId) return undefined;
     const controller = new AbortController();
-    setLoading(true);
     setProblem(null);
     api
       .getProject(projectId, controller.signal)
@@ -56,16 +54,15 @@ export function useDesignerProject(): { mode: DesignerMode; problem: string | nu
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setProblem(`This project could not be opened. ${errorMessage(error)}`);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [projectId, status, openId]);
 
   if (projectId === null) return { mode: 'local', problem: null };
   if (problem !== null) return { mode: 'unavailable', problem };
-  if (loading || openId !== projectId) return { mode: 'loading', problem: null };
+  // Loading ends when the project is open in the store. A loading flag cleared in `finally` would stay set, because
+  // opening the project re-runs the effect, whose cleanup aborts the finished request first.
+  if (openId !== projectId) return { mode: 'loading', problem: null };
   return { mode: 'cloud', problem: null };
 }
 
