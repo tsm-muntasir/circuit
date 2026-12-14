@@ -124,6 +124,7 @@ A crash in one page now shows "Something went wrong on this page" with a reload 
 ## Bugs found while hardening
 
 - The designer's Results tab was still disabled with a "Phase 4" note. After an analysis, once you switched to another tab you could not get back to the result.
+- On parts drawn vertically, the reference, value and solved current were centred on the part's own wire, so the wire ran through the text. This showed up in the first screenshots from CI (`e2e/tests/screenshots.spec.ts`, kept as the `screenshots` artifact). Vertical parts now carry their text to the right, the current arrow points the way the part is drawn, and fitting the view leaves room for that text.
 - `/` and `/assets/` were served without security headers (above).
 - Links and buttons fell below the contrast minimum (above).
 
