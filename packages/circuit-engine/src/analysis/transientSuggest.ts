@@ -21,13 +21,20 @@ export interface TransientSuggestion {
   frequencyHz: number | null;
 }
 
-/** Round down to 1, 2 or 5 times a power of ten, so suggestions read as round numbers. */
+/**
+ * Round down to 1, 2 or 5 times a power of ten, so suggestions read as round numbers. The value is first
+ * snapped to 12 significant digits, so 1.9999999999999998e-5 (a division that came out one unit short) counts
+ * as 2e-5, and powers of ten are built from text, because `10 ** -5` is not exact on every platform.
+ */
 function roundDown125(x: number): number {
-  const exponent = Math.floor(Math.log10(x));
-  const base = 10 ** exponent;
-  const m = x / base;
+  const snapped = Number(x.toPrecision(12));
+  let exponent = Math.floor(Math.log10(snapped));
+  if (Number(`1e${exponent}`) > snapped) exponent -= 1;
+  else if (Number(`1e${exponent + 1}`) <= snapped) exponent += 1;
+  const base = Number(`1e${exponent}`);
+  const m = snapped / base;
   const nice = m >= 5 ? 5 : m >= 2 ? 2 : 1;
-  return nice * base;
+  return Number(`${nice}e${exponent}`);
 }
 
 /** The resistance seen across a part's terminals with every source off, other capacitors open and other inductors shorted. */

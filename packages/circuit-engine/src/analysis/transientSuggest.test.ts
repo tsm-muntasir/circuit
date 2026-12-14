@@ -5,6 +5,20 @@ import { solveTransient } from './transient.ts';
 import { suggestTransientSettings } from './transientSuggest.ts';
 
 describe('suggestTransientSettings', () => {
+  it('rounds down to 1, 2 or 5 times a power of ten, even when a division comes out one unit short', () => {
+    const rc = (ohms: number, farads: number): number =>
+      suggestTransientSettings(
+        circuit(V('V1', 'in', '0', 5), R('R1', 'in', 'out', ohms), C('C1', 'out', '0', farads)),
+      )!.timeStep;
+    assert.equal(rc(1000, 1e-6), 2e-5);
+    assert.equal(rc(1000, 0.9999999999999998e-6), 2e-5);
+    assert.equal(rc(1000, 1.2e-6), 2e-5);
+    assert.equal(rc(1000, 2.6e-6), 5e-5);
+    assert.equal(rc(1000, 4.9e-6), 5e-5);
+    assert.equal(rc(1000, 9.9e-6), 1e-4);
+    assert.equal(rc(10, 1e-9), 2e-10);
+  });
+
   it('finds R·C for an RC circuit, whatever else is connected', () => {
     // C sees R1 in series with (R2 parallel to nothing) = 1 kOhm, and the source is off.
     const s = suggestTransientSettings(
