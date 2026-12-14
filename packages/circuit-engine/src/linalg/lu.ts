@@ -8,7 +8,12 @@
  * resistor is large" from "tiny because the circuit is singular".
  *
  * Matrices are row-major `Float64Array`s of size n * n.
+ *
+ * Storage is dense, but the elimination only touches the non-zero columns of each pivot row, and systems of
+ * REORDER_THRESHOLD unknowns or more are first permuted symmetrically into a minimum-degree order so that few new
+ * non-zeros appear. Partial pivoting still picks rows within that order, so stability is unchanged.
  */
+import { minimumDegreeOrder } from './ordering.ts';
 
 export interface Factorization {
   readonly n: number;
@@ -16,6 +21,8 @@ export interface Factorization {
   readonly lu: Float64Array;
   /** Row i of the factored matrix is row `perm[i]` of the scaled input. */
   readonly perm: Int32Array;
+  /** Column j of the factored matrix is column `columnOrder[j]` of the input. */
+  readonly columnOrder: Int32Array;
   readonly rowScale: Float64Array;
   readonly colScale: Float64Array;
   /** The scaled 1-norm of the input, kept for the condition estimate. */
@@ -57,16 +64,31 @@ export function equilibrate(
   return { rowScale, colScale };
 }
 
+function identity(n: number): Int32Array {
+  const out = new Int32Array(n);
+  for (let i = 0; i < n; i += 1) out[i] = i;
+  return out;
+}
+
 /** Pivots smaller than this (after scaling, where entries are at most 1) count as zero. */
 export function pivotTolerance(n: number): number {
   return Math.max(n, 10) * Number.EPSILON * 4;
 }
 
+/** Systems at least this large are reordered to reduce fill-in. Smaller ones are factored in their natural order. */
+export const REORDER_THRESHOLD = 64;
+
 export function factorize(a: Float64Array, n: number): FactorResult {
   const { rowScale, colScale } = equilibrate(a, n);
+  // Row i and column j of the matrix being factored are row order[i] and column order[j] of the input.
+  const order = n >= REORDER_THRESHOLD ? minimumDegreeOrder(a, n) : identity(n);
   const lu = new Float64Array(n * n);
   for (let i = 0; i < n; i += 1) {
-    for (let j = 0; j < n; j += 1) lu[i * n + j] = a[i * n + j]! * rowScale[i]! * colScale[j]!;
+    const r = order[i]!;
+    for (let j = 0; j < n; j += 1) {
+      const c = order[j]!;
+      lu[i * n + j] = a[r * n + c]! * rowScale[r]! * colScale[c]!;
+    }
   }
 
   let norm1 = 0;
@@ -76,9 +98,9 @@ export function factorize(a: Float64Array, n: number): FactorResult {
     norm1 = Math.max(norm1, column);
   }
 
-  const perm = new Int32Array(n);
-  for (let i = 0; i < n; i += 1) perm[i] = i;
+  const perm = Int32Array.from(order);
   const tolerance = pivotTolerance(n);
+  const columns = new Int32Array(n);
 
   for (let k = 0; k < n; k += 1) {
     let pivotRow = k;
@@ -90,7 +112,7 @@ export function factorize(a: Float64Array, n: number): FactorResult {
         pivotRow = i;
       }
     }
-    if (!(pivotMagnitude > tolerance)) return { ok: false, column: k };
+    if (!(pivotMagnitude > tolerance)) return { ok: false, column: order[k]! };
 
     if (pivotRow !== k) {
       for (let j = 0; j < n; j += 1) {
@@ -104,15 +126,28 @@ export function factorize(a: Float64Array, n: number): FactorResult {
     }
 
     const pivot = lu[k * n + k]!;
+    // Circuit matrices are mostly zeros. Only the columns where the pivot row is non-zero can change, so gather them
+    // once and update just those. The arithmetic, and so the result, is exactly that of the full loop.
+    let count = 0;
+    for (let j = k + 1; j < n; j += 1) {
+      if (lu[k * n + j] !== 0) columns[count++] = j;
+    }
     for (let i = k + 1; i < n; i += 1) {
       const factor = lu[i * n + k]! / pivot;
       lu[i * n + k] = factor;
       if (factor !== 0) {
-        for (let j = k + 1; j < n; j += 1) lu[i * n + j] = lu[i * n + j]! - factor * lu[k * n + j]!;
+        const row = i * n;
+        for (let c = 0; c < count; c += 1) {
+          const j = columns[c]!;
+          lu[row + j] = lu[row + j]! - factor * lu[k * n + j]!;
+        }
       }
     }
   }
-  return { ok: true, factorization: { n, lu, perm, rowScale, colScale, scaledNorm1: norm1 } };
+  return {
+    ok: true,
+    factorization: { n, lu, perm, columnOrder: order, rowScale, colScale, scaledNorm1: norm1 },
+  };
 }
 
 /** Solve A x = b with an existing factorisation. */
@@ -131,7 +166,10 @@ export function solveFactored(f: Factorization, b: Float64Array): Float64Array {
     y[i] = sum / lu[i * n + i]!;
   }
   const x = new Float64Array(n);
-  for (let j = 0; j < n; j += 1) x[j] = y[j]! * colScale[j]!;
+  for (let j = 0; j < n; j += 1) {
+    const c = f.columnOrder[j]!;
+    x[c] = y[j]! * colScale[c]!;
+  }
   return x;
 }
 

@@ -6,6 +6,7 @@ import {
   equilibrate,
   factorize,
   multiply,
+  REORDER_THRESHOLD,
   solveFactored,
   solveRefined,
 } from './lu.ts';
@@ -117,6 +118,87 @@ describe('singular systems', () => {
       [0, 1],
     ]);
     assert.ok(factorize(a, n).ok);
+  });
+});
+
+/**
+ * A sparse system shaped like modified nodal analysis: a random connected resistor network with a path to ground,
+ * plus a few voltage-source rows and columns, whose diagonal entries are zero and so need pivoting.
+ */
+function sparseNodal(nodes: number, sources: number, seed: number): { a: Float64Array; n: number } {
+  const next = lcg(seed);
+  const n = nodes + sources;
+  const a = new Float64Array(n * n);
+  const stamp = (u: number, w: number, g: number): void => {
+    a[u * n + u] = a[u * n + u]! + g;
+    a[w * n + w] = a[w * n + w]! + g;
+    a[u * n + w] = a[u * n + w]! - g;
+    a[w * n + u] = a[w * n + u]! - g;
+  };
+  for (let v = 1; v < nodes; v += 1) stamp(v, Math.floor(next() * v), 1e-3 + next());
+  for (let e = 0; e < nodes; e += 1) {
+    const u = Math.floor(next() * nodes);
+    const w = Math.floor(next() * nodes);
+    if (u !== w) stamp(u, w, 1e-3 + next());
+  }
+  a[0] = a[0]! + 1; // node 0 to ground
+  for (let s = 0; s < sources; s += 1) {
+    const node = Math.floor(next() * nodes);
+    const row = nodes + s;
+    a[row * n + node] = 1;
+    a[node * n + row] = 1;
+  }
+  return { a, n };
+}
+
+describe('reordered factorisation of large sparse systems', () => {
+  it('recovers a known solution of a 200-unknown nodal system', () => {
+    const { a, n } = sparseNodal(190, 10, 7);
+    assert.ok(n >= REORDER_THRESHOLD);
+    const next = lcg(11);
+    const truth = Float64Array.from({ length: n }, () => next() * 20 - 10);
+    const f = factorize(a, n);
+    assert.ok(f.ok);
+    const { x, relativeResidual } = solveRefined(f.factorization, a, multiply(a, n, truth));
+    assert.ok(relativeResidual < 1e-14, `residual ${relativeResidual}`);
+    for (let i = 0; i < n; i += 1)
+      assert.ok(approxEqual(x[i]!, truth[i]!, { rtol: 1e-9, atol: 1e-9 }), `x[${i}]`);
+  });
+
+  it('agrees with the natural order on a system just below the threshold', () => {
+    // The same 63-unknown system is factored in natural order; embedding it with one extra decoupled unknown
+    // pushes it over the threshold and so through the reordering. Both must give the same answer.
+    const small = sparseNodal(60, 3, 3);
+    assert.equal(small.n, REORDER_THRESHOLD - 1);
+    const n = small.n + 1;
+    const big = new Float64Array(n * n);
+    for (let i = 0; i < small.n; i += 1)
+      for (let j = 0; j < small.n; j += 1) big[i * n + j] = small.a[i * small.n + j]!;
+    big[n * n - 1] = 2;
+    const b = Float64Array.from({ length: n }, (_, i) => Math.sin(i + 1));
+    const natural = factorize(small.a, small.n);
+    const reordered = factorize(big, n);
+    assert.ok(natural.ok && reordered.ok);
+    assert.equal(
+      natural.factorization.columnOrder.every((c, i) => c === i),
+      true,
+    );
+    assert.equal(
+      reordered.factorization.columnOrder.every((c, i) => c === i),
+      false,
+    );
+    const x1 = solveRefined(natural.factorization, small.a, b.subarray(0, small.n)).x;
+    const x2 = solveRefined(reordered.factorization, big, b).x;
+    for (let i = 0; i < small.n; i += 1)
+      assert.ok(approxEqual(x1[i]!, x2[i]!, { rtol: 1e-9, atol: 1e-12 }), `x[${i}]`);
+    assert.ok(approxEqual(x2[n - 1]!, b[n - 1]! / 2));
+  });
+
+  it('reports a singular column by its index in the input, not in the elimination order', () => {
+    const { a, n } = sparseNodal(100, 0, 5);
+    const dead = 37;
+    for (let i = 0; i < n; i += 1) a[i * n + dead] = 0;
+    assert.deepEqual(factorize(a, n), { ok: false, column: dead });
   });
 });
 
