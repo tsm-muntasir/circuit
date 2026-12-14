@@ -9,7 +9,7 @@ export interface NavItem {
 
 /** Sidebar order from docs/06-ui-ux-spec.md section 2. */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { path: '/', label: 'Dashboard', icon: 'grid-1x2', plannedFor: 'Phase 7' },
+  { path: '/', label: 'Dashboard', icon: 'grid-1x2', plannedFor: 'Phase 7 (available)' },
   {
     path: '/designer',
     label: 'Circuit Designer',
@@ -22,7 +22,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: 'calculator',
     plannedFor: 'Phase 6 (available)',
   },
-  { path: '/simulation', label: 'Simulation Lab', icon: 'activity', plannedFor: 'Phase 5' },
+  { path: '/simulation', label: 'Simulation Lab', icon: 'activity', plannedFor: 'Phase 8' },
   {
     path: '/calculators',
     label: 'Engineering Calculators',
@@ -36,6 +36,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: 'patch-question',
     plannedFor: 'Phase 6 (available)',
   },
-  { path: '/projects', label: 'My Projects', icon: 'folder2-open', plannedFor: 'Phase 7' },
-  { path: '/settings', label: 'Settings', icon: 'gear', plannedFor: 'Phase 7' },
+  {
+    path: '/projects',
+    label: 'My Projects',
+    icon: 'folder2-open',
+    plannedFor: 'Phase 7 (available)',
+  },
+  { path: '/settings', label: 'Settings', icon: 'gear', plannedFor: 'Phase 7 (available)' },
 ];

@@ -349,3 +349,17 @@
 .problems__icon--info {
   color: var(--accent);
 }
+
+/* Messages about the open project (a save conflict, a project that could not be opened). */
+.designer__banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.designer__banner > * {
+  pointer-events: auto;
+}

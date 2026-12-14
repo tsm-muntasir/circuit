@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useApplyTheme } from '../../hooks/useApplyTheme';
+import { useProgressSync } from '../../features/learning/sync';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useAuthStore } from '../../stores/authStore';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import './AppShell.css';
@@ -11,6 +13,11 @@ const WIDE_SCREEN = '(min-width: 768px)';
 /** Top bar, sidebar and main workspace. Pages render in the <Outlet />. */
 export function AppShell() {
   useApplyTheme();
+  useProgressSync();
+  // Ask once whether the refresh cookie still holds a session, so a reload keeps the user signed in.
+  useEffect(() => {
+    void useAuthStore.getState().bootstrap();
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 

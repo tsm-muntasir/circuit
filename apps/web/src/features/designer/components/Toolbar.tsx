@@ -2,7 +2,6 @@ import { SAMPLES, canRedo, canUndo, currentDocument } from '@eee/circuit-engine'
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { renderPng, renderSvg } from '../export/exportImage';
-import type { SaveStatus } from '../hooks/useAutosave';
 import {
   downloadDocument,
   downloadText,
@@ -12,17 +11,13 @@ import {
 import { useDesignerStore, zoomAround } from '../store/designerStore';
 
 interface ToolbarProps {
-  saveStatus: SaveStatus;
-  saveError: string | null;
+  /** Where the circuit is saved, and whether it is, for the status line. */
+  statusText: string;
   fit: () => void;
   viewCentre: () => { x: number; y: number };
+  /** Controls for the project the circuit belongs to, if any. */
+  projectControls?: ReactNode;
 }
-
-const STATUS_TEXT: Record<SaveStatus, string> = {
-  saved: 'Saved in this browser',
-  saving: 'Saving…',
-  error: 'Not saved',
-};
 
 function ToolButton({
   label,
@@ -56,7 +51,7 @@ function ToolButton({
 }
 
 /** Tool, edit, view and file controls (docs/06 section 3). Every control has a text label for screen readers. */
-export function Toolbar({ saveStatus, saveError, fit, viewCentre }: ToolbarProps) {
+export function Toolbar({ statusText, fit, viewCentre, projectControls }: ToolbarProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const store = useDesignerStore;
   const session = useDesignerStore((s) => s.session);
@@ -67,10 +62,7 @@ export function Toolbar({ saveStatus, saveError, fit, viewCentre }: ToolbarProps
   const isEmpty = Object.keys(doc.components).length === 0 && Object.keys(doc.wires).length === 0;
 
   const confirmReplace = (): boolean =>
-    isEmpty ||
-    window.confirm(
-      'Replace the current circuit? It will be removed from this browser. You can export it first.',
-    );
+    isEmpty || window.confirm('Replace the current circuit? You can export it first.');
 
   const onFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
@@ -260,12 +252,14 @@ export function Toolbar({ saveStatus, saveError, fit, viewCentre }: ToolbarProps
         </select>
       </div>
 
+      {projectControls}
+
       <span
         className="designer-toolbar__status text-secondary small"
         role="status"
         aria-live="polite"
       >
-        {saveError ?? STATUS_TEXT[saveStatus]}
+        {statusText}
       </span>
     </div>
   );

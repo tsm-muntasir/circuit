@@ -8,6 +8,8 @@ import {
 import type { Marking, ProblemSolved } from '@eee/circuit-engine';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { api } from '../../../services/apiClient';
+import { useAuthStore } from '../../../stores/authStore';
 import { useProgressStore } from '../../learning/store/progressStore';
 import '../../problems/problems.css';
 import { ProblemResultView } from '../../problems/components/ProblemResultView';
@@ -48,6 +50,8 @@ export function PracticePage() {
   const [attempts, setAttempts] = useState(0);
   const [solution, setSolution] = useState<ProblemSolved | null>(null);
   const record = useProgressStore((s) => s.recordAttempt);
+  const signedIn = useAuthStore((s) => s.status === 'signedIn');
+  const [syncNote, setSyncNote] = useState<string | null>(null);
   const score = useProgressStore((s) => s.practice[`${topic.template}/${topic.unknown}`]);
 
   const start = (template: string, unknown: string): void => {
@@ -60,14 +64,42 @@ export function PracticePage() {
     setSolution(null);
   };
 
-  const check = (): void => {
+  const check = async (): Promise<void> => {
     const marked = markPractice(ref, text);
-    if (marked === undefined) return;
-    setFeedback(marked.marking);
-    if (marked.marking.status === 'unreadable') return;
+    if (marked === undefined || problem === undefined) return;
+    let marking = marked.marking;
+    setSyncNote(null);
+    if (signedIn && marking.status !== 'unreadable') {
+      // Signed in, the server marks the answer too and records it. Its verdict is the one that counts, in case this
+      // page was built with a different engine version than the server runs.
+      try {
+        const server = await api.attempt({
+          template: problem.template,
+          unknown: problem.unknown,
+          seed: problem.seed,
+          answer: text,
+        });
+        if (server.status !== marking.status && server.status !== 'unreadable') {
+          marking =
+            server.status === 'correct'
+              ? { status: 'correct', value: marking.value, message: server.message }
+              : {
+                  status: 'incorrect',
+                  value: marking.value,
+                  kind: 'wrong',
+                  message: server.message,
+                };
+        }
+      } catch {
+        setSyncNote(
+          'Marked here, but not recorded on your account: the server could not be reached.',
+        );
+      }
+    }
+    setFeedback(marking);
+    if (marking.status === 'unreadable') return;
     // Only the first readable attempt counts toward the score, so retrying does not inflate it.
-    if (attempts === 0)
-      record(`${topic.template}/${topic.unknown}`, marked.marking.status === 'correct');
+    if (attempts === 0) record(`${topic.template}/${topic.unknown}`, marking.status === 'correct');
     setAttempts((n) => n + 1);
   };
 
@@ -140,13 +172,18 @@ export function PracticePage() {
                 disabled={correct}
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') check();
+                  if (event.key === 'Enter') void check();
                 }}
               />
               {problem.find.unit !== '' && (
                 <span className="input-group-text">{problem.find.unit}</span>
               )}
-              <button type="button" className="btn btn-primary" onClick={check} disabled={correct}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void check()}
+                disabled={correct}
+              >
                 Check
               </button>
             </div>
@@ -176,6 +213,7 @@ export function PracticePage() {
         </div>
         <div className="col-12 col-lg-6">
           <section className="panel" aria-label="Result" aria-live="polite">
+            {syncNote !== null && <p className="small text-warning mb-2">{syncNote}</p>}
             {feedback === null && solution === null && (
               <p className="small text-secondary mb-0">Type an answer and press Check.</p>
             )}

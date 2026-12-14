@@ -1,5 +1,9 @@
 import { Route, Routes } from 'react-router';
 import { AppShell } from '../components/layout/AppShell';
+import { RegisterPage, SignInPage } from '../features/auth/components/AuthPages';
+import { RequireAuth } from '../features/auth/components/RequireAuth';
+import { SettingsPage } from '../features/auth/components/SettingsPage';
+import { ProjectsPage } from '../features/projects/components/ProjectsPage';
 import { LearningPage } from '../features/learning/components/LearningPage';
 import { LessonPage } from '../features/learning/components/LessonPage';
 import { PracticePage } from '../features/practice/components/PracticePage';
@@ -14,10 +18,9 @@ import { PlaceholderPage } from '../pages/PlaceholderPage';
 const PLACEHOLDERS: readonly { path: string; summary: string }[] = [
   {
     path: '/simulation',
-    summary: 'Run DC, AC and transient simulations with animated current flow and plots.',
+    summary:
+      'DC, AC and transient analysis already run from the Analysis tab of the designer. A separate lab with animated current flow is planned.',
   },
-  { path: '/projects', summary: 'Your saved circuits, folders and versions.' },
-  { path: '/settings', summary: 'Theme, schematic symbol standard and display preferences.' },
 ];
 
 export function App() {
@@ -32,6 +35,24 @@ export function App() {
         <Route path="/practice" element={<PracticePage />} />
         <Route path="/calculators" element={<CalculatorsPage />} />
         <Route path="/calculators/:id" element={<CalculatorPage />} />
+        <Route path="/signin" element={<SignInPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route
+          path="/projects"
+          element={
+            <RequireAuth>
+              <ProjectsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth>
+              <SettingsPage />
+            </RequireAuth>
+          }
+        />
         {PLACEHOLDERS.map((page) => (
           <Route
             key={page.path}

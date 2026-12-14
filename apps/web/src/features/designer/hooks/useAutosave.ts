@@ -11,6 +11,8 @@ export type SaveStatus = 'saved' | 'saving' | 'error';
 export function useAutosave(
   doc: SchematicDocument,
   delayMs = 800,
+  /** Off while the circuit belongs to a project in the user's account, which saves to the server instead. */
+  enabled = true,
 ): { status: SaveStatus; error: string | null } {
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +23,7 @@ export function useAutosave(
       first.current = false;
       return undefined;
     }
+    if (!enabled) return undefined;
     setStatus('saving');
     const timer = window.setTimeout(() => {
       const result = saveStoredDocument({
@@ -31,7 +34,7 @@ export function useAutosave(
       setError(result.ok ? null : result.error);
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [doc, delayMs]);
+  }, [doc, delayMs, enabled]);
 
   return { status, error };
 }

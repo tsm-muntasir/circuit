@@ -1,3 +1,5 @@
+import { api } from '../../services/apiClient';
+import { useAuthStore } from '../../stores/authStore';
 import { useThemeStore } from '../../stores/themeStore';
 import type { ThemePreference } from '../../utils/theme';
 
@@ -21,7 +23,16 @@ export function ThemeSwitcher() {
           aria-pressed={preference === option.value}
           aria-label={option.label}
           title={option.label}
-          onClick={() => setPreference(option.value)}
+          onClick={() => {
+            setPreference(option.value);
+            // Signed in, the choice is kept on the account so it follows the user to other devices.
+            if (useAuthStore.getState().status === 'signedIn') {
+              void api
+                .updateProfile({ theme: option.value })
+                .then((user) => useAuthStore.getState().setUser(user))
+                .catch(() => undefined);
+            }
+          }}
         >
           <i className={`bi bi-${option.icon}`} aria-hidden="true" />
         </button>

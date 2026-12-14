@@ -1,0 +1,21 @@
+.projects__folder {
+  text-decoration: none;
+  color: var(--text-1);
+  padding-left: 0;
+  text-align: left;
+  width: 100%;
+}
+
+.projects__folder.is-active {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.projects__move {
+  width: auto;
+  max-width: 10rem;
+}
+
+.projects__table td {
+  vertical-align: middle;
+}

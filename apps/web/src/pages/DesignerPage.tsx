@@ -16,6 +16,22 @@ import { useAutosave } from '../features/designer/hooks/useAutosave';
 import { useCompiled } from '../features/designer/hooks/useCompiled';
 import { useDesignerShortcuts } from '../features/designer/hooks/useDesignerShortcuts';
 import { fitViewport, useDesignerStore } from '../features/designer/store/designerStore';
+import {
+  ProjectBanner,
+  ProjectControls,
+  useDesignerProject,
+} from '../features/projects/components/DesignerProject';
+import { useCloudAutosave } from '../features/projects/hooks/useCloudAutosave';
+import {
+  CLOUD_STATUS_TEXT,
+  useCloudProjectStore,
+} from '../features/projects/store/cloudProjectStore';
+
+const LOCAL_STATUS_TEXT = {
+  saved: 'Saved in this browser',
+  saving: 'Saving…',
+  error: 'Not saved',
+} as const;
 
 /** Circuit designer: library, canvas, properties, and the problems drawer (docs/06 section 3). */
 export function DesignerPage() {
@@ -23,7 +39,19 @@ export function DesignerPage() {
   const error = useDesignerStore((s) => s.session.error);
   const clearError = useDesignerStore((s) => s.clearError);
   const compiled = useCompiled(doc);
-  const autosave = useAutosave(doc);
+  const project = useDesignerProject();
+  // A circuit from the account saves to the server; the browser's own circuit saves to the browser.
+  const autosave = useAutosave(doc, 800, project.mode === 'local');
+  useCloudAutosave(doc);
+  const cloudStatus = useCloudProjectStore((s) => s.status);
+  const statusText =
+    project.mode === 'cloud'
+      ? CLOUD_STATUS_TEXT[cloudStatus]
+      : project.mode === 'loading'
+        ? 'Opening the project…'
+        : project.mode === 'unavailable'
+          ? 'Not opened'
+          : (autosave.error ?? LOCAL_STATUS_TEXT[autosave.status]);
   const canvasArea = useRef<HTMLDivElement>(null);
   const [rightTab, setRightTab] = useState<'properties' | 'analysis'>('properties');
   const outcome = useAnalysisStore((s) => s.outcome);
@@ -86,16 +114,19 @@ export function DesignerPage() {
       <h1 className="visually-hidden">Circuit Designer: {doc.meta.name}</h1>
       <div className="designer__toolbar">
         <Toolbar
-          saveStatus={autosave.status}
-          saveError={autosave.error}
+          statusText={statusText}
           fit={fit}
           viewCentre={viewCentre}
+          projectControls={<ProjectControls mode={project.mode} doc={doc} />}
         />
       </div>
       <div className="designer__palette">
         <Palette />
       </div>
       <div className="designer__canvas" ref={canvasArea}>
+        <div className="designer__banner">
+          <ProjectBanner mode={project.mode} problem={project.problem} />
+        </div>
         <Canvas
           flags={compiled.flags}
           highlight={highlight}
