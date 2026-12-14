@@ -1,7 +1,7 @@
 # EEE Circuit Studio
 
 Web platform for designing, analysing, simulating and learning electrical circuits.
-Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 4 (analysis engine) in progress**: DC solver and the Thevenin, Norton, superposition and maximum power theorems are done. CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
+Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 4 (analysis engine) done**: DC solver, nine network theorems, five analysis methods, fundamentals, the analysis API and the web analysis panel. Next is Phase 5 (AC and transient). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
 
 ## Prerequisites
 

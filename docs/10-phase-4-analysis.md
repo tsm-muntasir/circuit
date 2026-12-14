@@ -1,5 +1,7 @@
 # Phase 4: Analysis Engine. Decisions and Verification
 
+Phase 4 is complete: the engine, the API endpoints and the web analysis panel.
+
 ## Objectives
 
 Solve linear DC circuits correctly, say clearly when they cannot be solved, show the working, and refuse to call a result verified unless it is. Then build the first network theorems on that solver.
@@ -60,6 +62,47 @@ All run in the sandbox with `node --test` and `tsc --strict`.
 - **The reduction never gets stuck.** After series and parallel steps it removes a node by the star-mesh transformation (the Y to Δ conversion for three resistors), so any resistor network reduces.
 - **Millman skips unrelated parts at the nodes** and says so, instead of refusing. The branches alone are verified against the MNA Thevenin equivalent, and against the full circuit when nothing else touches the two nodes.
 - **Reciprocity needs an ammeter**: place a short-circuit element where the response is measured. It exchanges the source and the ammeter keeping their orientation.
+
+## API (`apps/api`)
+
+| Endpoint                                    | Body                     | Result                                                                  |
+| ------------------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| `POST /api/v1/analysis/validate`            | `{ document }`           | Whether the drawing compiles, with every diagnostic                     |
+| `POST /api/v1/analysis/dc`                  | `{ document }`           | DC result, or why there is none                                         |
+| `POST /api/v1/analysis/theorems/:theorem`   | `{ document, options }`  | Theorem result                                                          |
+| `POST /api/v1/analysis/methods/:method`     | `{ document, options? }` | Method result                                                           |
+| `POST /api/v1/analysis/fundamentals/:topic` | `{ document?, options }` | Fundamental result (a document only for KCL, KVL, power, stored energy) |
+
+- The server compiles the drawing itself. A client's idea of the netlist is never trusted.
+- `options` are validated against the same Zod schemas the web app uses. A bad option is a 422 with the field path (`options.positive`). A problem with the circuit (no ground, voltage-source loop, too large) is a normal **200** with `status: "failed"` and diagnostics, so the editor can show it.
+- Limits: 2 MB body, 200 nodes by default (`ANALYSIS_MAX_NODES`), 60 requests a minute per client for analysis (`ANALYSIS_RATE_LIMIT_MAX`).
+- JSON cannot carry `Infinity`, so infinite values are sent as the string `"Infinity"` (for example the resistance of an open circuit) and never as `null`.
+
+Changes from `05-api-spec.md`: options go under an `options` key instead of beside `document`. The 10-second wall-clock limit and worker-thread pool are **not built**. Analysis runs on the request thread, and the node limit is what keeps it short (a 200-node solve takes well under a second). The pool is a Phase 8 task.
+
+## Web analysis panel (`apps/web/src/features/analysis`)
+
+- **Analysis tab** beside Properties: choose a method or theorem, and give its inputs. Nodes and parts can be **picked on the canvas** (click a terminal, junction or wire for a node, a part for an element) **or chosen from a list**, so the panel works without a pointer. Choosing a load resistor fills in the two terminals across it.
+- **Runs in a Web Worker**, with a 20-second timeout that stops the worker and says so. Where workers do not exist (tests) it runs directly.
+- **Results tab** in the bottom drawer: the verification verdict (never hidden, with the failed checks named), the answers, theory, the equations, the step-by-step solution typeset with KaTeX, and the power-against-load graph for maximum power transfer. A refusal shows its reasons and no numbers.
+- **Result labels on the schematic** after a DC solve: the voltage at each node and the current in each part. They disappear when the drawing changes, because the result no longer belongs to it, and the Results tab says the result is out of date.
+- **Steps highlight the parts they are about** when the pointer is over them.
+- LaTeX comes from the solver but can contain names the user typed, so KaTeX runs with `trust` off. A test checks that a link command renders as plain text.
+
+## Verification of this part
+
+Run by GitHub Actions on the pushed branch (all green): engine 342 tests, `schemas` 20, API 37, web 85, Prettier, ESLint, `tsc` in every package, Prisma validation, and the production build, which bundles the worker.
+
+Both new layers also have checks that tie them to the engine: every analysis in the web catalog builds a request that the shared Zod schemas accept, and every analysis that can run on the sample circuit returns a verified result or a refusal with reasons.
+
+## Known gaps
+
+- **Not seen in a browser.** The panel, canvas overlays and results view pass their tests, but nobody has looked at them.
+- **The first load is large:** the main bundle is about 1.5 MB (444 KB compressed), mostly KaTeX and Recharts. Splitting the designer and the results view into lazy chunks is the fix.
+- **Steps show a netlist, not a drawing.** A step carries a circuit (a netlist), which has no layout. Drawing each step's circuit needs an automatic schematic layout, which is not built.
+- **Result labels are for DC only.** AC and transient results come in Phase 5.
+- **Keyboard-only wiring** is still missing (NFR-10).
+- The API runs analysis on the request thread (see above).
 
 ## Known limits
 

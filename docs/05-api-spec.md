@@ -104,6 +104,8 @@ Analysis outcomes that are **user-caused** (singular circuit, unsupported elemen
 
 ### 3.4 Analysis (stateless)
 
+> **As built (Phase 4):** analysis options go under an `options` key next to `document`, for example `{ "document": {...}, "options": { "positive": "n2", "negative": "0" } }`. Only `validate`, `dc`, `theorems`, `methods` and `fundamentals` exist. AC, sweep, transient and `solve` come with later phases. See `10-phase-4-analysis.md`.
+
 All take `{ document }` (a SchematicDocument, compiled on the server) or `{ circuit }` (a Circuit, used by the Problem Solver and practice marking), plus options. The server **always compiles and checks the structure itself**. It does not trust a client-supplied netlist beyond schema validation and size limits.
 
 | Method | Path                            | Request options                                                                                                                                                                                                 | Result                                                                                                        |
