@@ -1,0 +1,21 @@
+{
+  "name": "@eee/schemas",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Zod schemas and inferred types shared by the web app and the API.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@eee/circuit-engine": "workspace:*",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.0.0"
+  }
+}

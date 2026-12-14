@@ -1,0 +1,51 @@
+.topbar {
+  height: var(--topbar-height);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+  color: var(--text-1);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topbar__brand .bi {
+  color: var(--accent);
+}
+
+.topbar__search {
+  flex: 1 1 auto;
+  max-width: 420px;
+}
+
+.topbar__project {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .topbar__search,
+  .topbar__project {
+    display: none;
+  }
+
+  .topbar__brand {
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 768px) {
+  .topbar__menu {
+    /* The toggle collapses the sidebar to icons on wide screens. */
+    flex: 0 0 auto;
+  }
+}

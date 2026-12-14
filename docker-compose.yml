@@ -1,0 +1,58 @@
+# Development: `docker compose up -d db mailpit` (or `pnpm db:up`) starts the services the
+# apps need. `docker compose --profile app up --build` also runs the API and web containers.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eee}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eee_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-eee_circuit_studio}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - '1025:1025' # SMTP
+      - '8025:8025' # web UI
+
+  api:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eee}:${POSTGRES_PASSWORD:-eee_dev_password}@db:5432/${POSTGRES_DB:-eee_circuit_studio}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      TRUST_PROXY: 1
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - '4000'
+
+  web:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+    depends_on:
+      - api
+
+volumes:
+  db-data:

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EEE Circuit Studio">
+  <rect width="32" height="32" rx="6" fill="#1f6feb" />
+  <path d="M4 16h6l2-5 4 10 2-5h10" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Prisma needs a syntactically valid URL to validate and generate. No database is contacted.
+      DATABASE_URL: postgresql://eee:ci@localhost:5432/eee_ci?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Validate Prisma schema
+        run: pnpm --filter @eee/api prisma:validate
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      # The engine runs first and fails fast: nothing else matters if the solver is wrong.
+      - name: Test circuit engine
+        run: pnpm --filter @eee/circuit-engine test
+
+      - name: Test other packages
+        run: pnpm -r --filter '!@eee/circuit-engine' test
+
+      - name: Build
+        run: pnpm build

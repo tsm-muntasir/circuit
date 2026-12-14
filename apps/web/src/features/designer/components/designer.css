@@ -1,0 +1,351 @@
+/* Schematic drawing and designer layout. Colours come from the design tokens. */
+.schematic .wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.schematic .junction {
+  fill: var(--wire);
+}
+
+.designer-component {
+  color: var(--wire);
+}
+
+.designer-component .sym {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.designer-component .sym-thick {
+  stroke-width: 3.5;
+}
+
+.designer-component .sym-dash {
+  stroke-dasharray: 4 3;
+}
+
+.designer-component .sym-dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.designer-component .sym-sign {
+  stroke-width: 1.5;
+}
+
+.sym-label,
+.sym-value,
+.net-label {
+  font-family: var(--font-mono);
+  fill: var(--text-1);
+  stroke: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sym-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sym-value {
+  font-size: 11px;
+  fill: var(--text-2);
+}
+
+.net-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--accent);
+}
+
+.terminal {
+  fill: var(--wire);
+  stroke: none;
+  pointer-events: none;
+}
+
+.terminal--free {
+  fill: var(--surface-1);
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+
+/* Selection and diagnostics. Colour is always paired with another cue (ring, dash, icon in the list). */
+.designer-component.is-selected,
+.schematic .wire.is-selected,
+.schematic .junction.is-selected,
+.net-label.is-selected {
+  color: var(--accent);
+  stroke: var(--accent);
+}
+
+.schematic .junction.is-selected {
+  fill: var(--accent);
+}
+
+.designer-component.is-warning {
+  color: var(--warn);
+}
+
+.designer-component.is-error {
+  color: var(--err);
+}
+
+.schematic .wire.is-warning,
+.schematic .junction.is-warning {
+  stroke: var(--warn);
+  stroke-dasharray: 6 4;
+}
+
+.schematic .junction.is-warning {
+  fill: var(--warn);
+}
+
+.schematic .wire.is-error,
+.schematic .junction.is-error {
+  stroke: var(--err);
+  stroke-dasharray: 6 4;
+}
+
+.designer-component.is-selected .sym-label,
+.designer-component.is-selected .sym-value {
+  stroke: none;
+}
+
+/* Layout */
+.designer {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-rows: auto minmax(0, 1fr) 180px;
+  grid-template-areas:
+    'toolbar toolbar toolbar'
+    'palette canvas props'
+    'bottom bottom bottom';
+  gap: var(--space-2);
+  height: 100%;
+  min-height: 560px;
+}
+
+.designer__toolbar {
+  grid-area: toolbar;
+}
+
+.designer__palette {
+  grid-area: palette;
+  min-height: 0;
+  overflow: auto;
+}
+
+.designer__canvas {
+  grid-area: canvas;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.designer__props {
+  grid-area: props;
+  min-height: 0;
+  overflow: auto;
+}
+
+.designer__bottom {
+  grid-area: bottom;
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-width: 1279.98px) {
+  .designer {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-areas:
+      'toolbar toolbar'
+      'palette canvas'
+      'props props'
+      'bottom bottom';
+    grid-template-rows: auto minmax(360px, 1fr) auto 180px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .designer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'toolbar' 'canvas' 'props' 'bottom';
+    grid-template-rows: auto minmax(320px, 60vh) auto 180px;
+  }
+
+  .designer__palette {
+    display: none;
+  }
+}
+
+.designer {
+  height: calc(100vh - var(--topbar-height) - 2 * var(--space-4));
+}
+
+/* Canvas */
+.canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  touch-action: none;
+  user-select: none;
+}
+
+.canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.canvas__grid-dot {
+  fill: var(--canvas-grid);
+}
+
+.canvas__hover {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.canvas__draft {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
+.canvas__ghost {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.canvas__marquee {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+/* Toolbar */
+.designer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+}
+
+.designer-toolbar .form-select {
+  width: auto;
+}
+
+.designer-toolbar__status {
+  margin-left: auto;
+}
+
+/* Palette */
+.palette__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) 0;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.palette__list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.palette__item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-1);
+  cursor: grab;
+  transition:
+    background var(--transition),
+    border-color var(--transition);
+}
+
+.palette__item:hover {
+  background: var(--surface-2);
+}
+
+.palette__item.is-active {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.palette__symbol {
+  width: 100%;
+  height: 44px;
+}
+
+.palette__symbol .designer-component .sym {
+  stroke-width: 3;
+}
+
+.palette__label {
+  font-size: 0.7rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* Problems list */
+.problems__item {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-1);
+  text-align: left;
+}
+
+.problems__item:hover {
+  background: var(--surface-2);
+}
+
+.problems__icon--error {
+  color: var(--err);
+}
+
+.problems__icon--warning {
+  color: var(--warn);
+}
+
+.problems__icon--info {
+  color: var(--accent);
+}
