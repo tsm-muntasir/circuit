@@ -1,5 +1,12 @@
 import { parseValue } from '@eee/circuit-engine';
-import type { FundamentalRequest, MethodRequest, TheoremRequest } from '@eee/circuit-engine';
+import type {
+  ACOptions,
+  ACSweepOptions,
+  FundamentalRequest,
+  MethodRequest,
+  TheoremRequest,
+  TransientOptions,
+} from '@eee/circuit-engine';
 
 /**
  * The analyses the panel offers, the inputs each one needs, and how the inputs become an engine
@@ -26,17 +33,22 @@ export interface FieldSpec {
   unit?: string;
   /** For `choice` fields. */
   choices?: readonly { value: string; label: string }[];
+  /** The value the field starts with when the analysis is chosen. */
+  defaultValue?: string;
 }
 
 export type AnalysisRequest =
   | { kind: 'dc' }
   | { kind: 'theorem'; request: TheoremRequest }
   | { kind: 'method'; request: MethodRequest }
-  | { kind: 'fundamental'; request: FundamentalRequest };
+  | { kind: 'fundamental'; request: FundamentalRequest }
+  | { kind: 'ac'; options: ACOptions }
+  | { kind: 'ac-sweep'; options: ACSweepOptions }
+  | { kind: 'transient'; options: TransientOptions };
 
 export type BuiltRequest = { ok: true; request: AnalysisRequest } | { ok: false; error: string };
 
-export type AnalysisGroup = 'basic' | 'method' | 'theorem';
+export type AnalysisGroup = 'basic' | 'method' | 'theorem' | 'ac' | 'time';
 
 export interface AnalysisSpec {
   id: string;
@@ -131,6 +143,208 @@ function simpleMethod(
     build: () => ({ ok: true, request: { kind: 'method', request: { method } } }),
   };
 }
+
+/** A positive number typed in engineering notation, for example `10k` or `2.5 ms`. */
+function positiveNumber(
+  values: Readonly<Record<string, string>>,
+  key: string,
+  name: string,
+  unit: string,
+): { ok: true; value: number } | { ok: false; error: string } {
+  const missing = need(values, key, name);
+  if (missing !== undefined) return { ok: false, error: missing };
+  const parsed = parseValue(values[key]!, { unit });
+  if (!parsed.ok) return { ok: false, error: `${capitalise(name)}: ${parsed.error}.` };
+  if (!(parsed.value > 0)) return { ok: false, error: `${capitalise(name)} must be above zero.` };
+  return parsed;
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const AC_SOURCES = ['ac_voltage', 'ac_current'] as const;
+
+const FREQUENCY_ANALYSES: readonly AnalysisSpec[] = [
+  {
+    id: 'ac',
+    group: 'ac',
+    label: 'AC phasor analysis',
+    summary:
+      'Steady-state voltages and currents as phasors (peak value and angle), with the average and reactive power of every part.',
+    fields: [
+      {
+        key: 'frequency',
+        label: 'Frequency',
+        kind: 'number',
+        unit: 'Hz',
+        optional: true,
+        hint: 'Leave empty to use the frequency of the AC sources.',
+      },
+    ],
+    build: (values) => {
+      const text = values['frequency'] ?? '';
+      if (text.trim() === '') return { ok: true, request: { kind: 'ac', options: {} } };
+      const frequency = positiveNumber(values, 'frequency', 'the frequency', 'Hz');
+      return frequency.ok
+        ? { ok: true, request: { kind: 'ac', options: { frequencyHz: frequency.value } } }
+        : frequency;
+    },
+  },
+  {
+    id: 'ac-sweep',
+    group: 'ac',
+    label: 'Frequency response (Bode plot)',
+    summary:
+      'Gain and phase of an output against frequency, with the peak and the -3 dB frequencies. The other AC sources are switched off.',
+    fields: [
+      {
+        key: 'input',
+        label: 'Input source',
+        kind: 'element',
+        elementTypes: AC_SOURCES,
+        hint: 'The response is the output divided by this source.',
+      },
+      {
+        key: 'outNode',
+        label: 'Output: node voltage',
+        kind: 'node',
+        optional: true,
+        hint: 'Choose either a node here or an element below.',
+      },
+      {
+        key: 'outReference',
+        label: 'Output: reference node',
+        kind: 'node',
+        optional: true,
+        hint: 'The voltage is measured against this node. Ground if empty.',
+      },
+      {
+        key: 'outElement',
+        label: 'Output: element current',
+        kind: 'element',
+        optional: true,
+        hint: 'The current into its first terminal.',
+      },
+      { key: 'start', label: 'Start frequency', kind: 'number', unit: 'Hz', defaultValue: '10' },
+      { key: 'stop', label: 'Stop frequency', kind: 'number', unit: 'Hz', defaultValue: '100k' },
+      { key: 'points', label: 'Number of points', kind: 'number', defaultValue: '100' },
+      {
+        key: 'spacing',
+        label: 'Spacing',
+        kind: 'choice',
+        defaultValue: 'log',
+        choices: [
+          { value: 'log', label: 'Logarithmic' },
+          { value: 'linear', label: 'Linear' },
+        ],
+      },
+    ],
+    build: (values) => {
+      const missing = need(values, 'input', 'the input source');
+      if (missing !== undefined) return { ok: false, error: missing };
+      const node = values['outNode'] ?? '';
+      const element = values['outElement'] ?? '';
+      if (node === '' && element === '') {
+        return { ok: false, error: 'Choose an output: a node voltage or an element current.' };
+      }
+      if (node !== '' && element !== '') {
+        return { ok: false, error: 'Choose either an output node or an output element, not both.' };
+      }
+      const start = positiveNumber(values, 'start', 'the start frequency', 'Hz');
+      if (!start.ok) return start;
+      const stop = positiveNumber(values, 'stop', 'the stop frequency', 'Hz');
+      if (!stop.ok) return stop;
+      if (stop.value <= start.value) {
+        return { ok: false, error: 'The stop frequency must be above the start frequency.' };
+      }
+      const count = Number(values['points'] ?? '');
+      if (!Number.isInteger(count) || count < 2 || count > 2000) {
+        return { ok: false, error: 'The number of points must be a whole number from 2 to 2000.' };
+      }
+      const reference = values['outReference'] ?? '';
+      return {
+        ok: true,
+        request: {
+          kind: 'ac-sweep',
+          options: {
+            input: values['input']!,
+            output:
+              node !== ''
+                ? {
+                    kind: 'voltage',
+                    positive: node,
+                    ...(reference !== '' && { negative: reference }),
+                  }
+                : { kind: 'current', elementId: element },
+            startHz: start.value,
+            stopHz: stop.value,
+            points: count,
+            spacing: values['spacing'] === 'linear' ? 'linear' : 'log',
+          },
+        },
+      };
+    },
+  },
+];
+
+const TIME_ANALYSES: readonly AnalysisSpec[] = [
+  {
+    id: 'transient',
+    group: 'time',
+    label: 'Transient response',
+    summary:
+      'Voltages and currents against time, from the moment the sources switch on. Capacitors and inductors start from the state you choose.',
+    fields: [
+      {
+        key: 'stop',
+        label: 'Stop time',
+        kind: 'number',
+        unit: 's',
+        hint: 'For example 5m. "Suggest from circuit" fills this and the step in.',
+      },
+      { key: 'step', label: 'Time step', kind: 'number', unit: 's', hint: 'For example 10u.' },
+      {
+        key: 'initial',
+        label: 'Initial state',
+        kind: 'choice',
+        defaultValue: 'zero',
+        choices: [
+          { value: 'zero', label: 'All capacitors and inductors empty' },
+          { value: 'specified', label: "The parts' initial voltage and current" },
+          { value: 'dc', label: 'The DC operating point' },
+        ],
+      },
+    ],
+    build: (values) => {
+      if ((values['stop'] ?? '').trim() === '' && (values['step'] ?? '').trim() === '') {
+        return {
+          ok: false,
+          error: 'Enter the stop time and the time step, or use "Suggest from circuit".',
+        };
+      }
+      const stop = positiveNumber(values, 'stop', 'the stop time', 's');
+      if (!stop.ok) return stop;
+      const step = positiveNumber(values, 'step', 'the time step', 's');
+      if (!step.ok) return step;
+      if (step.value > stop.value) {
+        return { ok: false, error: 'The time step must not be longer than the stop time.' };
+      }
+      const initial = values['initial'];
+      return {
+        ok: true,
+        request: {
+          kind: 'transient',
+          options: {
+            stopTime: stop.value,
+            timeStep: step.value,
+            initial: initial === 'dc' || initial === 'specified' ? initial : 'zero',
+          },
+        },
+      };
+    },
+  },
+];
 
 export const ANALYSES: readonly AnalysisSpec[] = [
   {
@@ -427,6 +641,8 @@ export const ANALYSES: readonly AnalysisSpec[] = [
       };
     },
   },
+  ...FREQUENCY_ANALYSES,
+  ...TIME_ANALYSES,
 ];
 
 export function findAnalysis(id: string): AnalysisSpec | undefined {
@@ -437,4 +653,15 @@ export const GROUP_LABELS: Record<AnalysisGroup, string> = {
   basic: 'Basic',
   method: 'Methods',
   theorem: 'Theorems',
+  ac: 'Frequency domain',
+  time: 'Time domain',
 };
+
+/** The values a field starts with when its analysis is chosen. */
+export function defaultValues(spec: AnalysisSpec): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const field of spec.fields) {
+    if (field.defaultValue !== undefined) values[field.key] = field.defaultValue;
+  }
+  return values;
+}

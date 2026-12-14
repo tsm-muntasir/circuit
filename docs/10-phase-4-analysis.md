@@ -100,13 +100,13 @@ Both new layers also have checks that tie them to the engine: every analysis in 
 - **Not seen in a browser.** The panel, canvas overlays and results view pass their tests, but nobody has looked at them.
 - **The first load is large:** the main bundle is about 1.5 MB (444 KB compressed), mostly KaTeX and Recharts. Splitting the designer and the results view into lazy chunks is the fix.
 - **Steps show a netlist, not a drawing.** A step carries a circuit (a netlist), which has no layout. Drawing each step's circuit needs an automatic schematic layout, which is not built.
-- **Result labels are for DC only.** AC and transient results come in Phase 5.
+- **Result labels are for DC only.** AC and transient results are not drawn on the schematic yet.
 - **Keyboard-only wiring** is still missing (NFR-10).
 - The API runs analysis on the request thread (see above).
 
 ## Known limits
 
-- DC only. AC, transient and the ideal transformer arrive in Phase 5.
+- DC only in this phase. AC, transient and the ideal transformer were added in Phase 5 (`11-phase-5-ac-transient.md`).
 - Nonlinear parts (diodes, transistors) report `E_UNSUPPORTED_ELEMENT` and name the release that adds them.
 - The load for a port theorem must be a resistor.
 - Dense LU is used. It is fast enough for hundreds of nodes, and the interface allows a sparse solver later if benchmarks demand it.

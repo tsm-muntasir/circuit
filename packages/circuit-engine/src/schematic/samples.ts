@@ -92,6 +92,48 @@ export function createSeriesParallelDocument(): SampleDocument {
   return { doc: s.doc, ids: s.ids };
 }
 
+/**
+ * Golden case 9. A series RLC circuit driven at its resonant frequency: V = 10 V peak, R = 100 Ω,
+ * L = 100 mH, C = 10 µF at ω = 1000 rad/s. Z = 100 Ω, so I = 0.1 A peak in phase with the source,
+ * V_L = 10 V at +90°, V_C = 10 V at -90°, and the power factor is 1.
+ */
+export function createSeriesRlcDocument(): SampleDocument {
+  const s = new Sketch('sample-series-rlc', 'Series RLC at resonance');
+  s.part(
+    'v1',
+    'ac_voltage',
+    { x: 100, y: 200 },
+    { amplitude: 10, frequency: 1000 / (2 * Math.PI), phase: 0 },
+    90,
+  );
+  s.part('r1', 'resistor', { x: 240, y: 120 }, { resistance: 100 });
+  s.part('l1', 'inductor', { x: 360, y: 120 }, { inductance: 0.1 });
+  s.part('c1', 'capacitor', { x: 480, y: 200 }, { capacitance: 10e-6 }, 90);
+  s.part('g1', 'ground', { x: 100, y: 320 });
+  s.part('g2', 'ground', { x: 480, y: 320 });
+  s.wire(s.t('v1', 'P'), s.t('r1', 'A'), [{ x: 100, y: 120 }]);
+  s.wire(s.t('r1', 'B'), s.t('l1', 'A'));
+  s.wire(s.t('l1', 'B'), s.t('c1', 'A'), [{ x: 480, y: 120 }]);
+  s.wire(s.t('c1', 'B'), s.t('g2', 'G'));
+  s.wire(s.t('v1', 'N'), s.t('g1', 'G'));
+  return { doc: s.doc, ids: s.ids };
+}
+
+/** Golden case 11. A 5 V source switched onto R = 1 kΩ and C = 1 µF: v_C(1 ms) = 5(1 - e^-1) = 3.1606 V. */
+export function createRcStepDocument(): SampleDocument {
+  const s = new Sketch('sample-rc-step', 'RC step response');
+  s.part('v1', 'dc_voltage', { x: 100, y: 200 }, { voltage: 5 }, 90);
+  s.part('r1', 'resistor', { x: 240, y: 120 }, { resistance: 1000 });
+  s.part('c1', 'capacitor', { x: 360, y: 200 }, { capacitance: 1e-6 }, 90);
+  s.part('g1', 'ground', { x: 100, y: 320 });
+  s.part('g2', 'ground', { x: 360, y: 320 });
+  s.wire(s.t('v1', 'P'), s.t('r1', 'A'), [{ x: 100, y: 120 }]);
+  s.wire(s.t('r1', 'B'), s.t('c1', 'A'), [{ x: 360, y: 120 }]);
+  s.wire(s.t('c1', 'B'), s.t('g2', 'G'));
+  s.wire(s.t('v1', 'N'), s.t('g1', 'G'));
+  return { doc: s.doc, ids: s.ids };
+}
+
 export const SAMPLES: readonly { key: string; label: string; create: () => SampleDocument }[] = [
   { key: 'divider', label: 'Voltage divider', create: createVoltageDividerDocument },
   {
@@ -99,4 +141,6 @@ export const SAMPLES: readonly { key: string; label: string; create: () => Sampl
     label: 'Series-parallel network',
     create: createSeriesParallelDocument,
   },
+  { key: 'series-rlc', label: 'Series RLC at resonance', create: createSeriesRlcDocument },
+  { key: 'rc-step', label: 'RC step response', create: createRcStepDocument },
 ];

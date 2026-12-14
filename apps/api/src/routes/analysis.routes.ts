@@ -18,6 +18,9 @@ export function createAnalysisRouter(
   router.use('/analysis', limiter);
   router.post('/analysis/validate', validate('body', documentBodySchema), controller.validate);
   router.post('/analysis/dc', validate('body', documentBodySchema), controller.dc);
+  router.post('/analysis/ac', validate('body', optionsBodySchema), controller.ac);
+  router.post('/analysis/ac-sweep', validate('body', optionsBodySchema), controller.acSweep);
+  router.post('/analysis/transient', validate('body', optionsBodySchema), controller.transient);
   router.post(
     '/analysis/theorems/:theorem',
     validate('params', analysisParamsSchemas.theorem),

@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { compile } from '../compile/compile.ts';
 import { renameDocument, updateSettings } from './commands.ts';
-import { SAMPLES, createSeriesParallelDocument, createVoltageDividerDocument } from './samples.ts';
+import { solveAC } from '../analysis/ac.ts';
+import type { ACSolved } from '../analysis/acTypes.ts';
+import { solveTransient } from '../analysis/transient.ts';
+import type { TransientSolved } from '../analysis/transient.ts';
+import { abs, arg } from '../complex/complex.ts';
+import {
+  SAMPLES,
+  createRcStepDocument,
+  createSeriesParallelDocument,
+  createSeriesRlcDocument,
+  createVoltageDividerDocument,
+} from './samples.ts';
 
 describe('sample circuits', () => {
   it('compile without any diagnostics', () => {
@@ -28,6 +39,37 @@ describe('sample circuits', () => {
     assert.deepEqual(byId['R2']!.nodes, byId['R3']!.nodes);
     assert.deepEqual(byId['R2']!.nodes, { A: 'n2', B: '0' });
     assert.equal(byId['V1']!.params['voltage'], 12);
+  });
+});
+
+describe('golden cases 9 and 11, drawn and solved end to end', () => {
+  it('case 9: series RLC at resonance has I = 0.1 A at 0 degrees, V_L = 10 V at +90 and V_C = 10 V at -90', () => {
+    const { circuit } = compile(createSeriesRlcDocument().doc);
+    const result = solveAC(circuit!) as ACSolved;
+    assert.equal(result.status, 'ok');
+    assert.equal(result.verification.verified, true);
+    assert.ok(Math.abs(result.omega - 1000) < 1e-9);
+    const i = result.elements['R1']!.current;
+    assert.ok(Math.abs(abs(i) - 0.1) < 1e-12 && Math.abs(arg(i)) < 1e-12);
+    const vl = result.elements['L1']!.voltage;
+    const vc = result.elements['C1']!.voltage;
+    assert.ok(Math.abs(abs(vl) - 10) < 1e-9 && Math.abs((arg(vl) * 180) / Math.PI - 90) < 1e-9);
+    assert.ok(Math.abs(abs(vc) - 10) < 1e-9 && Math.abs((arg(vc) * 180) / Math.PI + 90) < 1e-9);
+    assert.ok(Math.abs(result.elements['V1']!.power.powerFactor! - 1) < 1e-12);
+    assert.ok(Math.abs(result.totals.activeAbsorbed - 0.5) < 1e-12);
+  });
+
+  it('case 11: RC step response reaches 3.1606 V after 1 ms', () => {
+    const { circuit } = compile(createRcStepDocument().doc);
+    const result = solveTransient(circuit!, {
+      stopTime: 1e-3,
+      timeStep: 1e-5,
+      initial: 'zero',
+    }) as TransientSolved;
+    assert.equal(result.status, 'ok');
+    assert.equal(result.verification.verified, true);
+    const v = result.elementVoltages['C1']!;
+    assert.ok(Math.abs(v[v.length - 1]! - 3.1606) < 5e-5);
   });
 });
 

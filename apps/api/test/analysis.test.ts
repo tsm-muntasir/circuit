@@ -1,5 +1,8 @@
 import {
+  compile,
+  createRcStepDocument,
   createSeriesParallelDocument,
+  createSeriesRlcDocument,
   createVoltageDividerDocument,
   createEmptyDocument,
 } from '@eee/circuit-engine';
@@ -70,6 +73,162 @@ describe('POST /analysis/dc', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('failed');
     expect(res.body.diagnostics[0].code).toBe('E_LIMIT_EXCEEDED');
+  });
+});
+
+const rlc = createSeriesRlcDocument().doc;
+const rcStep = createRcStepDocument().doc;
+
+describe('POST /analysis/ac', () => {
+  it('solves golden case 9: 0.1 A peak in phase, with equal and opposite reactive voltages', async () => {
+    const res = await post('ac', { document: rlc, options: {} });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.omega).toBeCloseTo(1000, 9);
+    expect(res.body.elements.R1.current.re).toBeCloseTo(0.1, 12);
+    expect(res.body.elements.R1.current.im).toBeCloseTo(0, 12);
+    expect(res.body.elements.L1.voltage.im).toBeCloseTo(10, 9);
+    expect(res.body.elements.C1.voltage.im).toBeCloseTo(-10, 9);
+    expect(res.body.verification.verified).toBe(true);
+  });
+
+  it('refuses a frequency that differs from the source, as a normal 200 with a diagnostic', async () => {
+    const res = await post('ac', { document: rlc, options: { frequencyHz: 60 } });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('failed');
+    expect(res.body.diagnostics[0].code).toBe('E_MIXED_FREQUENCY');
+  });
+
+  it('rejects a bad frequency with a 422 that names the field', async () => {
+    const res = await post('ac', { document: rlc, options: { frequencyHz: -5 } });
+    expect(res.status).toBe(422);
+    expect(res.body.errors[0].path).toBe('options.frequencyHz');
+  });
+
+  it('answers with diagnostics when the circuit has no AC source', async () => {
+    const res = await post('ac', { document: divider, options: {} });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('failed');
+    expect(res.body.diagnostics[0].code).toBe('E_INVALID_VALUE');
+  });
+});
+
+describe('POST /analysis/ac-sweep', () => {
+  const capacitorNode = compile(rlc).circuit!.elements.find((e) => e.id === 'C1')!.nodes['A']!;
+
+  it('finds the resonance of the series RLC circuit: the current peaks at 1/(2 pi sqrt(LC)), at 1/R amperes per volt', async () => {
+    const res = await post('ac-sweep', {
+      document: rlc,
+      options: {
+        input: 'V1',
+        output: { kind: 'current', elementId: 'R1' },
+        startHz: 10,
+        stopHz: 1000,
+        points: 40,
+        spacing: 'log',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.transferUnit).toBe('A/V');
+    expect(res.body.points).toHaveLength(40);
+    expect(res.body.peak.frequencyHz).toBeCloseTo(1000 / (2 * Math.PI), 4);
+    expect(res.body.peak.magnitude).toBeCloseTo(0.01, 9);
+    expect(res.body.verification.verified).toBe(true);
+    expect(res.body.cutoffs).toHaveLength(2);
+  });
+
+  it('accepts a node voltage as the output', async () => {
+    const res = await post('ac-sweep', {
+      document: rlc,
+      options: {
+        input: 'V1',
+        output: { kind: 'voltage', positive: capacitorNode },
+        startHz: 10,
+        stopHz: 1000,
+        points: 5,
+        spacing: 'linear',
+      },
+    });
+    expect(res.body.status).toBe('ok');
+    expect(res.body.transferUnit).toBe('V/V');
+  });
+
+  it('rejects too many points and a missing input with a 422', async () => {
+    const options = {
+      input: 'V1',
+      output: { kind: 'current', elementId: 'R1' },
+      startHz: 10,
+      stopHz: 1000,
+      points: 40,
+      spacing: 'log',
+    };
+    expect(
+      (await post('ac-sweep', { document: rlc, options: { ...options, points: 9999 } })).status,
+    ).toBe(422);
+    const withoutInput = { ...options, input: undefined };
+    expect((await post('ac-sweep', { document: rlc, options: withoutInput })).status).toBe(422);
+  });
+
+  it('answers a sweep over a source that is not in the circuit with a diagnostic', async () => {
+    const res = await post('ac-sweep', {
+      document: rlc,
+      options: {
+        input: 'V9',
+        output: { kind: 'current', elementId: 'R1' },
+        startHz: 10,
+        stopHz: 1000,
+        points: 3,
+        spacing: 'log',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('failed');
+    expect(res.body.diagnostics[0].code).toBe('E_INVALID_VALUE');
+  });
+});
+
+describe('POST /analysis/transient', () => {
+  it('solves golden case 11: the capacitor reaches 3.1606 V after 1 ms, verified', async () => {
+    const res = await post('transient', {
+      document: rcStep,
+      options: { stopTime: 1e-3, timeStep: 1e-5, initial: 'zero' },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    const v = res.body.elementVoltages.C1 as number[];
+    expect(v[0]).toBe(0);
+    expect(v[v.length - 1]).toBeCloseTo(3.1606, 3);
+    expect(res.body.time).toHaveLength(v.length);
+    expect(res.body.verification.verified).toBe(true);
+  });
+
+  it('limits the output size on request', async () => {
+    const res = await post('transient', {
+      document: rcStep,
+      options: { stopTime: 1e-3, timeStep: 1e-6, initial: 'zero', maxOutputPoints: 50 },
+    });
+    expect(res.body.status).toBe('ok');
+    expect(res.body.time.length).toBeLessThanOrEqual(51);
+  });
+
+  it('refuses more steps than the server allows, as a diagnostic', async () => {
+    const res = await post('transient', {
+      document: rcStep,
+      options: { stopTime: 1, timeStep: 1e-6, initial: 'zero' },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('failed');
+    expect(res.body.diagnostics[0].code).toBe('E_LIMIT_EXCEEDED');
+  });
+
+  it('rejects an unknown initial mode with a 422', async () => {
+    const res = await post('transient', {
+      document: rcStep,
+      options: { stopTime: 1e-3, timeStep: 1e-5, initial: 'hot' },
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.errors[0].path).toBe('options.initial');
   });
 });
 

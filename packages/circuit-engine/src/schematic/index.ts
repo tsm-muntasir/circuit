@@ -82,5 +82,11 @@ export {
   undoSession,
 } from './session.ts';
 export type { EditorSession, SelectionSet } from './session.ts';
-export { SAMPLES, createSeriesParallelDocument, createVoltageDividerDocument } from './samples.ts';
+export {
+  SAMPLES,
+  createRcStepDocument,
+  createSeriesParallelDocument,
+  createSeriesRlcDocument,
+  createVoltageDividerDocument,
+} from './samples.ts';
 export type { SampleDocument } from './samples.ts';

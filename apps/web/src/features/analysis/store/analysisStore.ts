@@ -1,6 +1,6 @@
 import type { Circuit, SchematicDocument } from '@eee/circuit-engine';
 import { create } from 'zustand';
-import { findAnalysis } from '../logic/catalog';
+import { defaultValues, findAnalysis } from '../logic/catalog';
 import type { FieldSpec } from '../logic/catalog';
 import type { AnalysisOutcome } from '../logic/run';
 import { createAnalysisClient } from '../worker/analysisClient';
@@ -60,7 +60,15 @@ export function createAnalysisStore(client: AnalysisClient = createAnalysisClien
     highlight: new Set<string>(),
     showAnnotations: true,
 
-    select: (id) => set({ selectedId: id, values: {}, picking: null, error: null }),
+    select: (id) => {
+      const spec = findAnalysis(id);
+      set({
+        selectedId: id,
+        values: spec === undefined ? {} : defaultValues(spec),
+        picking: null,
+        error: null,
+      });
+    },
     setField: (key, value) => set((s) => ({ values: { ...s.values, [key]: value } })),
     startPicking: (field) => set({ picking: field }),
     stopPicking: () => set({ picking: null }),

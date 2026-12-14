@@ -70,6 +70,50 @@ describe('AC: series RLC at resonance of the golden case', () => {
   });
 });
 
+describe('AC: golden case 10, maximum power transfer with Zth = 3 + j4 ohms', () => {
+  const f = 1000 / TWO_PI;
+  const w = 1000;
+  /** Average power in a load of resistance r and reactance x, behind a source of 10 V peak with Zth = 3 + j4. */
+  function loadPower(r: number, x: number): number {
+    const load: Element[] = [R('RL', 'm', 'n', r)];
+    let tail = 'n';
+    if (x > 0) {
+      load.push(L('XL', 'n', 'o', x / w));
+      tail = 'o';
+    } else if (x < 0) {
+      load.push(C('XC', 'n', 'o', 1 / (w * -x)));
+      tail = 'o';
+    }
+    const result = solve(
+      circuit(
+        VAC('V1', 'a', '0', 10, f),
+        R('Rth', 'a', 'b', 3),
+        L('Lth', 'b', 'm', 4 / w),
+        ...load,
+        // Return the load's far end to ground through a short, so the node names stay simple.
+        { id: 'X0', type: 'short', nodes: { A: tail, B: '0' }, params: {} },
+      ),
+    );
+    assert.equal(result.verification.verified, true);
+    return result.elements['RL']!.power.active;
+  }
+
+  it('delivers |V|^2 / (8 Rth) = 4.1667 W to the conjugate load 3 - j4', () => {
+    assert.ok(Math.abs(loadPower(3, -4) - 100 / 24) < 1e-9);
+  });
+
+  it('delivers less to every other load on a grid around it', () => {
+    const best = loadPower(3, -4);
+    for (const r of [0.5, 1.5, 2.9, 3.1, 6, 12]) {
+      for (const x of [-12, -6, -4.1, -3.9, -1, 0, 4]) {
+        assert.ok(loadPower(r, x) < best, `R = ${r}, X = ${x}`);
+      }
+    }
+    for (const x of [-12, -6, -4.1, -3.9, -1, 0, 4])
+      assert.ok(loadPower(3, x) <= best + 1e-12, `X = ${x}`);
+  });
+});
+
 describe('AC: closed-form references', () => {
   it('RC low-pass: |H| = 1/sqrt(1+(wRC)^2) and phase -atan(wRC)', () => {
     for (const f of [10, 159.1549430918954, 1000, 1e5]) {

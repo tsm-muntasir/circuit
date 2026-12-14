@@ -26,6 +26,7 @@ export type AppConfig = Pick<
   | 'RATE_LIMIT_MAX'
   | 'TRUST_PROXY'
   | 'ANALYSIS_MAX_NODES'
+  | 'ANALYSIS_MAX_TRANSIENT_STEPS'
   | 'ANALYSIS_RATE_LIMIT_MAX'
 >;
 
@@ -65,7 +66,12 @@ export function createApp({ config, logger, healthRepository }: AppDependencies)
     API_PREFIX,
     createApiRouter({
       health: createHealthController(healthService),
-      analysis: createAnalysisController(new AnalysisService(config.ANALYSIS_MAX_NODES)),
+      analysis: createAnalysisController(
+        new AnalysisService({
+          maxNodes: config.ANALYSIS_MAX_NODES,
+          maxTransientSteps: config.ANALYSIS_MAX_TRANSIENT_STEPS,
+        }),
+      ),
       analysisLimiter: createRateLimiter({ windowMs: 60_000, max: config.ANALYSIS_RATE_LIMIT_MAX }),
     }),
   );

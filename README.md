@@ -1,7 +1,7 @@
 # EEE Circuit Studio
 
 Web platform for designing, analysing, simulating and learning electrical circuits.
-Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 4 (analysis engine) done**: DC solver, nine network theorems, five analysis methods, fundamentals, the analysis API and the web analysis panel. Next is Phase 5 (AC and transient). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
+Design documents are in [`docs/`](docs/00-README.md). Current status: **Phase 5 (AC and transient) done**: DC solver, nine network theorems, five analysis methods, fundamentals, AC phasor analysis, frequency sweeps with Bode plots, transient analysis, the analysis API and the web analysis panel. Next is Phase 6 (calculators, learning center, problem solver). CI runs lint, type checks, tests and builds. The designer has not been tried in a browser yet.
 
 ## Prerequisites
 
@@ -47,6 +47,6 @@ docs/                    Design documents
 docker/, .github/        Dockerfiles, nginx config, CI
 ```
 
-See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md) [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md) and [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) for decisions, what has been verified and what has not.
+See [`docs/08-phase-2-foundation.md`](docs/08-phase-2-foundation.md), [`docs/09-phase-3-designer.md`](docs/09-phase-3-designer.md), [`docs/10-phase-4-analysis.md`](docs/10-phase-4-analysis.md) and [`docs/11-phase-5-ac-transient.md`](docs/11-phase-5-ac-transient.md) for decisions, what has been verified and what has not.
 
 Open the designer at http://localhost:5173/designer.

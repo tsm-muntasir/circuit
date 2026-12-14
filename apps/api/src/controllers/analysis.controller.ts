@@ -6,6 +6,9 @@ import type { AnalysisService } from '../services/analysis.service';
 export interface AnalysisController {
   validate: RequestHandler;
   dc: RequestHandler;
+  ac: RequestHandler;
+  acSweep: RequestHandler;
+  transient: RequestHandler;
   theorem: RequestHandler;
   method: RequestHandler;
   fundamental: RequestHandler;
@@ -26,6 +29,18 @@ export function createAnalysisController(service: AnalysisService): AnalysisCont
     },
     dc: (_req, res) => {
       res.json(service.dc(getValidated<DocumentBody>(res, 'body').document));
+    },
+    ac: (_req, res) => {
+      const { document, options } = getValidated<OptionsBody>(res, 'body');
+      res.json(service.ac(document, options));
+    },
+    acSweep: (_req, res) => {
+      const { document, options } = getValidated<OptionsBody>(res, 'body');
+      res.json(service.acSweep(document, options));
+    },
+    transient: (_req, res) => {
+      const { document, options } = getValidated<OptionsBody>(res, 'body');
+      res.json(service.transient(document, options));
     },
     theorem: (_req, res) => {
       const { theorem } = getValidated<{ theorem: string }>(res, 'params');

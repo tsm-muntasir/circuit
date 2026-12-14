@@ -2,12 +2,18 @@ import {
   ENGINE_VERSION,
   compile,
   createDiagnostic,
+  solveAC,
+  solveACSweep,
   solveDC,
   solveFundamental,
   solveMethod,
   solveTheorem,
+  solveTransient,
+  stepCount,
 } from '@eee/circuit-engine';
 import type {
+  ACResult,
+  ACSweepResult,
   Circuit,
   DCResult,
   Diagnostic,
@@ -15,8 +21,16 @@ import type {
   MethodResult,
   SchematicDocument,
   TheoremResult,
+  TransientResult,
 } from '@eee/circuit-engine';
-import { fundamentalRequestSchema, methodRequestSchema, theoremRequestSchema } from '@eee/schemas';
+import {
+  acOptionsSchema,
+  acSweepOptionsSchema,
+  fundamentalRequestSchema,
+  methodRequestSchema,
+  theoremRequestSchema,
+  transientOptionsSchema,
+} from '@eee/schemas';
 import type { ZodType } from 'zod';
 import { AppError } from '../utils/errors';
 import { fieldErrorsFromZod } from '../utils/zod';
@@ -48,9 +62,11 @@ function rejected(diagnostics: Diagnostic[]): RejectedRequest {
  */
 export class AnalysisService {
   private readonly maxNodes: number;
+  private readonly maxTransientSteps: number;
 
-  constructor(maxNodes: number) {
-    this.maxNodes = maxNodes;
+  constructor(limits: { maxNodes: number; maxTransientSteps: number }) {
+    this.maxNodes = limits.maxNodes;
+    this.maxTransientSteps = limits.maxTransientSteps;
   }
 
   validate(document: SchematicDocument): ValidationSummary {
@@ -88,6 +104,42 @@ export class AnalysisService {
   dc(document: SchematicDocument): DCResult | RejectedRequest {
     const prepared = this.prepare(document);
     return 'rejection' in prepared ? prepared.rejection : solveDC(prepared.circuit);
+  }
+
+  ac(document: SchematicDocument, options: Record<string, unknown>): ACResult | RejectedRequest {
+    const parsed = this.parseRequest(acOptionsSchema, options);
+    const prepared = this.prepare(document);
+    return 'rejection' in prepared ? prepared.rejection : solveAC(prepared.circuit, parsed);
+  }
+
+  acSweep(
+    document: SchematicDocument,
+    options: Record<string, unknown>,
+  ): ACSweepResult | RejectedRequest {
+    const parsed = this.parseRequest(acSweepOptionsSchema, options);
+    const prepared = this.prepare(document);
+    return 'rejection' in prepared ? prepared.rejection : solveACSweep(prepared.circuit, parsed);
+  }
+
+  transient(
+    document: SchematicDocument,
+    options: Record<string, unknown>,
+  ): TransientResult | RejectedRequest {
+    const parsed = this.parseRequest(transientOptionsSchema, options);
+    const steps = stepCount(parsed.stopTime, parsed.timeStep);
+    if (steps > this.maxTransientSteps) {
+      return rejected([
+        createDiagnostic(
+          'E_LIMIT_EXCEEDED',
+          `This needs ${steps} time steps. This server runs at most ${this.maxTransientSteps}.`,
+          {
+            suggestion: `Use a time step of at least ${parsed.stopTime / this.maxTransientSteps} s, a shorter stop time, or run the analysis in the browser.`,
+          },
+        ),
+      ]);
+    }
+    const prepared = this.prepare(document);
+    return 'rejection' in prepared ? prepared.rejection : solveTransient(prepared.circuit, parsed);
   }
 
   theorem(

@@ -1,16 +1,25 @@
 import {
   compile,
+  createRcStepDocument,
   createSeriesParallelDocument,
+  createSeriesRlcDocument,
   createVoltageDividerDocument,
   solveDC,
 } from '@eee/circuit-engine';
 import type { DCSolved } from '@eee/circuit-engine';
-import { fundamentalRequestSchema, methodRequestSchema, theoremRequestSchema } from '@eee/schemas';
+import {
+  acOptionsSchema,
+  acSweepOptionsSchema,
+  fundamentalRequestSchema,
+  methodRequestSchema,
+  theoremRequestSchema,
+  transientOptionsSchema,
+} from '@eee/schemas';
 import { describe, expect, it } from 'vitest';
 import { buildAnnotations } from './annotations';
-import { ANALYSES, findAnalysis } from './catalog';
+import { ANALYSES, defaultValues, findAnalysis } from './catalog';
 import type { AnalysisRequest } from './catalog';
-import { quantityText, runAnalysis, summarise } from './run';
+import { phasorText, quantityText, runAnalysis, summarise } from './run';
 
 const divider = compile(createVoltageDividerDocument().doc);
 const circuit = divider.circuit!;
@@ -34,6 +43,9 @@ const VALUES: Record<string, Record<string, string>> = {
   reciprocity: { source: 'V1', ammeter: 'V1' },
   compensation: { resistor: 'R2', newResistance: '4.7k' },
   substitution: { element: 'R2', as: 'voltage' },
+  ac: {},
+  'ac-sweep': { input: 'V1', outNode: 'n2', start: '10', stop: '1k', points: '20', spacing: 'log' },
+  transient: { stop: '1m', step: '10u', initial: 'zero' },
 };
 
 describe('analysis catalog', () => {
@@ -55,6 +67,12 @@ describe('analysis catalog', () => {
         expect(methodRequestSchema.safeParse(request.request).success, analysis.id).toBe(true);
       if (request.kind === 'fundamental')
         expect(fundamentalRequestSchema.safeParse(request.request).success, analysis.id).toBe(true);
+      if (request.kind === 'ac')
+        expect(acOptionsSchema.safeParse(request.options).success, analysis.id).toBe(true);
+      if (request.kind === 'ac-sweep')
+        expect(acSweepOptionsSchema.safeParse(request.options).success, analysis.id).toBe(true);
+      if (request.kind === 'transient')
+        expect(transientOptionsSchema.safeParse(request.options).success, analysis.id).toBe(true);
     }
   });
 
@@ -94,6 +112,183 @@ describe('analysis catalog', () => {
     expect(
       built.ok && built.request.kind === 'theorem' && 'loadElementId' in built.request.request,
     ).toBe(false);
+  });
+});
+
+describe('frequency and time analyses: building the request', () => {
+  it("AC uses the sources' frequency when none is typed, and reads engineering notation when one is", () => {
+    expect(findAnalysis('ac')!.build({})).toEqual({
+      ok: true,
+      request: { kind: 'ac', options: {} },
+    });
+    expect(findAnalysis('ac')!.build({ frequency: '1.5k' })).toEqual({
+      ok: true,
+      request: { kind: 'ac', options: { frequencyHz: 1500 } },
+    });
+    expect(findAnalysis('ac')!.build({ frequency: '-5' }).ok).toBe(false);
+    expect(findAnalysis('ac')!.build({ frequency: 'fast' }).ok).toBe(false);
+  });
+
+  const sweep = {
+    input: 'V1',
+    outNode: 'n2',
+    start: '10',
+    stop: '1k',
+    points: '20',
+    spacing: 'log',
+  };
+
+  it('a sweep measures a node voltage or an element current, and the reference defaults to ground', () => {
+    const voltage = findAnalysis('ac-sweep')!.build(sweep);
+    expect(
+      voltage.ok && voltage.request.kind === 'ac-sweep' && voltage.request.options.output,
+    ).toEqual({
+      kind: 'voltage',
+      positive: 'n2',
+    });
+    const against = findAnalysis('ac-sweep')!.build({ ...sweep, outReference: 'n1' });
+    expect(
+      against.ok && against.request.kind === 'ac-sweep' && against.request.options.output,
+    ).toEqual({
+      kind: 'voltage',
+      positive: 'n2',
+      negative: 'n1',
+    });
+    const current = findAnalysis('ac-sweep')!.build({ ...sweep, outNode: '', outElement: 'R1' });
+    expect(
+      current.ok && current.request.kind === 'ac-sweep' && current.request.options.output,
+    ).toEqual({
+      kind: 'current',
+      elementId: 'R1',
+    });
+  });
+
+  it('a sweep says what is wrong with its inputs', () => {
+    const error = (values: Record<string, string>): string | undefined => {
+      const built = findAnalysis('ac-sweep')!.build(values);
+      return built.ok ? undefined : built.error;
+    };
+    expect(error({ ...sweep, input: '' })).toBe('Choose the input source.');
+    expect(error({ ...sweep, outNode: '' })).toMatch(/Choose an output/);
+    expect(error({ ...sweep, outElement: 'R1' })).toMatch(/not both/);
+    expect(error({ ...sweep, stop: '5' })).toMatch(/above the start/);
+    expect(error({ ...sweep, start: '0' })).toMatch(/above zero/);
+    expect(error({ ...sweep, points: '1' })).toMatch(/from 2 to 2000/);
+    expect(error({ ...sweep, points: '2.5' })).toMatch(/whole number/);
+  });
+
+  it('a transient run needs a stop time and a step, and says so when they are empty', () => {
+    const build = (values: Record<string, string>) => findAnalysis('transient')!.build(values);
+    expect(build({})).toEqual({
+      ok: false,
+      error: 'Enter the stop time and the time step, or use "Suggest from circuit".',
+    });
+    expect(build({ stop: '5m' })).toEqual({ ok: false, error: 'Choose the time step.' });
+    expect(build({ stop: '1m', step: '2m' }).ok).toBe(false);
+    expect(build({ stop: '1m', step: '10u', initial: 'dc' })).toEqual({
+      ok: true,
+      request: {
+        kind: 'transient',
+        options: { stopTime: 1e-3, timeStep: 1e-5, initial: 'dc' },
+      },
+    });
+    expect(build({ stop: '1m', step: '10u' }).ok).toBe(true);
+  });
+
+  it('starts the sweep and transient forms with sensible defaults, and the others with none', () => {
+    expect(defaultValues(findAnalysis('ac-sweep')!)).toEqual({
+      start: '10',
+      stop: '100k',
+      points: '100',
+      spacing: 'log',
+    });
+    expect(defaultValues(findAnalysis('transient')!)).toEqual({ initial: 'zero' });
+    expect(defaultValues(findAnalysis('thevenin')!)).toEqual({});
+  });
+});
+
+describe('frequency and time analyses: running and summarising', () => {
+  const rlc = compile(createSeriesRlcDocument().doc).circuit!;
+  const rc = compile(createRcStepDocument().doc).circuit!;
+
+  it('formats a phasor as magnitude and angle, and hides rounding noise', () => {
+    expect(phasorText({ re: 0, im: -10 }, 'V')).toBe('10 V ∠ -90.00°');
+    expect(phasorText({ re: 3, im: 4 }, 'A')).toBe('5 A ∠ 53.13°');
+    expect(phasorText({ re: 1e-17, im: 2e-17 }, 'A', 1e-12)).toBe('0 A');
+    expect(phasorText({ re: 0, im: 0 }, 'V')).toBe('0 V');
+    expect(phasorText({ re: 5, im: -1e-9 }, 'V')).toBe('5 V ∠ 0.00°');
+  });
+
+  it('AC on golden case 9: 100 mA at 0 degrees in the resistor, verified, with the power of each part', () => {
+    const s = summarise(runAnalysis(rlc, { kind: 'ac', options: {} }));
+    expect(s.status).toBe('ok');
+    expect(s.verification?.verified).toBe(true);
+    const row = s.answers.find((a) => a.label === 'I(R1)')!;
+    expect(row.value).toMatch(/^100 mA ∠ 0\.00°/);
+    expect(row.value).toMatch(/P = 500 mW/);
+    expect(row.value).toMatch(/Q = 0 var/);
+    expect(s.answers.find((a) => a.label === 'Frequency')?.value).toMatch(/^159\.2 Hz/);
+    expect(s.interpretation).toMatch(/peak values/);
+  });
+
+  it('AC refuses a circuit with no AC source, with a reason and no numbers', () => {
+    const s = summarise(runAnalysis(circuit, { kind: 'ac', options: {} }));
+    expect(s.status).toBe('failed');
+    expect(s.reasons[0]).toMatch(/no AC source/);
+    expect(s.answers).toEqual([]);
+  });
+
+  it('a sweep returns a Bode plot, the resonance and the bandwidth', () => {
+    const s = summarise(
+      runAnalysis(rlc, {
+        kind: 'ac-sweep',
+        options: {
+          input: 'V1',
+          output: { kind: 'current', elementId: 'R1' },
+          startHz: 10,
+          stopHz: 1000,
+          points: 60,
+          spacing: 'log',
+        },
+      }),
+    );
+    expect(s.status).toBe('ok');
+    expect(s.verification?.verified).toBe(true);
+    expect(s.bode?.points).toHaveLength(60);
+    expect(s.bode?.cutoffs).toHaveLength(2);
+    expect(s.bode!.peakFrequencyHz).toBeCloseTo(1000 / (2 * Math.PI), 4);
+    expect(s.answers.map((a) => a.label)).toEqual(
+      expect.arrayContaining(['Peak gain', 'Bandwidth']),
+    );
+    for (const p of s.bode!.points) expect(Number.isFinite(p.magnitudeDb)).toBe(true);
+  });
+
+  it('a transient run returns signals against time, verified, from zero at the start to 3.16 V', () => {
+    const s = summarise(
+      runAnalysis(rc, {
+        kind: 'transient',
+        options: { stopTime: 1e-3, timeStep: 1e-5, initial: 'zero' },
+      }),
+    );
+    expect(s.status).toBe('ok');
+    expect(s.verification?.verified).toBe(true);
+    const series = s.series!;
+    expect(series.time[0]).toBe(0);
+    for (const signal of series.signals) expect(signal.values).toHaveLength(series.time.length);
+    expect(series.signals.map((x) => x.label)).toEqual(expect.arrayContaining(['V(n1)', 'I(C1)']));
+    const capacitor = series.signals.find((x) => x.label === 'V(n1)')!;
+    expect(capacitor.values[capacitor.values.length - 1]).toBeCloseTo(3.1606, 3);
+  });
+
+  it('a transient run on an impossible start is a refusal that says why', () => {
+    const s = summarise(
+      runAnalysis(rc, {
+        kind: 'transient',
+        options: { stopTime: 1e-3, timeStep: 1e-9, initial: 'zero' },
+      }),
+    );
+    expect(s.status).toBe('failed');
+    expect(s.reasons[0]).toMatch(/steps/);
   });
 });
 

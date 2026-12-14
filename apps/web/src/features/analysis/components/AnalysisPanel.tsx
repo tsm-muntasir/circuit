@@ -1,5 +1,6 @@
+import { formatValue, suggestTransientSettings } from '@eee/circuit-engine';
 import type { Circuit, SchematicDocument } from '@eee/circuit-engine';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ANALYSES, GROUP_LABELS, findAnalysis } from '../logic/catalog';
 import type { AnalysisGroup, FieldSpec } from '../logic/catalog';
 import { portFromLoad, useAnalysisStore } from '../store/analysisStore';
@@ -10,7 +11,7 @@ interface AnalysisPanelProps {
   document: SchematicDocument;
 }
 
-const GROUPS: AnalysisGroup[] = ['basic', 'method', 'theorem'];
+const GROUPS: AnalysisGroup[] = ['basic', 'ac', 'time', 'method', 'theorem'];
 
 /**
  * Choose an analysis and its inputs, and run it. Every node and element can be chosen from a list
@@ -25,6 +26,7 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
   const { select, setField, startPicking, stopPicking, run } = useAnalysisStore.getState();
   const spec = findAnalysis(selectedId) ?? ANALYSES[0]!;
   const baseId = useId();
+  const [suggestionNote, setSuggestionNote] = useState<string | null>(null);
 
   const choose = (field: FieldSpec, value: string): void => {
     setField(field.key, value);
@@ -41,6 +43,27 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
         setField('negative', across.negative);
       }
     }
+  };
+
+  const suggest = (): void => {
+    const suggestion = circuit === undefined ? null : suggestTransientSettings(circuit);
+    if (suggestion === null) {
+      setField('stop', '');
+      setField('step', '');
+      setSuggestionNote(
+        'This circuit has no capacitor, inductor or AC source, so it has no time scale.',
+      );
+      return;
+    }
+    setField('stop', formatValue(suggestion.stopTime, 's'));
+    setField('step', formatValue(suggestion.timeStep, 's'));
+    setSuggestionNote(
+      suggestion.timeConstants.length > 0
+        ? `Time constants: ${suggestion.timeConstants
+            .map((t) => `${t.elementId} ${formatValue(t.seconds, 's')}`)
+            .join(', ')}. The step is a fiftieth of the shortest one.`
+        : 'Based on the period of the AC source.',
+    );
   };
 
   return (
@@ -173,6 +196,20 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
           </div>
         );
       })}
+
+      {spec.id === 'transient' && (
+        <div className="mb-2">
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            disabled={circuit === undefined}
+            onClick={suggest}
+          >
+            <i className="bi bi-magic" aria-hidden="true" /> Suggest from circuit
+          </button>
+          {suggestionNote !== null && <div className="form-text">{suggestionNote}</div>}
+        </div>
+      )}
 
       {circuit === undefined && (
         <div className="alert alert-warning py-1 small" role="status">

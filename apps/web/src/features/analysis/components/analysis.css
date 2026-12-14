@@ -103,3 +103,9 @@
 .plot {
   margin: var(--space-2) 0;
 }
+
+.plot__signals {
+  border: 0;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fundamentalRequestSchema, methodRequestSchema, theoremRequestSchema } from './analysis';
+import {
+  acOptionsSchema,
+  acSweepOptionsSchema,
+  fundamentalRequestSchema,
+  methodRequestSchema,
+  theoremRequestSchema,
+  transientOptionsSchema,
+} from './analysis';
 
 describe('theoremRequestSchema', () => {
   it('accepts a Thevenin request with and without a load', () => {
@@ -99,6 +106,73 @@ describe('fundamentalRequestSchema', () => {
       }).success,
     ).toBe(false);
     expect(fundamentalRequestSchema.safeParse({ topic: 'kvl', loop: ['a', 'b'] }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('acOptionsSchema', () => {
+  it('accepts no frequency or a positive one, and rejects zero, negative and non-numbers', () => {
+    expect(acOptionsSchema.safeParse({}).success).toBe(true);
+    expect(acOptionsSchema.safeParse({ frequencyHz: 60 }).success).toBe(true);
+    expect(acOptionsSchema.safeParse({ frequencyHz: 0 }).success).toBe(false);
+    expect(acOptionsSchema.safeParse({ frequencyHz: -5 }).success).toBe(false);
+    expect(acOptionsSchema.safeParse({ frequencyHz: '60' }).success).toBe(false);
+  });
+});
+
+describe('acSweepOptionsSchema', () => {
+  const valid = {
+    input: 'V1',
+    output: { kind: 'voltage', positive: 'n2' },
+    startHz: 1,
+    stopHz: 1e5,
+    points: 100,
+    spacing: 'log',
+  };
+
+  it('accepts a voltage or a current output', () => {
+    expect(acSweepOptionsSchema.safeParse(valid).success).toBe(true);
+    expect(
+      acSweepOptionsSchema.safeParse({ ...valid, output: { kind: 'current', elementId: 'R1' } })
+        .success,
+    ).toBe(true);
+    expect(
+      acSweepOptionsSchema.safeParse({
+        ...valid,
+        output: { kind: 'voltage', positive: 'n2', negative: 'n1' },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a missing field, a bad spacing, too many points and a non-positive frequency', () => {
+    expect(acSweepOptionsSchema.safeParse({ ...valid, input: undefined }).success).toBe(false);
+    expect(acSweepOptionsSchema.safeParse({ ...valid, spacing: 'octave' }).success).toBe(false);
+    expect(acSweepOptionsSchema.safeParse({ ...valid, points: 5000 }).success).toBe(false);
+    expect(acSweepOptionsSchema.safeParse({ ...valid, points: 2.5 }).success).toBe(false);
+    expect(acSweepOptionsSchema.safeParse({ ...valid, startHz: 0 }).success).toBe(false);
+    expect(acSweepOptionsSchema.safeParse({ ...valid, output: { kind: 'power' } }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('transientOptionsSchema', () => {
+  const valid = { stopTime: 1e-3, timeStep: 1e-5, initial: 'zero' };
+
+  it('accepts the three initial conditions and an optional output size', () => {
+    for (const initial of ['dc', 'zero', 'specified']) {
+      expect(transientOptionsSchema.safeParse({ ...valid, initial }).success).toBe(true);
+    }
+    expect(transientOptionsSchema.safeParse({ ...valid, maxOutputPoints: 500 }).success).toBe(true);
+  });
+
+  it('rejects non-positive times, an unknown initial mode and a bad output size', () => {
+    expect(transientOptionsSchema.safeParse({ ...valid, stopTime: 0 }).success).toBe(false);
+    expect(transientOptionsSchema.safeParse({ ...valid, timeStep: -1 }).success).toBe(false);
+    expect(transientOptionsSchema.safeParse({ ...valid, initial: 'hot' }).success).toBe(false);
+    expect(transientOptionsSchema.safeParse({ ...valid, maxOutputPoints: 1 }).success).toBe(false);
+    expect(transientOptionsSchema.safeParse({ ...valid, maxOutputPoints: 99999 }).success).toBe(
       false,
     );
   });

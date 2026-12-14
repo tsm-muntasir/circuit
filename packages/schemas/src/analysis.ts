@@ -1,4 +1,12 @@
-import type { FundamentalRequest, MethodRequest, TheoremRequest } from '@eee/circuit-engine';
+import { MAX_OUTPUT_POINTS, MAX_SWEEP_POINTS } from '@eee/circuit-engine';
+import type {
+  ACOptions,
+  ACSweepOptions,
+  FundamentalRequest,
+  MethodRequest,
+  TheoremRequest,
+  TransientOptions,
+} from '@eee/circuit-engine';
 import { z } from 'zod';
 import { schematicDocumentSchema } from './schematic';
 
@@ -74,6 +82,36 @@ export const fundamentalRequestSchema: z.ZodType<FundamentalRequest> = z.union([
   z.object({ topic: z.literal('energy'), power: finite, seconds: finite }),
   z.object({ topic: z.literal('energy'), stored: z.literal(true) }),
 ]);
+
+/** Options for a phasor analysis. With no frequency, the common frequency of the AC sources is used. */
+export const acOptionsSchema: z.ZodType<ACOptions> = z.object({
+  frequencyHz: finite.positive().optional(),
+});
+
+/** Options for a frequency sweep. The engine repeats these checks, so a direct caller gets the same answers. */
+export const acSweepOptionsSchema: z.ZodType<ACSweepOptions> = z.object({
+  input: elementName,
+  output: z.union([
+    z.object({
+      kind: z.literal('voltage'),
+      positive: nodeName,
+      negative: nodeName.optional(),
+    }),
+    z.object({ kind: z.literal('current'), elementId: elementName }),
+  ]),
+  startHz: finite.positive(),
+  stopHz: finite.positive(),
+  points: z.number().int().min(1).max(MAX_SWEEP_POINTS),
+  spacing: z.enum(['log', 'linear']),
+});
+
+/** Options for a transient analysis. */
+export const transientOptionsSchema: z.ZodType<TransientOptions> = z.object({
+  stopTime: finite.positive(),
+  timeStep: finite.positive(),
+  initial: z.enum(['dc', 'zero', 'specified']),
+  maxOutputPoints: z.number().int().min(2).max(MAX_OUTPUT_POINTS).optional(),
+});
 
 /** Names of the analyses, for the `:theorem`, `:method` and `:topic` path segments. */
 export const THEOREM_IDS = [

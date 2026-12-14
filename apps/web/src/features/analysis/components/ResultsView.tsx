@@ -2,8 +2,10 @@ import type { Circuit, Step } from '@eee/circuit-engine';
 import { findAnalysis } from '../logic/catalog';
 import type { OutcomeSummary } from '../logic/run';
 import { useAnalysisStore } from '../store/analysisStore';
+import { BodePlot } from './BodePlot';
 import { MathBlock } from './MathBlock';
 import { PowerPlot } from './PowerPlot';
+import { TimePlot } from './TimePlot';
 import { VerificationBadge } from './VerificationBadge';
 
 interface ResultsViewProps {
@@ -81,6 +83,10 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
       {summary.interpretation !== null && <p className="small">{summary.interpretation}</p>}
 
       {summary.plot !== null && <PowerPlot {...summary.plot} />}
+      {summary.bode !== null && <BodePlot data={summary.bode} />}
+      {summary.series !== null && (
+        <TimePlot key={summary.series.signals.map((s) => s.id).join('|')} data={summary.series} />
+      )}
 
       {summary.theory !== null && (
         <details className="mb-2">

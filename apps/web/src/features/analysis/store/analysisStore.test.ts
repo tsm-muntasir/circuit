@@ -28,6 +28,14 @@ describe('analysis store', () => {
     expect(store.getState().picking).toBeNull();
   });
 
+  it('fills in the defaults of the chosen analysis, and clears them again on the next choice', () => {
+    const store = createAnalysisStore(direct);
+    store.getState().select('ac-sweep');
+    expect(store.getState().values).toMatchObject({ start: '10', stop: '100k', spacing: 'log' });
+    store.getState().select('transient');
+    expect(store.getState().values).toEqual({ initial: 'zero' });
+  });
+
   it('asks for a missing input instead of running', async () => {
     const store = createAnalysisStore(direct);
     store.getState().select('thevenin');

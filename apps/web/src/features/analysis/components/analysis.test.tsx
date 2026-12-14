@@ -1,4 +1,9 @@
-import { compile, createVoltageDividerDocument } from '@eee/circuit-engine';
+import {
+  compile,
+  createRcStepDocument,
+  createVoltageDividerDocument,
+  parseValue,
+} from '@eee/circuit-engine';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runAnalysis, summarise } from '../logic/run';
@@ -18,7 +23,7 @@ describe('AnalysisPanel', () => {
   it('lists the analyses in groups', () => {
     render(<AnalysisPanel circuit={circuit} document={doc} />);
     const select = screen.getByLabelText('What to find');
-    for (const group of ['Basic', 'Methods', 'Theorems'])
+    for (const group of ['Basic', 'Frequency domain', 'Time domain', 'Methods', 'Theorems'])
       expect(within(select).getByRole('group', { name: group })).toBeInTheDocument();
     expect(within(select).getByRole('option', { name: "Thevenin's theorem" })).toBeInTheDocument();
   });
@@ -78,6 +83,101 @@ describe('AnalysisPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: /Solve/ }));
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('Choose a node.');
+  });
+});
+
+describe('AnalysisPanel: frequency and time analyses', () => {
+  const rcDoc = createRcStepDocument().doc;
+  const rcCircuit = compile(rcDoc).circuit!;
+
+  it('shows the sweep inputs with their defaults, and lists only AC sources as the input', () => {
+    render(<AnalysisPanel circuit={circuit} document={doc} />);
+    fireEvent.change(screen.getByLabelText('What to find'), { target: { value: 'ac-sweep' } });
+    expect(screen.getByLabelText('Start frequency')).toHaveValue('10');
+    expect(screen.getByLabelText('Stop frequency')).toHaveValue('100k');
+    expect(screen.getByLabelText('Spacing')).toHaveValue('log');
+    const input = screen.getByLabelText('Input source');
+    expect(within(input).queryByRole('option', { name: /V1/ })).not.toBeInTheDocument();
+  });
+
+  it('"Suggest from circuit" fills in a stop time and step that read back as the circuit\'s time scale', () => {
+    render(<AnalysisPanel circuit={rcCircuit} document={rcDoc} />);
+    fireEvent.change(screen.getByLabelText('What to find'), { target: { value: 'transient' } });
+    fireEvent.click(screen.getByRole('button', { name: /Suggest from circuit/ }));
+    const { values } = useAnalysisStore.getState();
+    // R = 1 kOhm and C = 1 uF give tau = 1 ms: run for 5 tau in steps of tau/50.
+    expect(parseValue(values['stop']!, { unit: 's' })).toEqual({ ok: true, value: 5e-3 });
+    expect(parseValue(values['step']!, { unit: 's' })).toEqual({ ok: true, value: 2e-5 });
+    expect(screen.getByText(/Time constants: C1/)).toBeInTheDocument();
+  });
+
+  it('says there is nothing to suggest for a circuit with no time scale', () => {
+    render(<AnalysisPanel circuit={circuit} document={doc} />);
+    fireEvent.change(screen.getByLabelText('What to find'), { target: { value: 'transient' } });
+    fireEvent.click(screen.getByRole('button', { name: /Suggest from circuit/ }));
+    expect(screen.getByText(/no time scale/)).toBeInTheDocument();
+  });
+
+  it('runs a transient analysis end to end and stores a verified result', async () => {
+    render(<AnalysisPanel circuit={rcCircuit} document={rcDoc} />);
+    fireEvent.change(screen.getByLabelText('What to find'), { target: { value: 'transient' } });
+    fireEvent.click(screen.getByRole('button', { name: /Suggest from circuit/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Solve/ }));
+    });
+    await waitFor(() => expect(useAnalysisStore.getState().status).toBe('done'));
+    const outcome = useAnalysisStore.getState().outcome!;
+    expect(outcome.kind).toBe('transient');
+    expect(summarise(outcome).verification?.verified).toBe(true);
+  });
+});
+
+describe('ResultsView: plots', () => {
+  const rcCircuit = compile(createRcStepDocument().doc).circuit!;
+  const transient = summarise(
+    runAnalysis(rcCircuit, {
+      kind: 'transient',
+      options: { stopTime: 1e-3, timeStep: 1e-5, initial: 'zero' },
+    }),
+  );
+
+  it('offers each signal as a checkbox, with the node voltages ticked first', () => {
+    render(
+      <ResultsView analysisId="transient" summary={transient} circuit={rcCircuit} stale={false} />,
+    );
+    expect(screen.getByText('Response against time')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'V(n1)' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'I(C1)' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'I(C1)' }));
+    expect(screen.getByRole('checkbox', { name: 'I(C1)' })).toBeChecked();
+  });
+
+  it('says so when no signal is chosen', () => {
+    render(
+      <ResultsView analysisId="transient" summary={transient} circuit={rcCircuit} stale={false} />,
+    );
+    for (const box of screen.getAllByRole('checkbox'))
+      if ((box as HTMLInputElement).checked) fireEvent.click(box);
+    expect(screen.getByText(/Choose at least one signal/)).toBeInTheDocument();
+  });
+
+  it('shows the Bode plot caption with the units of the response', () => {
+    const bode = {
+      ...transient,
+      series: null,
+      bode: {
+        points: [
+          { frequencyHz: 10, magnitudeDb: 0, phaseDeg: 0 },
+          { frequencyHz: 100, magnitudeDb: -3, phaseDeg: -45 },
+        ],
+        cutoffs: [100],
+        peakFrequencyHz: 10,
+        unit: 'V/V',
+      },
+    };
+    render(<ResultsView analysisId="ac-sweep" summary={bode} circuit={rcCircuit} stale={false} />);
+    expect(screen.getByText('Frequency response (V/V)')).toBeInTheDocument();
+    expect(screen.getByText(/Dashed lines mark/)).toBeInTheDocument();
   });
 });
 

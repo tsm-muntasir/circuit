@@ -104,7 +104,7 @@ Analysis outcomes that are **user-caused** (singular circuit, unsupported elemen
 
 ### 3.4 Analysis (stateless)
 
-> **As built (Phase 4):** analysis options go under an `options` key next to `document`, for example `{ "document": {...}, "options": { "positive": "n2", "negative": "0" } }`. Only `validate`, `dc`, `theorems`, `methods` and `fundamentals` exist. AC, sweep, transient and `solve` come with later phases. See `10-phase-4-analysis.md`.
+> **As built (Phases 4 and 5):** analysis options go under an `options` key next to `document`, for example `{ "document": {...}, "options": { "positive": "n2", "negative": "0" } }`. `validate`, `dc`, `ac`, `ac-sweep`, `transient`, `theorems`, `methods` and `fundamentals` exist. The option names of `ac-sweep` and `transient` differ from the table below (`input`, `output`, `spacing`, `initial`); `solve` comes with a later phase. See `10-phase-4-analysis.md` and `11-phase-5-ac-transient.md`.
 
 All take `{ document }` (a SchematicDocument, compiled on the server) or `{ circuit }` (a Circuit, used by the Problem Solver and practice marking), plus options. The server **always compiles and checks the structure itself**. It does not trust a client-supplied netlist beyond schema validation and size limits.
 
@@ -280,6 +280,6 @@ Limits are configuration values, not constants.
 
 ## 5. Diagnostic codes (shared with the engine)
 
-`E_INVALID_DOCUMENT`, `E_INVALID_VALUE`, `E_DUPLICATE_REF`, `E_UNKNOWN_CONTROLLER`, `E_SHORTED_SOURCE`, `E_NO_GROUND`, `E_UNSUPPORTED_ELEMENT`, `E_FLOATING_NETWORK`, `E_NO_DC_PATH`, `E_VSOURCE_LOOP`, `E_ISOURCE_CUTSET`, `E_ZERO_DETERMINANT`, `E_NO_CONVERGENCE`, `E_METHOD_MISMATCH`, `E_THEOREM_NOT_APPLICABLE`, `E_LIMIT_EXCEEDED`, `E_TIMEOUT`, `W_UNCONNECTED_TERMINAL`, `W_DANGLING_NET`, `W_NEAR_MISS`, `W_SHORTED_ELEMENT`, `W_ILL_CONDITIONED`, `I_CROSSING_NOT_CONNECTED`. Definitions are in `03-circuit-engine.md` sections 5 and 6.
+`E_INVALID_DOCUMENT`, `E_INVALID_VALUE`, `E_DUPLICATE_REF`, `E_UNKNOWN_CONTROLLER`, `E_SHORTED_SOURCE`, `E_NO_GROUND`, `E_UNSUPPORTED_ELEMENT`, `E_FLOATING_NETWORK`, `E_NO_DC_PATH`, `E_VSOURCE_LOOP`, `E_ISOURCE_CUTSET`, `E_ZERO_DETERMINANT`, `E_NO_CONVERGENCE`, `E_METHOD_MISMATCH`, `E_THEOREM_NOT_APPLICABLE`, `E_LIMIT_EXCEEDED`, `E_TIMEOUT`, `E_MIXED_FREQUENCY`, `W_UNCONNECTED_TERMINAL`, `W_DANGLING_NET`, `W_NEAR_MISS`, `W_SHORTED_ELEMENT`, `W_ILL_CONDITIONED`, `I_CROSSING_NOT_CONNECTED`. Definitions are in `03-circuit-engine.md` sections 5 and 6.
 
 Each diagnostic: `{ code, severity, message, elementIds?, nodeIds?, componentIds?, suggestion? }`.
