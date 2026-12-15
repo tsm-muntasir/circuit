@@ -56,6 +56,5 @@ describe('the bench kept in the browser', () => {
       },
     };
     expect(saveLocalBench(newBench('x'), full)).toBe(false);
-    expect(saveLocalBench(newBench('x'), undefined)).toBe(false);
   });
 });

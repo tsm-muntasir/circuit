@@ -24,29 +24,26 @@ export function ConsolePanel() {
           {t('vlab.console.clear')}
         </button>
       </div>
-      <ul
-        className="list-unstyled small mb-0"
-        role="log"
-        aria-live="polite"
-        aria-label={t('vlab.console.label')}
-      >
-        {log.length === 0 && <li className="text-secondary">{t('vlab.console.empty')}</li>}
-        {log.map((entry) => (
-          <li
-            key={entry.id}
-            className={entry.level === 'warning' ? 'text-warning-emphasis' : undefined}
-          >
-            {entry.level === 'warning' && (
-              <i className="bi bi-exclamation-triangle-fill me-1" aria-hidden="true" />
-            )}
-            <span className="visually-hidden">
-              {t(entry.level === 'warning' ? 'vlab.console.warning' : 'vlab.console.note')}:{' '}
-            </span>
-            {t(entry.key, entry.params)}
-          </li>
-        ))}
-        <li ref={end} aria-hidden="true" />
-      </ul>
+      <div role="log" aria-live="polite" aria-label={t('vlab.console.label')}>
+        <ul className="list-unstyled small mb-0">
+          {log.length === 0 && <li className="text-secondary">{t('vlab.console.empty')}</li>}
+          {log.map((entry) => (
+            <li
+              key={entry.id}
+              className={entry.level === 'warning' ? 'text-warning-emphasis' : undefined}
+            >
+              {entry.level === 'warning' && (
+                <i className="bi bi-exclamation-triangle-fill me-1" aria-hidden="true" />
+              )}
+              <span className="visually-hidden">
+                {t(entry.level === 'warning' ? 'vlab.console.warning' : 'vlab.console.note')}:{' '}
+              </span>
+              {t(entry.key, entry.params)}
+            </li>
+          ))}
+          <li ref={end} aria-hidden="true" />
+        </ul>
+      </div>
     </div>
   );
 }
