@@ -668,7 +668,10 @@ function VersionsPanel({
   };
 
   return (
-    <section className="panel mt-3" aria-label={t('projects.versionsOf', { name: project.name })}>
+    <section
+      className="panel mt-3"
+      aria-label={t('projects.versionsRegion', { name: project.name })}
+    >
       <div className="d-flex align-items-center gap-2 mb-2">
         <h2 className="h6 mb-0 me-auto">{t('projects.versionsOf', { name: project.name })}</h2>
         <button

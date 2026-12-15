@@ -513,6 +513,7 @@ export const en = {
   'projects.download': 'Download {name}',
   'projects.trash': 'Move {name} to the trash',
   'projects.versionsOf': 'Versions of “{name}”',
+  'projects.versionsRegion': 'Versions of {name}',
   'projects.keepNow': 'Keep a version now',
   'projects.closeVersions': 'Close versions',
   'projects.noVersions':

@@ -323,7 +323,7 @@ describe('designer page: toolbar', () => {
     const problems = screen.getByRole('tabpanel');
     const first = within(problems).getAllByRole('button')[0]!;
     fireEvent.click(first);
-    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent(/errors|warnings/);
+    expect(screen.getByRole('tab', { name: /Problems/ })).toHaveTextContent(/errors?|warnings?/);
   });
 });
 
