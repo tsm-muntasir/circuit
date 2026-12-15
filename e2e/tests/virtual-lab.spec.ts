@@ -151,26 +151,28 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
 
   // Nothing joins them yet: each part is alone in its own columns.
   await page.getByRole('tab', { name: 'Connections' }).click();
-  await expect(page.getByText('Nothing is wrong with how things are connected.')).toBeVisible();
+  // The LED has no model yet, and the check says it is left out. Nothing else is said.
+  await expect(page.getByText(/D1 has no electrical model yet/)).toBeVisible();
+  await expect(page.getByText(/in the same strip/)).toHaveCount(0);
   await expect(page.getByText('R1.A', { exact: true })).toBeVisible();
   await expect(page.getByText('D1.A, D1.K')).toHaveCount(0);
 
   // A jumper from column 14 to column 20 puts the end of the resistor with the anode of the LED.
-  await page.getByLabel('From').fill('a14');
-  await page.getByLabel('To').fill('a20');
+  await page.getByLabel('From', { exact: true }).fill('a14');
+  await page.getByLabel('To', { exact: true }).fill('a20');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('Wire added from a14 to a20.')).toBeVisible();
   await expect(page.getByText('D1.A, R1.B')).toBeVisible();
 
   // A wire that lands on a lead is refused, in words.
-  await page.getByLabel('From').fill('a30');
-  await page.getByLabel('To').fill('e20');
+  await page.getByLabel('From', { exact: true }).fill('a30');
+  await page.getByLabel('To', { exact: true }).fill('e20');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('That hole is already taken.')).toBeVisible();
 
   // A wire across the resistor shorts it, and the check says so. (a14 has the first wire's pin in it, so b14.)
-  await page.getByLabel('From').fill('a10');
-  await page.getByLabel('To').fill('b14');
+  await page.getByLabel('From', { exact: true }).fill('a10');
+  await page.getByLabel('To', { exact: true }).fill('b14');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText(/R1 has leads \(A, B\) in the same strip/)).toBeVisible();
 
@@ -224,8 +226,8 @@ test('a divider is built with the supply and the meter from the keyboard, and re
     ['DMM1.VΩ', 'b5'],
     ['DMM1.COM', 'b9'],
   ] as const) {
-    await page.getByLabel('From').fill(from);
-    await page.getByLabel('To').fill(to);
+    await page.getByLabel('From', { exact: true }).fill(from);
+    await page.getByLabel('To', { exact: true }).fill(to);
     await page.getByRole('button', { name: 'Add wire' }).click();
     await expect(page.getByText(`Wire added from ${from} to ${to}.`)).toBeVisible();
   }
@@ -268,8 +270,8 @@ test('an ammeter across the supply blows its fuse, and the bench keeps the blown
     ['DMM1.MA', 'b1'],
     ['DMM1.COM', 'b5'],
   ] as const) {
-    await page.getByLabel('From').fill(from);
-    await page.getByLabel('To').fill(to);
+    await page.getByLabel('From', { exact: true }).fill(from);
+    await page.getByLabel('To', { exact: true }).fill(to);
     await page.getByRole('button', { name: 'Add wire' }).click();
     await expect(page.getByText(`Wire added from ${from} to ${to}.`)).toBeVisible();
   }
