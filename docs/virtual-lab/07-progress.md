@@ -112,6 +112,71 @@ You approved the architecture and its recommendations (D1 to D10) and confirmed 
 - The browser tests do not draw a wire with the mouse on a real canvas. Pointer drawing is covered by page tests in a simulated browser and by the state machine tests.
 - One WebKit run of an existing Phase 2 test timed out once on `page.goto` and passed on its retry. That is one flaky run in the first CI attempt, not seen again.
 
-### Phase 4 starts with
+## Phase 4: the bench supply and the digital multimeter. Built, CI green (`verify` and `docker`).
 
-The instrument jacks and wire kinds banana and alligator, the power supply (voltage, current limit and its indicator), the digital multimeter and its probes as parts of the bench, and the first connection of an instrument to the breadboard through wires.
+### What was built
+
+| Part                  | Where                                                       | What it does                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Leads and sockets     | `lab-core` `document.ts`, `placement.ts`, `connectivity.ts` | A wire end can now be in a socket of an instrument (a plug), or on the lead of a part (a clip). The kind of the wire follows from its ends: jumper, banana lead, alligator lead. Leads come in 25, 50, 75, 100 and 150 cm. A socket takes any number of plugs, a lead any number of clips, a hole one pin. Every earthed socket with a lead on it is one conductor. |
+| Instruments as data   | `lab-core` `instruments.ts`                                 | The supply (0 to 30 V, 0 to 3 A, 10 mΩ output, 1 MΩ across the output in current limit) and the multimeter (ranges, steps, input resistances, shunts, fuses, test currents) as numbers, with the rounding of a 4000 count display.                                                                                                                                  |
+| Bench to netlist      | `lab-core` `netlist.ts`                                     | The bench is compiled to engine circuits: resistors, potentiometers, inductors, switches and the 9 V battery from the parts, the supply and the meter from the instruments, by the jack that is occupied. The circuit is cut into islands, each given a reference (earth, else the supply\'s negative post, else the first net) and solved by the engine.           |
+| Settling              | `lab-core` `simulate.ts`                                    | A pure function of the bench. It solves again when an instrument changes the circuit: a supply that passes its limit becomes a current source, a fuse over its rating opens and takes its shunt out, auto-range goes up. The same bench settles the same way on every run.                                                                                          |
+| Readings and findings | `lab-core` `simulate.ts`, `apps/web` `ConnectionsPanel`     | What each display shows, from the solution only. Findings with their numbers and what to do: ammeter across a source, voltmeter in series, wrong sockets, resistance on a live circuit, blown fuse, current limit, range exceeded, parts with no model, a solve that failed, a solve that did not verify.                                                           |
+| Bench page            | `apps/web/src/features/virtual-lab`                         | Live fronts for the supply and the meter (displays, CV and CC lamps, selector, jacks), plugs and clips on the leads, controls and a text readout in the properties panel, sockets and leads as targets of the wire tool, leads added by name (`PSU1.POS`, `DMM1.COM`, `R1.A`), potentials of the groups in the Connections tab.                                     |
+| Bench file            | `packages/schemas/src/lab.ts`                               | Instrument panels are validated like part values, a wire\'s kind must follow from its ends, and a lead may be up to 1.5 m. A bench saved in Phase 3 or before is still valid.                                                                                                                                                                                       |
+
+### Acceptance criteria for Phase 4
+
+All of AT-I1 to AT-I9 are tests in `packages/lab-core/src/simulate.test.ts` that build the bench with the same edits the page makes and read the display.
+
+| Criterion | Result                                                                                                                                                                                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AT-I1     | Met. 10 V, two 1 MΩ, meter across the lower: 4.7619 V (display 4.76), checked against the closed form to 1e-6. The result is verified by the engine.                                                                                                                                                             |
+| AT-I2     | Met, with a correction to the specification: with the 10 mΩ output resistance the current is 5 / 101.01 = 49.500 mA. The 49.505 mA of the specification neglects it. Burden voltage 49.5 mV.                                                                                                                     |
+| AT-I3     | Met. 1 kΩ reads 1000 Ω on the 4 kΩ range with a 0.1 mA test current and 0.1 V across it. Two 1 kΩ in parallel read 500 Ω.                                                                                                                                                                                        |
+| AT-I4     | Met. With the supply output on in the circuit the meter shows ---- and no number, and the finding is raised. A supply that is off, or whose output is off, does not stop the measurement.                                                                                                                        |
+| AT-I5     | Met. 5 V, 50 mA limit, 50 Ω: constant-current mode, 50.0 mA, 2.50 V.                                                                                                                                                                                                                                             |
+| AT-I6     | Met. The posts joined by a lead: constant-current mode, the voltage 0, the current the limit.                                                                                                                                                                                                                    |
+| AT-I7     | Met. 5 V, 0.5 A limit, meter on mA across the posts: the supply limits at 0.5 A, which is over the 0.4 A fuse, the fuse opens and the supply then sees an open circuit (5 V, 0 A, constant voltage). The damage is one event, the same on every run, and `FUSE_BLOWN` and `AMMETER_IN_PARALLEL` are both raised. |
+| AT-I8     | Met. Voltmeter in series with 1 kΩ: reads 5 × 10 MΩ / (10 MΩ + 1 kΩ), the load drops under a millivolt, `VOLTMETER_IN_SERIES` is raised.                                                                                                                                                                         |
+| AT-I9     | Met. Reversed probes read the same magnitude with a minus sign.                                                                                                                                                                                                                                                  |
+
+Also tested: the 400 mV range loads with 1 GΩ and the others with 10 MΩ; fixed ranges show OL and say why; continuity beeps at 50 Ω and less; probes on nothing and a capacitor read OL; the potentiometer splits its track; the battery has an internal resistance; two supplies across each other settle with the stronger limiting; two inductors in parallel have no one answer and the finding says so; saving the open fuse in the bench and reading it back gives the same displays; moving things does not change the electrical key.
+
+### Tests, at this commit
+
+| Package                                      | Tests                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------- |
+| `lab-core`                                   | 243 (99% of lines, 93% of branches, 97% of functions)            |
+| `schemas`                                    | 71                                                               |
+| `api`                                        | 324 (unchanged)                                                  |
+| `web`                                        | 489                                                              |
+| browser                                      | 174 passed on Chromium, Firefox and WebKit, with mobile          |
+| bench with 30 wires and the four instruments | panning 292 frames, zooming 249, median 16.7 ms, none over 34 ms |
+
+### Where this differs from the specification, and why
+
+1. **The compile and the solve are in this phase, not Phase 5.** A reading needs a solution, so the compiler for the parts that have a DC model arrives with the first instruments. It is a pure function that runs on the main thread when something electrical changes (not when things move). The worker with cancellation, the verification marker for every result, and the random-bench property test for KCL and power balance stay in Phase 5.
+2. **A probe is a lead (a wire) with a plug in a socket.** The specification had a separate `Probe` object. A lead already has two ends, a colour, a length, a route and an edit history, and a probe with a loose tip is just a lead with a loose end (`PROBE_OPEN`).
+3. **The kind of a lead follows from its ends.** Clip on a lead: alligator. Plug in a socket: banana. Two holes: jumper. `mf` and `ff` stay in the file format and are not offered.
+4. **The output resistance is on the negative side of the supply.** It is electrically the same. The engine\'s own check of Kirchhoff\'s current law is strict, and a 10 mΩ resistor on the positive side next to megohm loads lost 1e-8 of the current to rounding, which the engine rightly reports as not verified. On the negative side it is verified.
+5. **Capacitors are left out of the DC solve.** They are open in DC. Leaving them out also stops a lead that floats from making the solver refuse the whole circuit. Phase 7 brings them back with the transient.
+6. **The supplies settle before the fuses.** A fuse opens only on the current that is left after the supply has limited, which is what AT-I7 needs.
+7. **An open fuse is kept in the bench without a step in the history.** Undoing the lead that caused it takes the damage back, and redoing it causes it again the same way. The explanation `AMMETER_IN_PARALLEL` is worked out from the first solution of the session. After a reload the fuse is still open and `FUSE_BLOWN` is shown, but the bench no longer has the shunt that was across the supply, so the explanation of why is not shown again.
+8. **Auto-range only goes up while the bench settles.** Otherwise the 400 mV range (1 GΩ input) and the 4 V range (10 MΩ input) could flip, since they load the circuit differently.
+9. **How the two meter mistakes are recognised.** An ammeter is across a source when the resistance between its probe points, with its shunt taken out, is at most twice the shunt (measured on the first solution, from the voltage with the shunt out and the current with it in). A voltmeter is in series when each of its probe points has exactly one other object on it and they are different objects. These are rules of this release. A voltmeter in series with an open switch is flagged as well, since the circuit is the same.
+10. **The 600 V range steps by 1 V.** The specification gave no step for it.
+
+### Known limits
+
+- The AC functions of the meter, the diode test, "apply stated accuracy" and the analog meter (4b) are not built. The selector offers off, DC volts, DC milliamps, DC amps, resistance and continuity.
+- The supply has no overcurrent trip (`PROT`, `PSU_PROTECTION_TRIPPED`). Contact resistance and sampled tolerances are in the file and not yet applied.
+- The scope and the function generator are still mock-ups: they have sockets and show no readings.
+- LEDs, the transistor, the ICs and the push button have no model: the calculation leaves them out and says so for each. The part models arrive in Phase 8.
+- The browser tests build the bench through the controls and the Connections form. Drawing a lead with the pointer from a socket is tested in the page tests (simulated pointer events), not in a real browser.
+- The solve runs on the main thread. It was not timed on a big bench in this phase.
+
+### Phase 5 starts with
+
+The solve in a worker with a generation counter and cancellation, results cached by the connectivity key, the verification marker and failing check shown for every reading, the property test (KCL and power balance on random benches against the engine), the reference netlist for expected values, and the mistake rules that need it (`OPEN_CIRCUIT`, `SHORT_CIRCUIT`, `NO_GROUND`).
