@@ -55,3 +55,7 @@ I have chosen a default for each item so work can proceed, but each is your call
 ## Next step
 
 Review the documents and answer the questions above (or reply "approved with defaults"). On approval, Phase 2 sets up the monorepo, the React and Express applications, PostgreSQL with Prisma via Docker Compose, CI, and the first engine tests. I will show the exact folder structure and commands for that phase before writing code.
+
+## Virtual Lab module
+
+The specification for the Virtual Lab (a breadboard, instruments and experiments module) is in [`virtual-lab/`](virtual-lab/00-README.md). It is a Phase 1 proposal awaiting approval. No code has been written for it.
