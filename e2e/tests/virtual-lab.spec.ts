@@ -1,12 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { registerThroughThePage } from './support/account';
 import { BENCH_STORAGE_KEY, bigBench } from './support/bigBench';
 
 /** The Virtual Lab bench, end to end: the library, the canvas, the properties, undo, saving and the account. */
 
-const canvasOf = (page: import('@playwright/test').Page) =>
-  page.getByRole('application', { name: /Laboratory bench/ });
+const canvasOf = (page: Page) => page.getByRole('application', { name: /Laboratory bench/ });
 
 test('a part is put on the bench from the keyboard, edited, turned, undone and kept after a reload', async ({
   page,
