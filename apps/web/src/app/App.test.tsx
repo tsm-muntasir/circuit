@@ -12,9 +12,9 @@ function renderAt(path: string) {
 }
 
 describe('App routing', () => {
-  it('opens the Simulation Lab, which offers an example when there is no circuit yet', () => {
+  it('opens Run Playback, which offers an example when there is no circuit yet', () => {
     renderAt('/simulation');
-    expect(screen.getByRole('heading', { level: 1, name: 'Simulation Lab' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Run Playback' })).toBeInTheDocument();
   });
 
   it('shows the not-found page for unknown routes', () => {

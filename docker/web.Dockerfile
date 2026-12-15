@@ -9,6 +9,7 @@ COPY apps/api/package.json apps/api/
 COPY packages/circuit-engine/package.json packages/circuit-engine/
 COPY packages/calculators/package.json packages/calculators/
 COPY packages/content/package.json packages/content/
+COPY packages/lab-core/package.json packages/lab-core/
 COPY packages/schemas/package.json packages/schemas/
 # The API's postinstall runs `prisma generate`, which needs the schema and the env example.
 COPY apps/api/prisma apps/api/prisma

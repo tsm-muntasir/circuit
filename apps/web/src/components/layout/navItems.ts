@@ -1,4 +1,5 @@
 import type { MessageKey } from '../../i18n';
+import { VIRTUAL_LAB_ENABLED } from '../../features/virtual-lab/enabled';
 
 export interface NavItem {
   path: string;
@@ -12,6 +13,9 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { path: '/', labelKey: 'nav.dashboard', icon: 'grid-1x2' },
   { path: '/designer', labelKey: 'nav.designer', icon: 'diagram-3' },
+  ...(VIRTUAL_LAB_ENABLED
+    ? [{ path: '/virtual-lab', labelKey: 'nav.virtualLab' as const, icon: 'motherboard' }]
+    : []),
   { path: '/solver', labelKey: 'nav.solver', icon: 'calculator' },
   { path: '/simulation', labelKey: 'nav.simulation', icon: 'activity' },
   { path: '/calculators', labelKey: 'nav.calculators', icon: 'cpu' },

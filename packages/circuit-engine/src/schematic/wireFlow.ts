@@ -15,7 +15,7 @@ import type { Endpoint, SchematicDocument } from './types.ts';
  * - A network with no unknown terminal must balance by itself, which holds only if it contains every terminal of
  *   its node. If a net label or a ground symbol ties it to terminals elsewhere, it need not balance on its own.
  *
- * Wires that the drawing does not determine are listed in `undetermined`, and the Simulation Lab draws them
+ * Wires that the drawing does not determine are listed in `undetermined`, and Run Playback draws them
  * without flow rather than guess.
  *
  * The result is linear in the part currents, so it is worked out once per drawing as a list of terms, and each time

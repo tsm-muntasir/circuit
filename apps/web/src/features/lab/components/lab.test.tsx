@@ -50,7 +50,7 @@ afterEach(() => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
-describe('Simulation Lab', () => {
+describe('Run Playback', () => {
   it('offers an example when the Designer has no circuit, and opens it', async () => {
     useDesignerStore.getState().newCircuit();
     renderLab();
@@ -176,7 +176,7 @@ describe('Simulation Lab', () => {
   });
 });
 
-describe('Simulation Lab: saved runs', () => {
+describe('Run Playback: saved runs', () => {
   const signedIn = {
     id: 'u1',
     email: 'a@b.co',

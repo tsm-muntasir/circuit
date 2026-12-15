@@ -62,6 +62,12 @@ const envSchema = z.object({
   /** The most JSON a saved result may take. A longer run must use fewer points. */
   MAX_RESULT_BYTES: z.coerce.number().int().positive().default(2_000_000),
   MAX_NOTES_PER_USER: z.coerce.number().int().positive().default(1000),
+  MAX_LAB_SESSIONS_PER_USER: z.coerce.number().int().positive().default(200),
+  /** The Virtual Lab module. Set to `false` to turn its routes off. */
+  VIRTUAL_LAB: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   /** Reset and confirmation requests per IP in an hour (docs/05 section 2). */
   AUTH_RESET_RATE_MAX: z.coerce.number().int().positive().default(10),
   /** Where people reach the web app, for the links in e-mails. No trailing slash needed. */

@@ -85,6 +85,28 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/lab-core/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', 'fs', 'path', 'os', 'crypto', 'express', 'react', 'react-*'],
+              message: 'lab-core must stay pure: no Node, DOM or framework imports.',
+            },
+            {
+              group: ['@eee/*'],
+              message:
+                'lab-core imports no other workspace package yet. It will import the circuit engine when the bench is compiled to a netlist (Phase 5).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['packages/content/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {

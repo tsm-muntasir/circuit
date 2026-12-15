@@ -19,6 +19,7 @@
     "purge": "tsx --env-file-if-exists=../../.env src/purge.ts"
   },
   "dependencies": {
+    "@eee/lab-core": "workspace:*",
     "@prisma/client": "^6.19.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",

@@ -7,6 +7,10 @@ import {
   favoritesSchema,
   folderSchema,
   healthResponseSchema,
+  labSavedSchema,
+  labSessionDetailSchema,
+  labSessionPageSchema,
+  labSessionSummarySchema,
   lessonProgressSchema,
   noteSchema,
   practiceTopicScoreSchema,
@@ -33,6 +37,7 @@ import type {
   User,
 } from '@eee/schemas';
 import type { SchematicDocument } from '@eee/circuit-engine';
+import type { BenchDocument } from '@eee/lab-core';
 import { z } from 'zod';
 
 /** Error carrying the server's problem+json body when there is one. */
@@ -261,6 +266,32 @@ export const api = {
     accessToken = null;
   },
   exportAccount: () => request('/users/me/export', z.record(z.string(), z.unknown()), authed()),
+
+  listLabSessions: (q: { page?: number; pageSize?: number; experimentSlug?: string } = {}) =>
+    request(`/lab/sessions${query({ ...q })}`, labSessionPageSchema, authed()),
+  createLabSession: (body: {
+    name?: string;
+    experimentSlug?: string;
+    mode?: 'learning' | 'assessment';
+    document?: BenchDocument;
+  }) => request('/lab/sessions', labSessionDetailSchema, authed({ method: 'POST', body })),
+  getLabSession: (id: string, signal?: AbortSignal) =>
+    request(`/lab/sessions/${id}`, labSessionDetailSchema, authed({ signal })),
+  /** Throws an ApiError with status 409 when the session was saved somewhere else; `conflictRevision` reads the current revision. */
+  saveLabDocument: (id: string, revision: number, document: BenchDocument) =>
+    request(
+      `/lab/sessions/${id}/document`,
+      labSavedSchema,
+      authed({ method: 'PUT', body: { document }, headers: { 'If-Match': `"${revision}"` } }),
+    ),
+  updateLabSession: (id: string, patch: { name?: string; mode?: 'learning' | 'assessment' }) =>
+    request(
+      `/lab/sessions/${id}`,
+      labSessionSummarySchema,
+      authed({ method: 'PATCH', body: patch }),
+    ),
+  deleteLabSession: (id: string) =>
+    request(`/lab/sessions/${id}`, null, authed({ method: 'DELETE' })),
 
   listProjects: (q: ProjectQuery = {}) =>
     request(`/projects${query({ ...q })}`, projectPageSchema, authed()),

@@ -7,6 +7,7 @@ import { API_PREFIX } from './config/constants';
 import type { Env } from './config/env';
 import { createAccountController } from './controllers/account.controller';
 import { createFavoriteController } from './controllers/favorite.controller';
+import { createLabSessionController } from './controllers/labSession.controller';
 import { createNoteController } from './controllers/note.controller';
 import { createRecoveryController } from './controllers/recovery.controller';
 import { createSimulationController } from './controllers/simulation.controller';
@@ -28,6 +29,7 @@ import { AuthService } from './services/auth.service';
 import { FolderService } from './services/folder.service';
 import { FavoriteService } from './services/favorite.service';
 import { LearningService } from './services/learning.service';
+import { LabSessionService } from './services/labSession.service';
 import { NoteService } from './services/note.service';
 import { RecoveryService } from './services/recovery.service';
 import { SimulationService } from './services/simulation.service';
@@ -64,6 +66,8 @@ export type AppConfig = Pick<
   | 'MAX_RUNS_PER_PROJECT'
   | 'MAX_RESULT_BYTES'
   | 'MAX_NOTES_PER_USER'
+  | 'MAX_LAB_SESSIONS_PER_USER'
+  | 'VIRTUAL_LAB'
   | 'AUTH_RESET_RATE_MAX'
   | 'APP_URL'
 >;
@@ -186,6 +190,15 @@ export function createApp({
           new NoteService(store, { maxNotesPerUser: config.MAX_NOTES_PER_USER }),
         ),
         favorites: createFavoriteController(new FavoriteService(store), now),
+        labSessions: config.VIRTUAL_LAB
+          ? createLabSessionController(
+              new LabSessionService(
+                store,
+                { maxSessionsPerUser: config.MAX_LAB_SESSIONS_PER_USER },
+                now,
+              ),
+            )
+          : undefined,
         requireAuth: requireAuth(auth),
         loginLimiter: createRateLimiter({ windowMs: 15 * 60_000, max: config.AUTH_LOGIN_RATE_MAX }),
         registerLimiter: createRateLimiter({

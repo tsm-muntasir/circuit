@@ -1,0 +1,197 @@
+/*
+ * The Virtual Lab bench. Four areas, as in the layout of docs/virtual-lab/01 section 8: a toolbar on top, the library on
+ * the left, the properties on the right, the bench in the middle, and a drawer below. The instruments keep their
+ * fixed physical colours in both themes; only the table and the page around the bench follow the theme.
+ */
+.vlab {
+  --vlab-table: #4a3f33;
+  --vlab-table-edge: #2d261f;
+  --vlab-grid: rgba(255, 255, 255, 0.07);
+  --vlab-accent: #4aa3ff;
+  --vlab-ref: #f1ede4;
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr) 17rem;
+  grid-template-rows: auto minmax(0, 1fr) 11rem;
+  grid-template-areas:
+    'toolbar toolbar toolbar'
+    'left canvas right'
+    'bottom bottom bottom';
+  gap: 0.5rem;
+  /* Fill the space the page shell gives, with a floor so the bench is never a sliver. */
+  height: calc(100vh - 8rem);
+  min-height: 36rem;
+}
+
+[data-bs-theme='light'] .vlab {
+  --vlab-table: #b99b73;
+  --vlab-table-edge: #8f7653;
+  --vlab-grid: rgba(0, 0, 0, 0.08);
+  --vlab-accent: #0b63c5;
+  --vlab-ref: #2b2118;
+}
+
+.vlab__toolbar {
+  grid-area: toolbar;
+}
+.vlab__left {
+  grid-area: left;
+  overflow: auto;
+  min-height: 0;
+}
+.vlab__canvas {
+  grid-area: canvas;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--vlab-table-edge);
+}
+.vlab__right {
+  grid-area: right;
+  overflow: auto;
+  min-height: 0;
+}
+.vlab__bottom {
+  grid-area: bottom;
+  overflow: auto;
+  min-height: 0;
+}
+.vlab__banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+}
+
+.vlab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+}
+.vlab-toolbar > .vlab-account {
+  margin-left: auto;
+}
+
+/* The canvas */
+.vlab-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+.vlab-canvas.is-armed {
+  cursor: copy;
+}
+.vlab-canvas.is-pan {
+  cursor: grab;
+}
+.vlab-canvas:focus-visible {
+  outline: 3px solid var(--vlab-accent);
+  outline-offset: -3px;
+}
+.vlab-table {
+  fill: var(--vlab-table);
+  stroke: var(--vlab-table-edge);
+  stroke-width: 3;
+}
+.vlab-grid-line {
+  stroke: var(--vlab-grid);
+}
+.vlab-ref {
+  fill: var(--vlab-ref);
+  /* A halo in the table's colour, so the reference reads on the table and on the board alike. */
+  paint-order: stroke;
+  stroke: var(--vlab-table-edge);
+  stroke-width: 0.5px;
+  stroke-linejoin: round;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+.vlab-selection {
+  stroke: var(--vlab-accent);
+  stroke-width: 2px;
+  stroke-dasharray: 5 3;
+}
+.vlab-marquee {
+  fill: rgba(74, 163, 255, 0.15);
+  stroke: var(--vlab-accent);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+}
+/* The keyboard cursor is shown only while the bench has the keyboard, so it does not litter the picture. */
+.vlab-cursor {
+  display: none;
+  fill: none;
+  stroke: var(--vlab-accent);
+  stroke-width: 2px;
+}
+.vlab-canvas:focus .vlab-cursor {
+  display: block;
+}
+
+/* The tray */
+.vlab-tray__heading {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--bs-secondary-color);
+  margin: 0.5rem 0 0.25rem;
+}
+.vlab-tray__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: grab;
+}
+.vlab-tray__item:hover {
+  background: var(--bs-tertiary-bg);
+}
+.vlab-tray__item:focus-visible {
+  outline: 2px solid var(--vlab-accent);
+  outline-offset: 1px;
+}
+.vlab-tray__item.is-active {
+  border-color: var(--vlab-accent);
+  background: var(--bs-tertiary-bg);
+}
+.vlab-thumb {
+  flex: 0 0 3.2rem;
+  width: 3.2rem;
+  height: 2.2rem;
+  background: var(--vlab-table);
+  border-radius: 0.25rem;
+}
+.vlab-tray__label {
+  font-size: 0.85rem;
+}
+
+.vlab-props .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (max-width: 1100px) {
+  .vlab {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-areas:
+      'toolbar toolbar'
+      'left canvas'
+      'right right'
+      'bottom bottom';
+    grid-template-rows: auto minmax(24rem, 1fr) auto 11rem;
+    height: auto;
+  }
+}

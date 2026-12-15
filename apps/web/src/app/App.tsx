@@ -8,6 +8,7 @@ import {
   VerifyEmailPage,
 } from '../features/auth/components/AuthPages';
 import { RequireAuth } from '../features/auth/components/RequireAuth';
+import { VIRTUAL_LAB_ENABLED } from '../features/virtual-lab/enabled';
 import { DashboardPage } from '../pages/DashboardPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import {
@@ -21,6 +22,7 @@ import {
   SettingsPage,
   SimulationLabPage,
   SolverPage,
+  VirtualLabPage,
 } from './pages';
 
 export function App() {
@@ -29,6 +31,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
         <Route path="/designer" element={<DesignerPage />} />
+        {VIRTUAL_LAB_ENABLED && <Route path="/virtual-lab" element={<VirtualLabPage />} />}
         <Route path="/solver" element={<SolverPage />} />
         <Route path="/simulation" element={<SimulationLabPage />} />
         <Route path="/learning" element={<LearningPage />} />

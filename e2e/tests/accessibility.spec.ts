@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 const PAGES: { path: string; heading: RegExp }[] = [
   { path: '/', heading: /./ },
   { path: '/designer', heading: /Circuit Designer/ },
+  { path: '/virtual-lab', heading: /Virtual Lab/ },
   { path: '/solver', heading: /Circuit Solver/ },
   { path: '/learning', heading: /Learning Center/ },
   { path: '/learning/thevenin', heading: /Th[eé]venin/ },
@@ -20,7 +21,7 @@ const PAGES: { path: string; heading: RegExp }[] = [
   { path: '/forgot-password', heading: /Forgot your password/ },
   { path: '/reset-password', heading: /Choose a new password/ },
   { path: '/verify-email', heading: /Confirm your e-mail address/ },
-  { path: '/simulation', heading: /Simulation Lab/ },
+  { path: '/simulation', heading: /Run Playback/ },
   { path: '/no-such-page', heading: /Page not found/ },
 ];
 

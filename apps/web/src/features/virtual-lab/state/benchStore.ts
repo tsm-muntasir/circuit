@@ -1,0 +1,294 @@
+import {
+  TABLE,
+  applyEdit,
+  canRedo,
+  canUndo,
+  commit,
+  createBench,
+  createHistory,
+  findObject,
+  fitView,
+  initialUi,
+  pruneSelection,
+  redo,
+  reduce,
+  reset,
+  undo,
+  zoomAround,
+} from '@eee/lab-core';
+import type {
+  BenchDocument,
+  Edit,
+  EditError,
+  History,
+  ObjectRef,
+  Size,
+  UiEvent,
+  UiState,
+  View,
+} from '@eee/lab-core';
+import { create } from 'zustand';
+import type { MessageKey, Params } from '../../../i18n';
+
+/**
+ * The state of the bench page. The document and its history are one thing, the interaction state (selection, view,
+ * armed part, keyboard cursor) is another, and neither knows about the screen: `reduce` from lab-core decides what an
+ * event means, and this store carries out what it asks for.
+ */
+
+export interface LogEntry {
+  id: number;
+  level: 'info' | 'warning';
+  key: MessageKey;
+  params?: Params;
+}
+
+/** What the account's copy of the bench is doing. `none` means this bench is not saved to an account. */
+export type AccountStatus =
+  'none' | 'saved' | 'pending' | 'saving' | 'conflict' | 'offline' | 'error';
+
+export interface BenchSession {
+  id: string;
+  revision: number;
+}
+
+interface BenchState {
+  history: History<BenchDocument>;
+  ui: UiState;
+  /** The size of the canvas in pixels, for fitting and zooming about its middle. */
+  canvas: Size;
+  log: LogEntry[];
+  session: BenchSession | null;
+  accountStatus: AccountStatus;
+  /** The revision the server holds, when a save was refused because the bench was saved somewhere else. */
+  conflictRevision: number | null;
+  /** Whether a change has been made since the bench was loaded or last saved to this browser. */
+  localDirty: boolean;
+  /** Whether the bench kept in this browser has been offered to the page yet, so that coming back does not reload it. */
+  started: boolean;
+
+  send: (event: UiEvent) => void;
+  edit: (edit: Edit, options?: { group?: string; select?: boolean }) => EditError | undefined;
+  undo: () => void;
+  redo: () => void;
+  resetBench: () => void;
+  load: (doc: BenchDocument, session?: BenchSession | null) => void;
+  setCanvas: (size: Size) => void;
+  setView: (view: View) => void;
+  zoomBy: (factor: number) => void;
+  fit: () => void;
+  setSession: (session: BenchSession | null) => void;
+  setAccountStatus: (status: AccountStatus, conflictRevision?: number | null) => void;
+  markLocalSaved: () => void;
+  markStarted: () => void;
+  clearLog: () => void;
+}
+
+export const ERROR_KEY: Record<EditError, MessageKey> = {
+  'unknown-type': 'vlab.error.unknownType',
+  'unknown-object': 'vlab.error.unknownObject',
+  'too-many-parts': 'vlab.error.tooManyParts',
+  'too-many-instruments': 'vlab.error.tooManyInstruments',
+  'too-many-boards': 'vlab.error.tooManyBoards',
+  'bad-value': 'vlab.error.badValue',
+  'bad-reference': 'vlab.error.badReference',
+  'duplicate-reference': 'vlab.error.duplicateReference',
+  'unknown-model': 'vlab.error.unknownModel',
+};
+
+export function newId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `bench-${Date.now()}`;
+}
+
+export const newBench = (name: string): BenchDocument =>
+  createBench(newId(), name, new Date().toISOString());
+
+/** The whole table, as the view should show it when the page opens. */
+export const START_RECT = { x: TABLE.x + 150, y: TABLE.y + 60, w: TABLE.w - 300, h: TABLE.h - 120 };
+
+let logCounter = 0;
+const entry = (level: LogEntry['level'], key: MessageKey, params?: Params): LogEntry => ({
+  id: (logCounter += 1),
+  level,
+  key,
+  ...(params !== undefined && { params }),
+});
+const MAX_LOG = 100;
+
+const FALLBACK_CANVAS: Size = { w: 1000, h: 600 };
+
+export const useBenchStore = create<BenchState>()((set, get) => {
+  const doc = newBench('Untitled bench');
+  return {
+    history: createHistory(doc),
+    ui: initialUi(fitView(START_RECT, FALLBACK_CANVAS)),
+    canvas: FALLBACK_CANVAS,
+    log: [],
+    session: null,
+    accountStatus: 'none',
+    conflictRevision: null,
+    localDirty: false,
+    started: false,
+
+    send: (event) => {
+      const { ui, history, canvas } = get();
+      const step = reduce(ui, event, history.present, canvas);
+      set({ ui: step.ui });
+      for (const request of step.requests) {
+        switch (request.kind) {
+          case 'edit':
+            get().edit(request.edit, {
+              ...(request.group !== undefined && { group: request.group }),
+              select: request.select === 'created',
+            });
+            break;
+          case 'undo':
+            get().undo();
+            break;
+          case 'redo':
+            get().redo();
+            break;
+          case 'fit':
+            get().fit();
+            break;
+        }
+      }
+    },
+
+    edit: (edit, options = {}) => {
+      const { history, ui } = get();
+      const result = applyEdit(history.present, edit);
+      if (result.error !== undefined) {
+        set({ log: [...get().log, entry('warning', ERROR_KEY[result.error])].slice(-MAX_LOG) });
+        return result.error;
+      }
+      const next = commit(history, result.doc, {
+        now: Date.now(),
+        ...(options.group !== undefined && { group: options.group }),
+      });
+      const selection =
+        options.select === true && result.created.length > 0
+          ? result.created
+          : pruneSelection(result.doc, ui.selection);
+      const logged = logFor(edit, result.created, result.doc);
+      set({
+        history: next,
+        ui: { ...ui, selection },
+        localDirty: true,
+        ...(get().accountStatus !== 'none' &&
+          get().accountStatus !== 'conflict' && { accountStatus: 'pending' as const }),
+        ...(logged !== null && { log: [...get().log, logged].slice(-MAX_LOG) }),
+      });
+      return undefined;
+    },
+
+    undo: () => {
+      const { history, ui } = get();
+      if (!canUndo(history)) return;
+      const next = undo(history);
+      set({
+        history: next,
+        ui: { ...ui, selection: pruneSelection(next.present, ui.selection) },
+        localDirty: true,
+        log: [...get().log, entry('info', 'vlab.log.undone')].slice(-MAX_LOG),
+        ...(get().accountStatus === 'saved' && { accountStatus: 'pending' as const }),
+      });
+    },
+
+    redo: () => {
+      const { history, ui } = get();
+      if (!canRedo(history)) return;
+      const next = redo(history);
+      set({
+        history: next,
+        ui: { ...ui, selection: pruneSelection(next.present, ui.selection) },
+        localDirty: true,
+        log: [...get().log, entry('info', 'vlab.log.redone')].slice(-MAX_LOG),
+        ...(get().accountStatus === 'saved' && { accountStatus: 'pending' as const }),
+      });
+    },
+
+    // Reset keeps the bench's name and settings, and is itself one undo step.
+    resetBench: () => {
+      const { history, ui } = get();
+      const result = applyEdit(history.present, {
+        type: 'reset',
+        id: newId(),
+        now: new Date().toISOString(),
+      });
+      set({
+        history: commit(history, result.doc, { now: Date.now() }),
+        ui: { ...ui, selection: [], armed: null, mode: { kind: 'idle' } },
+        localDirty: true,
+        log: [...get().log, entry('info', 'vlab.log.reset')].slice(-MAX_LOG),
+        ...(get().accountStatus === 'saved' && { accountStatus: 'pending' as const }),
+      });
+    },
+
+    load: (doc, session = null) => {
+      const { ui } = get();
+      set({
+        history: reset(doc),
+        ui: { ...ui, selection: [], armed: null, mode: { kind: 'idle' } },
+        session,
+        accountStatus: session === null ? 'none' : 'saved',
+        conflictRevision: null,
+        localDirty: false,
+        log: [...get().log, entry('info', 'vlab.log.loaded', { name: doc.meta.name })].slice(
+          -MAX_LOG,
+        ),
+      });
+    },
+
+    setCanvas: (size) => {
+      const previous = get().canvas;
+      if (previous.w === size.w && previous.h === size.h) return;
+      set({ canvas: size });
+    },
+
+    setView: (view) => set({ ui: { ...get().ui, view } }),
+
+    zoomBy: (factor) => {
+      const { ui, canvas } = get();
+      set({
+        ui: { ...ui, view: zoomAround(ui.view, factor, { x: canvas.w / 2, y: canvas.h / 2 }) },
+      });
+    },
+
+    fit: () => {
+      const { ui, canvas } = get();
+      set({ ui: { ...ui, view: fitView(START_RECT, canvas) } });
+    },
+
+    setSession: (session) => set({ session }),
+    setAccountStatus: (accountStatus, conflictRevision = null) =>
+      set({ accountStatus, conflictRevision }),
+    markLocalSaved: () => set({ localDirty: false }),
+    markStarted: () => set({ started: true }),
+    clearLog: () => set({ log: [] }),
+  };
+});
+
+function logFor(edit: Edit, created: readonly ObjectRef[], doc: BenchDocument): LogEntry | null {
+  switch (edit.type) {
+    case 'add':
+    case 'addBoard': {
+      const made = created[0];
+      const object = made === undefined ? undefined : findObject(doc, made);
+      return object === undefined
+        ? null
+        : entry('info', 'vlab.log.added', { name: 'ref' in object ? object.ref : object.id });
+    }
+    case 'duplicate':
+      return entry('info', 'vlab.log.duplicated', { count: created.length });
+    case 'delete':
+      return entry('info', 'vlab.log.deleted', { count: edit.targets.length });
+    default:
+      return null;
+  }
+}
+
+export const currentDoc = (s: { history: History<BenchDocument> }): BenchDocument =>
+  s.history.present;

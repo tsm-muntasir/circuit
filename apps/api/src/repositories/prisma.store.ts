@@ -4,6 +4,7 @@ import type {
   AuditLog,
   CircuitVersion,
   Folder,
+  LabSession,
   LessonProgress,
   Note,
   PracticeAttempt,
@@ -16,6 +17,8 @@ import type {
 import type {
   AuditRecord,
   FolderRecord,
+  LabSessionRecord,
+  LabSessionSummaryRecord,
   LessonProgressRecord,
   LessonStatus,
   NoteRecord,
@@ -120,6 +123,54 @@ const RUN_SUMMARY_SELECT = {
   createdAt: true,
 } as const;
 const toNote = (n: Note): NoteRecord => ({ ...n });
+
+const LAB_STATUS_FROM: Record<LabSession['status'], LabSessionRecord['status']> = {
+  IN_PROGRESS: 'in-progress',
+  SUBMITTED: 'submitted',
+};
+const LAB_STATUS_TO: Record<LabSessionRecord['status'], LabSession['status']> = {
+  'in-progress': 'IN_PROGRESS',
+  submitted: 'SUBMITTED',
+};
+const LAB_MODE_FROM: Record<LabSession['mode'], LabSessionRecord['mode']> = {
+  LEARNING: 'learning',
+  ASSESSMENT: 'assessment',
+};
+const LAB_MODE_TO: Record<LabSessionRecord['mode'], LabSession['mode']> = {
+  learning: 'LEARNING',
+  assessment: 'ASSESSMENT',
+};
+const toLabSummary = (l: Omit<LabSession, 'document'>): LabSessionSummaryRecord => ({
+  id: l.id,
+  userId: l.userId,
+  name: l.name,
+  experimentSlug: l.experimentSlug,
+  mode: LAB_MODE_FROM[l.mode],
+  status: LAB_STATUS_FROM[l.status],
+  schemaVersion: l.schemaVersion,
+  revision: l.revision,
+  partCount: l.partCount,
+  createdAt: l.createdAt,
+  updatedAt: l.updatedAt,
+});
+const toLab = (l: LabSession): LabSessionRecord => ({
+  ...toLabSummary(l),
+  document: l.document as unknown as LabSessionRecord['document'],
+});
+/** Every column but the document, which can be large. */
+const LAB_SUMMARY_SELECT = {
+  id: true,
+  userId: true,
+  name: true,
+  experimentSlug: true,
+  mode: true,
+  status: true,
+  schemaVersion: true,
+  revision: true,
+  partCount: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 /** Prisma needs an explicit marker for a JSON column set to null. */
 const jsonOrNull = (value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull =>
   value === null || value === undefined ? Prisma.DbNull : json(value);
@@ -612,6 +663,83 @@ export function createPrismaStore(db: Db, root: PrismaClient | null = db as Pris
       },
       delete: async (userId, id) => (await db.note.deleteMany({ where: { id, userId } })).count > 0,
       count: (userId) => db.note.count({ where: { userId } }),
+    },
+
+    labSessions: {
+      create: async (session) =>
+        toLab(
+          await db.labSession.create({
+            data: {
+              userId: session.userId,
+              name: session.name,
+              experimentSlug: session.experimentSlug,
+              mode: LAB_MODE_TO[session.mode],
+              document: json(session.document),
+              schemaVersion: session.schemaVersion,
+              partCount: session.partCount,
+            },
+          }),
+        ),
+      list: async (userId, filter) => {
+        const where = {
+          userId,
+          ...(filter.status !== undefined && { status: LAB_STATUS_TO[filter.status] }),
+          ...(filter.experimentSlug !== undefined && { experimentSlug: filter.experimentSlug }),
+        };
+        const [rows, total] = await Promise.all([
+          db.labSession.findMany({
+            where,
+            select: LAB_SUMMARY_SELECT,
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+            skip: (filter.page - 1) * filter.pageSize,
+            take: filter.pageSize,
+          }),
+          db.labSession.count({ where }),
+        ]);
+        return { data: rows.map(toLabSummary), total };
+      },
+      get: async (userId, id) => {
+        const row = await db.labSession.findFirst({ where: { id, userId } });
+        return row === null ? null : toLab(row);
+      },
+      saveDocument: async (userId, id, expected, document, schemaVersion, partCount) => {
+        const { count } = await db.labSession.updateMany({
+          where: { id, userId, revision: expected },
+          data: {
+            document: json(document),
+            schemaVersion,
+            partCount,
+            revision: { increment: 1 },
+            updatedAt: new Date(),
+          },
+        });
+        const current = await db.labSession.findFirst({ where: { id, userId } });
+        if (current === null) return { kind: 'not_found' };
+        if (count === 0) return { kind: 'conflict', currentRevision: current.revision };
+        return { kind: 'saved', session: toLab(current) };
+      },
+      update: async (userId, id, patch) => {
+        const { count } = await db.labSession.updateMany({
+          where: { id, userId },
+          data: {
+            ...(patch.name !== undefined && { name: patch.name }),
+            ...(patch.mode !== undefined && { mode: LAB_MODE_TO[patch.mode] }),
+            updatedAt: new Date(),
+          },
+        });
+        if (count === 0) return null;
+        return toLab((await db.labSession.findFirst({ where: { id, userId } }))!);
+      },
+      delete: async (userId, id) =>
+        (await db.labSession.deleteMany({ where: { id, userId } })).count > 0,
+      count: (userId) => db.labSession.count({ where: { userId } }),
+      listAll: async (userId) =>
+        (
+          await db.labSession.findMany({
+            where: { userId },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+          })
+        ).map(toLab),
     },
 
     favorites: {

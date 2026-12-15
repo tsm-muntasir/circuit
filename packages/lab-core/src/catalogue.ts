@@ -1,0 +1,301 @@
+import { PITCH } from './geometry.ts';
+import type { Point, Size } from './geometry.ts';
+
+/**
+ * What can be put on the bench. In Phase 2 every part and instrument is a **mock**: it has a size, terminals and
+ * editable properties, and it can be placed, moved and saved, but it has no electrical behaviour yet. The
+ * instruments show no readings. Each later phase gives a type its model (docs/virtual-lab/02 and 03).
+ *
+ * Sizes are millimetres and follow real packages: the DIP rows are 0.3 inch apart so they straddle a breadboard's
+ * centre gap, leads sit on the 0.1 inch pitch, and an instrument is as large as a bench instrument.
+ */
+
+export const PART_TYPES = [
+  'resistor',
+  'potentiometer',
+  'capacitor',
+  'capacitor-electrolytic',
+  'inductor',
+  'led',
+  'transistor-npn',
+  'ic-dip8',
+  'ic-dip14',
+  'switch',
+  'push-button',
+  'battery-9v',
+] as const;
+export type PartType = (typeof PART_TYPES)[number];
+
+export const INSTRUMENT_TYPES = ['psu', 'dmm', 'scope', 'fgen'] as const;
+export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
+
+export type ObjectType = PartType | InstrumentType;
+
+export type Category =
+  'passive' | 'semiconductor' | 'ic' | 'electromechanical' | 'source' | 'instrument';
+
+export interface TerminalDef {
+  /** `A`, `K`, `B`, `1`, `POS` ... */
+  name: string;
+  /** Where the lead enters a hole, or the jack sits, in the object's own frame (origin at its centre). */
+  at: Point;
+}
+
+export type ParamDef =
+  | { key: string; kind: 'number'; unit: string; default: number; min: number; max: number }
+  | { key: string; kind: 'boolean'; default: boolean }
+  | { key: string; kind: 'choice'; default: string; choices: readonly string[] };
+
+export interface ObjectDef {
+  type: ObjectType;
+  kind: 'part' | 'instrument';
+  category: Category;
+  /** The reference designator's letters: `R` gives R1, R2, ... */
+  refPrefix: string;
+  size: Size;
+  terminals: readonly TerminalDef[];
+  params: readonly ParamDef[];
+  /** The phase of the plan that gives this type an electrical model. Until then it is a mock. */
+  modelPhase: number;
+}
+
+const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
+
+const dip = (pins: number): TerminalDef[] => {
+  const perRow = pins / 2;
+  const out: TerminalDef[] = [];
+  // Notch to the left. Pin 1 is bottom left, and the numbers run along the bottom, then back along the top.
+  for (let i = 0; i < perRow; i += 1)
+    out.push(t(String(i + 1), (i - (perRow - 1) / 2) * PITCH, 1.5 * PITCH));
+  for (let i = 0; i < perRow; i += 1)
+    out.push(t(String(perRow + i + 1), ((perRow - 1) / 2 - i) * PITCH, -1.5 * PITCH));
+  return out;
+};
+
+const number = (key: string, unit: string, def: number, min: number, max: number): ParamDef => ({
+  key,
+  kind: 'number',
+  unit,
+  default: def,
+  min,
+  max,
+});
+
+const DEFS: readonly ObjectDef[] = [
+  {
+    type: 'resistor',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'R',
+    size: { w: 14, h: 3.4 },
+    terminals: [t('A', -2 * PITCH, 0), t('B', 2 * PITCH, 0)],
+    params: [number('resistance', 'Ω', 1000, 1e-3, 1e9), number('tolerance', '%', 5, 0, 20)],
+    modelPhase: 3,
+  },
+  {
+    type: 'potentiometer',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'RV',
+    size: { w: 9.5, h: 10 },
+    terminals: [t('A', -PITCH, 5), t('W', 0, 5), t('B', PITCH, 5)],
+    params: [number('resistance', 'Ω', 10000, 1, 1e8), number('position', '%', 50, 0, 100)],
+    modelPhase: 3,
+  },
+  {
+    type: 'capacitor',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'C',
+    size: { w: 5.5, h: 7 },
+    terminals: [t('A', -PITCH / 2, 3.5), t('B', PITCH / 2, 3.5)],
+    params: [number('capacitance', 'F', 1e-7, 1e-12, 1e-2)],
+    modelPhase: 7,
+  },
+  {
+    type: 'capacitor-electrolytic',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'C',
+    size: { w: 6.6, h: 12.5 },
+    terminals: [t('+', -PITCH / 2, 5.5), t('-', PITCH / 2, 5.5)],
+    params: [number('capacitance', 'F', 1e-5, 1e-7, 1), number('voltageRating', 'V', 25, 1, 450)],
+    modelPhase: 7,
+  },
+  {
+    type: 'inductor',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'L',
+    size: { w: 14, h: 5 },
+    terminals: [t('A', -2 * PITCH, 0), t('B', 2 * PITCH, 0)],
+    params: [number('inductance', 'H', 1e-3, 1e-9, 10)],
+    modelPhase: 7,
+  },
+  {
+    type: 'led',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'D',
+    size: { w: 6, h: 9 },
+    terminals: [t('A', -PITCH / 2, 4), t('K', PITCH / 2, 4)],
+    params: [
+      {
+        key: 'colour',
+        kind: 'choice',
+        default: 'red',
+        choices: ['red', 'green', 'yellow', 'blue', 'white'],
+      },
+    ],
+    modelPhase: 8,
+  },
+  {
+    type: 'transistor-npn',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'Q',
+    size: { w: 5.2, h: 8 },
+    terminals: [t('E', -PITCH, 3), t('B', 0, 3), t('C', PITCH, 3)],
+    params: [{ key: 'model', kind: 'choice', default: '2N3904', choices: ['2N3904', 'BC547'] }],
+    modelPhase: 8,
+  },
+  {
+    type: 'ic-dip8',
+    kind: 'part',
+    category: 'ic',
+    refPrefix: 'U',
+    size: { w: 10, h: 8.8 },
+    terminals: dip(8),
+    params: [{ key: 'device', kind: 'choice', default: 'generic', choices: ['generic'] }],
+    modelPhase: 8,
+  },
+  {
+    type: 'ic-dip14',
+    kind: 'part',
+    category: 'ic',
+    refPrefix: 'U',
+    size: { w: 18, h: 8.8 },
+    terminals: dip(14),
+    params: [{ key: 'device', kind: 'choice', default: 'generic', choices: ['generic'] }],
+    modelPhase: 8,
+  },
+  {
+    type: 'switch',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'SW',
+    size: { w: 12, h: 10 },
+    terminals: [t('1', -PITCH, 4), t('2', PITCH, 4)],
+    params: [{ key: 'closed', kind: 'boolean', default: false }],
+    modelPhase: 5,
+  },
+  {
+    type: 'push-button',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'SW',
+    size: { w: 6.4, h: 9.4 },
+    terminals: [
+      t('1', -PITCH, -1.5 * PITCH),
+      t('2', PITCH, -1.5 * PITCH),
+      t('3', -PITCH, 1.5 * PITCH),
+      t('4', PITCH, 1.5 * PITCH),
+    ],
+    params: [],
+    modelPhase: 5,
+  },
+  {
+    type: 'battery-9v',
+    kind: 'part',
+    category: 'source',
+    refPrefix: 'BT',
+    size: { w: 26.5, h: 48.5 },
+    terminals: [t('+', -6.35, -26), t('-', 6.35, -26)],
+    params: [number('voltage', 'V', 9, 0, 12)],
+    modelPhase: 4,
+  },
+  {
+    type: 'psu',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'PSU',
+    size: { w: 230, h: 105 },
+    terminals: [t('POS', 70, 35), t('NEG', 90, 35), t('EARTH', 50, 35)],
+    params: [],
+    modelPhase: 4,
+  },
+  {
+    type: 'dmm',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'DMM',
+    size: { w: 90, h: 175 },
+    terminals: [t('10A', -17, 52), t('MA', 17, 52), t('COM', -17, 76), t('VOHM', 17, 76)],
+    params: [],
+    modelPhase: 4,
+  },
+  {
+    type: 'scope',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'OSC',
+    size: { w: 310, h: 165 },
+    terminals: [t('CH1', 90, 70), t('CH2', 120, 70), t('EXT', 60, 70)],
+    params: [],
+    modelPhase: 7,
+  },
+  {
+    type: 'fgen',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'FG',
+    size: { w: 250, h: 110 },
+    terminals: [t('OUT', 90, 38), t('SYNC', 60, 38)],
+    params: [],
+    modelPhase: 7,
+  },
+];
+
+const BY_TYPE = new Map<string, ObjectDef>(DEFS.map((d) => [d.type, d]));
+
+export const CATALOGUE: readonly ObjectDef[] = DEFS;
+
+export function objectDef(type: string): ObjectDef | undefined {
+  return BY_TYPE.get(type);
+}
+
+export function isPartType(type: string): type is PartType {
+  return (PART_TYPES as readonly string[]).includes(type);
+}
+
+export function isInstrumentType(type: string): type is InstrumentType {
+  return (INSTRUMENT_TYPES as readonly string[]).includes(type);
+}
+
+/** The default value of every editable property of a type. */
+export function defaultParams(def: ObjectDef): Record<string, number | string | boolean> {
+  return Object.fromEntries(def.params.map((p) => [p.key, p.default]));
+}
+
+/** Check a property value against its definition. Returns the value to store, or undefined when it is not valid. */
+export function checkParam(
+  def: ObjectDef,
+  key: string,
+  value: unknown,
+): number | string | boolean | undefined {
+  const param = def.params.find((p) => p.key === key);
+  if (param === undefined) return undefined;
+  switch (param.kind) {
+    case 'number':
+      return typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= param.min &&
+        value <= param.max
+        ? value
+        : undefined;
+    case 'boolean':
+      return typeof value === 'boolean' ? value : undefined;
+    case 'choice':
+      return typeof value === 'string' && param.choices.includes(value) ? value : undefined;
+  }
+}

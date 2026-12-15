@@ -1,7 +1,12 @@
 import type { SchematicDocument } from '@eee/circuit-engine';
+import type { BenchDocument } from '@eee/lab-core';
 import type {
   AuditRecord,
   FolderRecord,
+  LabMode,
+  LabSessionRecord,
+  LabSessionStatus,
+  LabSessionSummaryRecord,
   LessonProgressRecord,
   LessonStatus,
   NoteRecord,
@@ -258,6 +263,54 @@ export interface NoteRepository {
   count(userId: string): Promise<number>;
 }
 
+export interface NewLabSession {
+  userId: string;
+  name: string;
+  experimentSlug: string | null;
+  mode: LabMode;
+  document: BenchDocument;
+  schemaVersion: number;
+  partCount: number;
+}
+
+export type SaveLabOutcome =
+  | { kind: 'saved'; session: LabSessionRecord }
+  | { kind: 'conflict'; currentRevision: number }
+  | { kind: 'not_found' };
+
+export interface LabSessionRepository {
+  create(session: NewLabSession): Promise<LabSessionRecord>;
+  /** Most recently saved first. Never reads the documents. */
+  list(
+    userId: string,
+    filter: {
+      status?: LabSessionStatus | undefined;
+      experimentSlug?: string | undefined;
+      page: number;
+      pageSize: number;
+    },
+  ): Promise<{ data: LabSessionSummaryRecord[]; total: number }>;
+  get(userId: string, id: string): Promise<LabSessionRecord | null>;
+  /** Writes only when the stored revision is `expected`, so a stale tab cannot overwrite newer work. */
+  saveDocument(
+    userId: string,
+    id: string,
+    expected: number,
+    document: BenchDocument,
+    schemaVersion: number,
+    partCount: number,
+  ): Promise<SaveLabOutcome>;
+  update(
+    userId: string,
+    id: string,
+    patch: Partial<{ name: string; mode: LabMode }>,
+  ): Promise<LabSessionRecord | null>;
+  delete(userId: string, id: string): Promise<boolean>;
+  count(userId: string): Promise<number>;
+  /** Every session with its document, for the data export. */
+  listAll(userId: string): Promise<LabSessionRecord[]>;
+}
+
 export interface FavoriteRepository {
   listComponents(userId: string): Promise<string[]>;
   /** Idempotent. */
@@ -305,6 +358,7 @@ export interface Store {
   learning: LearningRepository;
   runs: RunRepository;
   notes: NoteRepository;
+  labSessions: LabSessionRepository;
   favorites: FavoriteRepository;
   passwordResets: OneTimeTokenRepository;
   emailVerifications: OneTimeTokenRepository;

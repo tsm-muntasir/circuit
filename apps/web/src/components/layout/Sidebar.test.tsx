@@ -21,7 +21,7 @@ describe('Sidebar', () => {
       .getAllByRole('link')
       .map((link) => link.textContent);
     expect(labels).toEqual(NAV_ITEMS.map((item) => en[item.labelKey]));
-    expect(labels).toHaveLength(9);
+    expect(labels).toHaveLength(10);
   });
 
   it('marks only the current page', () => {

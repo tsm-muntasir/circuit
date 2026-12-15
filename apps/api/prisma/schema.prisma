@@ -13,6 +13,16 @@ enum UserRole {
   ADMIN
 }
 
+enum LabMode {
+  LEARNING
+  ASSESSMENT
+}
+
+enum LabSessionStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
 enum ThemePreference {
   SYSTEM
   LIGHT
@@ -80,6 +90,7 @@ model User {
   practiceSessions   PracticeSession[]
   practiceAttempts   PracticeAttempt[]
   auditLogs          AuditLog[]
+  labSessions        LabSession[]
 }
 
 model RefreshToken {
@@ -296,4 +307,24 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@index([action, createdAt])
+}
+
+/// A saved Virtual Lab bench: the whole document, saved and restored as one piece, with a revision for autosave.
+model LabSession {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @db.Uuid
+  name           String
+  experimentSlug String?
+  mode           LabMode          @default(LEARNING)
+  status         LabSessionStatus @default(IN_PROGRESS)
+  document       Json // the BenchDocument
+  schemaVersion  Int
+  revision       Int              @default(1) // optimistic-concurrency counter
+  partCount      Int              @default(0) // so a list need not read every document
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@index([userId, experimentSlug])
 }

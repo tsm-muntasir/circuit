@@ -7,3 +7,4 @@ export * from './projects';
 export * from './simulations';
 export * from './notes';
 export * from './favorites';
+export * from './lab';

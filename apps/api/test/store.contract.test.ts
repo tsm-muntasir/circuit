@@ -597,6 +597,146 @@ for (const harness of harnesses) {
       });
     });
 
+    describe('lab sessions', () => {
+      const document = (name = 'Bench') =>
+        ({
+          schemaVersion: 1,
+          id: 'doc-1',
+          meta: {
+            name,
+            createdAt: '2026-12-14T00:00:00.000Z',
+            modifiedAt: '2026-12-14T00:00:00.000Z',
+          },
+          seed: 1,
+          settings: {
+            mode: 'learning',
+            toleranceMode: 'nominal',
+            contactResistance: 0,
+            damage: true,
+            instrumentAccuracy: false,
+          },
+          boards: [{ id: 'b1', model: 'bb-830', x: 0, y: 40, rotation: 0 }],
+          parts: [],
+          instruments: [],
+          wires: [],
+        }) as const;
+      const fresh = (userId: string, name = 'Bench') => ({
+        userId,
+        name,
+        experimentSlug: null,
+        mode: 'learning' as const,
+        document: structuredClone(document(name)) as never,
+        schemaVersion: 1,
+        partCount: 0,
+      });
+
+      it('creates at revision 1 and returns the document intact', async () => {
+        const owner = await user('a@example.com');
+        const made = await store.labSessions.create(fresh(owner.id, 'First'));
+        expect(made).toMatchObject({
+          name: 'First',
+          revision: 1,
+          status: 'in-progress',
+          mode: 'learning',
+        });
+        expect((await store.labSessions.get(owner.id, made.id))?.document).toEqual(
+          document('First'),
+        );
+      });
+
+      it('saves only at the expected revision, and reports the current one on conflict', async () => {
+        const owner = await user('a@example.com');
+        const made = await store.labSessions.create(fresh(owner.id));
+        const saved = await store.labSessions.saveDocument(
+          owner.id,
+          made.id,
+          1,
+          document('Edited') as never,
+          1,
+          3,
+        );
+        expect(saved.kind).toBe('saved');
+        expect(saved.kind === 'saved' && saved.session).toMatchObject({
+          revision: 2,
+          partCount: 3,
+        });
+        expect(
+          await store.labSessions.saveDocument(owner.id, made.id, 1, document() as never, 1, 0),
+        ).toEqual({
+          kind: 'conflict',
+          currentRevision: 2,
+        });
+        expect((await store.labSessions.get(owner.id, made.id))?.document.meta.name).toBe('Edited');
+      });
+
+      it('lets exactly one of two saves at the same revision win', async () => {
+        const owner = await user('a@example.com');
+        const made = await store.labSessions.create(fresh(owner.id));
+        const results = await Promise.all([
+          store.labSessions.saveDocument(owner.id, made.id, 1, document('A') as never, 1, 0),
+          store.labSessions.saveDocument(owner.id, made.id, 1, document('B') as never, 1, 0),
+        ]);
+        expect(results.filter((r) => r.kind === 'saved')).toHaveLength(1);
+        expect(results.filter((r) => r.kind === 'conflict')).toHaveLength(1);
+      });
+
+      it('lists newest first without documents, with filters and pages', async () => {
+        const owner = await user('a@example.com');
+        const a = await store.labSessions.create({
+          ...fresh(owner.id, 'A'),
+          experimentSlug: 'ohms-law',
+        });
+        await pause();
+        await store.labSessions.create(fresh(owner.id, 'B'));
+        await pause();
+        await store.labSessions.update(owner.id, a.id, { name: 'A2' });
+        const all = await store.labSessions.list(owner.id, { page: 1, pageSize: 10 });
+        expect(all.total).toBe(2);
+        expect(all.data.map((s) => s.name)).toEqual(['A2', 'B']);
+        expect(all.data[0]).not.toHaveProperty('document');
+        const onlyOhm = await store.labSessions.list(owner.id, {
+          experimentSlug: 'ohms-law',
+          page: 1,
+          pageSize: 10,
+        });
+        expect(onlyOhm.data.map((s) => s.name)).toEqual(['A2']);
+        const second = await store.labSessions.list(owner.id, { page: 2, pageSize: 1 });
+        expect(second.data.map((s) => s.name)).toEqual(['B']);
+        expect(second.total).toBe(2);
+        expect(await store.labSessions.count(owner.id)).toBe(2);
+      });
+
+      it('renames and changes the mode, and deletes', async () => {
+        const owner = await user('a@example.com');
+        const made = await store.labSessions.create(fresh(owner.id));
+        const updated = await store.labSessions.update(owner.id, made.id, {
+          name: 'New',
+          mode: 'assessment',
+        });
+        expect(updated).toMatchObject({ name: 'New', mode: 'assessment' });
+        expect(await store.labSessions.delete(owner.id, made.id)).toBe(true);
+        expect(await store.labSessions.delete(owner.id, made.id)).toBe(false);
+        expect(await store.labSessions.get(owner.id, made.id)).toBeNull();
+      });
+
+      it("never shows or changes another user's session", async () => {
+        const ann = await user('a@example.com');
+        const bob = await user('b@example.com');
+        const made = await store.labSessions.create(fresh(ann.id));
+        expect(await store.labSessions.get(bob.id, made.id)).toBeNull();
+        expect(await store.labSessions.update(bob.id, made.id, { name: 'x' })).toBeNull();
+        expect(await store.labSessions.delete(bob.id, made.id)).toBe(false);
+        expect(
+          await store.labSessions.saveDocument(bob.id, made.id, 1, document() as never, 1, 0),
+        ).toEqual({
+          kind: 'not_found',
+        });
+        expect((await store.labSessions.list(bob.id, { page: 1, pageSize: 10 })).total).toBe(0);
+        expect(await store.labSessions.listAll(bob.id)).toEqual([]);
+        expect(await store.labSessions.listAll(ann.id)).toHaveLength(1);
+      });
+    });
+
     describe('notes', () => {
       const noteOf = (userId: string, extra: Record<string, unknown> = {}) => ({
         userId,

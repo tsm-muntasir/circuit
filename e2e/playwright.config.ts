@@ -27,12 +27,12 @@ export default defineConfig({
     {
       name: 'firefox',
       use: { ...devices['Desktop Firefox'] },
-      testMatch: /(flows|journeys|accessibility)\.spec\.ts/,
+      testMatch: /(flows|journeys|accessibility|virtual-lab)\.spec\.ts/,
     },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testMatch: /(flows|journeys|accessibility)\.spec\.ts/,
+      testMatch: /(flows|journeys|accessibility|virtual-lab)\.spec\.ts/,
     },
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /responsive\.spec\.ts/ },
   ],

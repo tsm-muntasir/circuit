@@ -1,4 +1,5 @@
 import type { SchematicDocument } from '@eee/circuit-engine';
+import type { BenchDocument } from '@eee/lab-core';
 
 /**
  * What the repositories store and return. The service layer works with these, never with Prisma's generated
@@ -168,3 +169,24 @@ export interface PurgeCounts {
   refreshTokens: number;
   oneTimeTokens: number;
 }
+
+export type LabMode = 'learning' | 'assessment';
+export type LabSessionStatus = 'in-progress' | 'submitted';
+
+export interface LabSessionRecord {
+  id: string;
+  userId: string;
+  name: string;
+  experimentSlug: string | null;
+  mode: LabMode;
+  status: LabSessionStatus;
+  document: BenchDocument;
+  schemaVersion: number;
+  revision: number;
+  partCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A session as listed: everything but the document. */
+export type LabSessionSummaryRecord = Omit<LabSessionRecord, 'document'>;

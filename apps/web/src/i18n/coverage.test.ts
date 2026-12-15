@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 /**
  * NFR-16 says that user-visible text goes through the translator. This test keeps that true for the files that have
  * been moved over: it reads their source and fails if text, or a label, title or placeholder, is written in them
- * directly. A file is added to MIGRATED when it is moved, and never taken off, so the list only grows. The other
+ * directly. The drawings of the Virtual Lab (bench/art) are left out on purpose: the markings printed on a board or an
+ * instrument are part of the picture. A file is added to MIGRATED when it is moved, and never taken off, so the list only grows. The other
  * files of the app are listed in docs/15-phase-8b-completion.md, to be moved the same way.
  */
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,9 +48,19 @@ export const MIGRATED = [
   'features/projects/components/ProjectsPage.tsx',
   'features/runs/SaveResultButton.tsx',
   'features/runs/SavedRunsPanel.tsx',
+  'features/virtual-lab/bench/BenchCanvas.tsx',
+  'features/virtual-lab/bench/ObjectView.tsx',
+  'features/virtual-lab/panels/AccountBar.tsx',
+  'features/virtual-lab/panels/ConsolePanel.tsx',
+  'features/virtual-lab/panels/ObjectsPanel.tsx',
+  'features/virtual-lab/panels/PropertiesPanel.tsx',
+  'features/virtual-lab/panels/SessionsPanel.tsx',
+  'features/virtual-lab/panels/Toolbar.tsx',
+  'features/virtual-lab/panels/Tray.tsx',
   'pages/DashboardPage.tsx',
   'pages/DesignerPage.tsx',
   'pages/NotFoundPage.tsx',
+  'pages/VirtualLabPage.tsx',
 ];
 
 const ATTRIBUTES = new Set([

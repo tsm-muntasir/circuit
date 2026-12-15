@@ -2,6 +2,7 @@ import {
   changePasswordSchema,
   componentParamsSchema,
   createFolderSchema,
+  createLabSessionSchema,
   createNoteSchema,
   createRunSchema,
   createProjectSchema,
@@ -13,6 +14,8 @@ import {
   idParamsSchema,
   importProjectSchema,
   lessonSlugParamsSchema,
+  labSessionIdParamsSchema,
+  listLabSessionsQuerySchema,
   listNotesQuerySchema,
   listProjectsQuerySchema,
   loginRequestSchema,
@@ -26,6 +29,8 @@ import {
   sessionParamsSchema,
   toolParamsSchema,
   updateFolderSchema,
+  saveLabDocumentSchema,
+  updateLabSessionSchema,
   updateNoteSchema,
   updateProfileSchema,
   updateProgressSchema,
@@ -39,6 +44,7 @@ import type { AccountController } from '../controllers/account.controller';
 import type { AuthController } from '../controllers/auth.controller';
 import type { LearningController } from '../controllers/learning.controller';
 import type { FavoriteController } from '../controllers/favorite.controller';
+import type { LabSessionController } from '../controllers/labSession.controller';
 import type { NoteController } from '../controllers/note.controller';
 import type { FolderController, ProjectController } from '../controllers/project.controller';
 import type { RecoveryController } from '../controllers/recovery.controller';
@@ -56,6 +62,8 @@ export interface AccountRouterDeps {
   simulations: SimulationController;
   notes: NoteController;
   favorites: FavoriteController;
+  /** Absent when the Virtual Lab is turned off. */
+  labSessions: LabSessionController | undefined;
   requireAuth: RequestHandler;
   loginLimiter: RequestHandler;
   registerLimiter: RequestHandler;
@@ -76,6 +84,7 @@ export function createAccountRouter(deps: AccountRouterDeps): Router {
     simulations,
     notes,
     favorites,
+    labSessions,
     requireAuth,
   } = deps;
   const body = (schema: Parameters<typeof validate>[1]) => validate('body', schema);
@@ -208,6 +217,33 @@ export function createAccountRouter(deps: AccountRouterDeps): Router {
     notes.update,
   );
   router.delete('/notes/:id', requireAuth, params(noteIdParamsSchema), notes.remove);
+
+  if (labSessions !== undefined) {
+    const idParams = params(labSessionIdParamsSchema);
+    router.get(
+      '/lab/sessions',
+      requireAuth,
+      validate('query', listLabSessionsQuerySchema),
+      labSessions.list,
+    );
+    router.post('/lab/sessions', requireAuth, body(createLabSessionSchema), labSessions.create);
+    router.get('/lab/sessions/:id', requireAuth, idParams, labSessions.get);
+    router.put(
+      '/lab/sessions/:id/document',
+      requireAuth,
+      idParams,
+      body(saveLabDocumentSchema),
+      labSessions.saveDocument,
+    );
+    router.patch(
+      '/lab/sessions/:id',
+      requireAuth,
+      idParams,
+      body(updateLabSessionSchema),
+      labSessions.update,
+    );
+    router.delete('/lab/sessions/:id', requireAuth, idParams, labSessions.remove);
+  }
 
   router.get('/favorites', requireAuth, favorites.list);
   router.put('/favorites/tools/:toolId', requireAuth, params(toolParamsSchema), favorites.addTool);

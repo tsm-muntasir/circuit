@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { CATALOGUE, PART_TYPES, INSTRUMENT_TYPES, checkParam, objectDef } from './catalogue.ts';
+import {
+  MAX_PARTS,
+  TABLE,
+  allRefs,
+  applyEdit,
+  boundsOfRef,
+  createBench,
+  findObject,
+  hitTest,
+  objectsInRect,
+} from './document.ts';
+import type { BenchDocument, Edit, ObjectRef } from './document.ts';
+import { PITCH } from './geometry.ts';
+
+const NOW = '2026-12-14T00:00:00.000Z';
+const fresh = (): BenchDocument => createBench('doc-1', 'Test bench', NOW);
+
+function apply(doc: BenchDocument, edit: Edit): BenchDocument {
+  const r = applyEdit(doc, edit);
+  assert.equal(r.error, undefined, `${edit.type}: ${r.error}`);
+  return r.doc;
+}
+
+function addPart(
+  doc: BenchDocument,
+  type: string,
+  x: number,
+  y: number,
+): { doc: BenchDocument; ref: ObjectRef } {
+  const r = applyEdit(doc, { type: 'add', objectType: type, x, y });
+  assert.equal(r.error, undefined);
+  return { doc: r.doc, ref: r.created[0]! };
+}
+
+describe('the catalogue', () => {
+  it('has a definition for every listed type and no other', () => {
+    const listed = [...PART_TYPES, ...INSTRUMENT_TYPES].sort();
+    assert.deepEqual(CATALOGUE.map((d) => d.type).sort(), listed);
+  });
+
+  it('keeps leads of parts on the 0.1 inch pitch, so they can seat in holes later', () => {
+    for (const def of CATALOGUE.filter((d) => d.kind === 'part')) {
+      const xs = def.terminals.map((t) => t.at.x);
+      const dx = xs.map((x) => Math.abs(x - xs[0]!));
+      for (const d of dx) {
+        const pitches = d / PITCH;
+        // Half-pitch offsets are the two leads of a radial part, 1 pitch apart in total.
+        assert.ok(Math.abs(pitches * 2 - Math.round(pitches * 2)) < 1e-9, `${def.type} ${d}`);
+      }
+    }
+  });
+
+  it('makes a DIP straddle the centre gap: rows 0.3 inch apart, pin 1 at the notch end', () => {
+    const dip = objectDef('ic-dip8')!;
+    assert.equal(dip.terminals.length, 8);
+    const rows = new Set(dip.terminals.map((t) => t.at.y));
+    assert.equal(rows.size, 2);
+    const [a, b] = [...rows] as [number, number];
+    assert.ok(Math.abs(Math.abs(a - b) - 3 * PITCH) < 1e-9);
+    const pin1 = dip.terminals.find((t) => t.name === '1')!;
+    const pin8 = dip.terminals.find((t) => t.name === '8')!;
+    assert.ok(pin1.at.x < 0 && pin8.at.x < 0, 'pins 1 and 8 are at the notch end');
+    assert.ok(pin1.at.y > 0 && pin8.at.y < 0);
+  });
+
+  it('checks property values against their definitions', () => {
+    const r = objectDef('resistor')!;
+    assert.equal(checkParam(r, 'resistance', 4700), 4700);
+    assert.equal(checkParam(r, 'resistance', -1), undefined);
+    assert.equal(checkParam(r, 'resistance', Number.NaN), undefined);
+    assert.equal(checkParam(r, 'resistance', '4700'), undefined);
+    assert.equal(checkParam(r, 'nope', 1), undefined);
+    assert.equal(checkParam(objectDef('led')!, 'colour', 'blue'), 'blue');
+    assert.equal(checkParam(objectDef('led')!, 'colour', 'purple'), undefined);
+    assert.equal(checkParam(objectDef('switch')!, 'closed', true), true);
+    assert.equal(checkParam(objectDef('switch')!, 'closed', 1), undefined);
+  });
+});
+
+describe('a new bench', () => {
+  it('has the table and one full-size breadboard, and nothing else', () => {
+    const d = fresh();
+    assert.equal(d.boards.length, 1);
+    assert.equal(d.boards[0]!.model, 'bb-830');
+    assert.deepEqual([d.parts, d.instruments, d.wires], [[], [], []]);
+    assert.equal(d.schemaVersion, 1);
+  });
+});
+
+describe('edits', () => {
+  it('add a part with the next reference and default values', () => {
+    let d = fresh();
+    d = addPart(d, 'resistor', 0, 0).doc;
+    d = addPart(d, 'resistor', 20, 0).doc;
+    d = addPart(d, 'led', 40, 0).doc;
+    assert.deepEqual(
+      d.parts.map((p) => p.ref),
+      ['R1', 'R2', 'D1'],
+    );
+    assert.equal(d.parts[0]!.params['resistance'], 1000);
+    assert.deepEqual(new Set(d.parts.map((p) => p.id)).size, 3);
+  });
+
+  it('reuse a reference freed by a delete, and never an id of a live object', () => {
+    let d = fresh();
+    const a = addPart(d, 'resistor', 0, 0);
+    const b = addPart(a.doc, 'resistor', 10, 0);
+    d = apply(b.doc, { type: 'delete', targets: [a.ref] });
+    const c = addPart(d, 'resistor', 20, 0);
+    assert.equal(c.doc.parts.find((p) => p.id === c.ref.id)!.ref, 'R1');
+    assert.notEqual(c.ref.id, b.ref.id);
+  });
+
+  it('put instruments in their own list', () => {
+    const r = applyEdit(fresh(), { type: 'add', objectType: 'psu', x: -300, y: -200 });
+    assert.equal(r.doc.instruments.length, 1);
+    assert.equal(r.doc.instruments[0]!.ref, 'PSU1');
+    assert.equal(r.created[0]!.kind, 'instrument');
+  });
+
+  it('refuse an unknown type without changing anything', () => {
+    const d = fresh();
+    const r = applyEdit(d, { type: 'add', objectType: 'flux-capacitor', x: 0, y: 0 });
+    assert.equal(r.error, 'unknown-type');
+    assert.equal(r.doc, d);
+  });
+
+  it('keep every object on the table', () => {
+    const r = addPart(fresh(), 'resistor', 5000, -5000);
+    const p = r.doc.parts[0]!;
+    assert.equal(p.x, TABLE.x + TABLE.w);
+    assert.equal(p.y, TABLE.y);
+    const moved = apply(r.doc, { type: 'move', targets: [r.ref], dx: 99999, dy: 99999 });
+    assert.equal(moved.parts[0]!.x, TABLE.x + TABLE.w);
+    assert.equal(moved.parts[0]!.y, TABLE.y + TABLE.h);
+  });
+
+  it('move a group by the same offset', () => {
+    let d = fresh();
+    const a = addPart(d, 'resistor', 0, 0);
+    const b = addPart(a.doc, 'led', 30, 10);
+    d = apply(b.doc, { type: 'move', targets: [a.ref, b.ref], dx: 5, dy: -5 });
+    assert.deepEqual(
+      d.parts.map((p) => [p.x, p.y]),
+      [
+        [5, -5],
+        [35, 5],
+      ],
+    );
+  });
+
+  it('rotate in quarter turns about each object, either way', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    let d = apply(a.doc, { type: 'rotate', targets: [a.ref], delta: 90 });
+    assert.equal(d.parts[0]!.rotation, 90);
+    d = apply(d, { type: 'rotate', targets: [a.ref], delta: -180 });
+    assert.equal(d.parts[0]!.rotation, 270);
+    assert.deepEqual([d.parts[0]!.x, d.parts[0]!.y], [0, 0]);
+  });
+
+  it('delete only what is named', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    const b = addPart(a.doc, 'led', 20, 0);
+    const d = apply(b.doc, { type: 'delete', targets: [a.ref] });
+    assert.deepEqual(
+      d.parts.map((p) => p.ref),
+      ['D1'],
+    );
+    assert.equal(d.boards.length, 1);
+  });
+
+  it('duplicate with the values, at an offset, and select the copies', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    const edited = apply(a.doc, { type: 'setParam', target: a.ref, key: 'resistance', value: 220 });
+    const r = applyEdit(edited, { type: 'duplicate', targets: [a.ref], dx: 10, dy: 10 });
+    assert.equal(r.doc.parts.length, 2);
+    const copy = r.doc.parts.find((p) => p.id === r.created[0]!.id)!;
+    assert.equal(copy.params['resistance'], 220);
+    assert.equal(copy.ref, 'R2');
+    assert.deepEqual([copy.x, copy.y], [10, 10]);
+  });
+
+  it('set a property only to a valid value', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    const bad = applyEdit(a.doc, { type: 'setParam', target: a.ref, key: 'resistance', value: -5 });
+    assert.equal(bad.error, 'bad-value');
+    assert.equal(bad.doc, a.doc);
+    const good = apply(a.doc, { type: 'setParam', target: a.ref, key: 'resistance', value: 4700 });
+    assert.equal(good.parts[0]!.params['resistance'], 4700);
+  });
+
+  it('rename a reference only to a free, single-word name', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    const b = addPart(a.doc, 'resistor', 20, 0);
+    assert.equal(
+      applyEdit(b.doc, { type: 'setRef', target: b.ref, ref: 'R1' }).error,
+      'duplicate-reference',
+    );
+    assert.equal(
+      applyEdit(b.doc, { type: 'setRef', target: b.ref, ref: '' }).error,
+      'bad-reference',
+    );
+    assert.equal(
+      applyEdit(b.doc, { type: 'setRef', target: b.ref, ref: 'R 3' }).error,
+      'bad-reference',
+    );
+    assert.equal(applyEdit(b.doc, { type: 'setRef', target: b.ref, ref: 'R1' }).doc, b.doc);
+    const same = applyEdit(b.doc, { type: 'setRef', target: b.ref, ref: 'R2' });
+    assert.equal(same.error, undefined);
+    assert.equal(
+      apply(b.doc, { type: 'setRef', target: b.ref, ref: 'RLOAD' }).parts[1]!.ref,
+      'RLOAD',
+    );
+  });
+
+  it('limit the number of parts', () => {
+    let d = fresh();
+    for (let i = 0; i < MAX_PARTS; i += 1)
+      d = apply(d, { type: 'add', objectType: 'resistor', x: i % 100, y: 0 });
+    assert.equal(
+      applyEdit(d, { type: 'add', objectType: 'resistor', x: 0, y: 0 }).error,
+      'too-many-parts',
+    );
+  });
+
+  it('change a board model, and refuse an unknown one', () => {
+    const d = apply(fresh(), { type: 'setBoardModel', id: 'b1', model: 'bb-830-split' });
+    assert.equal(d.boards[0]!.model, 'bb-830-split');
+    assert.equal(
+      applyEdit(d, { type: 'setBoardModel', id: 'b1', model: 'bb-9' }).error,
+      'unknown-model',
+    );
+    assert.equal(
+      applyEdit(d, { type: 'setBoardModel', id: 'zz', model: 'bb-400' }).error,
+      'unknown-object',
+    );
+  });
+
+  it('rename the bench and reset it to the start', () => {
+    const a = addPart(fresh(), 'resistor', 0, 0);
+    const named = apply(a.doc, { type: 'rename', name: '  Ohm  ' });
+    assert.equal(named.meta.name, 'Ohm');
+    assert.equal(applyEdit(named, { type: 'rename', name: '   ' }).error, 'bad-value');
+    const reset = apply(named, { type: 'reset', id: 'doc-2', now: NOW });
+    assert.equal(reset.parts.length, 0);
+    assert.equal(reset.id, 'doc-2');
+    assert.equal(reset.meta.name, 'Ohm');
+  });
+
+  it('are pure: the document passed in is never changed', () => {
+    const d = fresh();
+    const snapshot = JSON.stringify(d);
+    applyEdit(d, { type: 'add', objectType: 'resistor', x: 1, y: 1 });
+    applyEdit(d, { type: 'delete', targets: [{ kind: 'board', id: 'b1' }] });
+    assert.equal(JSON.stringify(d), snapshot);
+  });
+});
+
+describe('finding objects', () => {
+  it('hits the top-most object: a part on the board before the board', () => {
+    const a = addPart(fresh(), 'resistor', 0, 40);
+    assert.deepEqual(hitTest(a.doc, { x: 0, y: 40 }), a.ref);
+    assert.deepEqual(hitTest(a.doc, { x: 60, y: 40 }), { kind: 'board', id: 'b1' });
+    assert.equal(hitTest(a.doc, { x: 500, y: 300 }), undefined);
+  });
+
+  it('uses the rotated box', () => {
+    const a = addPart(fresh(), 'resistor', 300, 300);
+    // The resistor is 14 wide and 3.4 tall. Turned, it is 3.4 wide and 14 tall.
+    assert.deepEqual(hitTest(a.doc, { x: 300, y: 306 }), undefined);
+    const turned = apply(a.doc, { type: 'rotate', targets: [a.ref], delta: 90 });
+    assert.deepEqual(hitTest(turned, { x: 300, y: 306 }), a.ref);
+    const box = boundsOfRef(turned, a.ref)!;
+    assert.ok(Math.abs(box.w - 3.4) < 1e-9 && Math.abs(box.h - 14) < 1e-9);
+  });
+
+  it('finds the objects a rectangle meets', () => {
+    const a = addPart(fresh(), 'resistor', -300, -200);
+    const b = addPart(a.doc, 'led', -280, -200);
+    const found = objectsInRect(b.doc, { x: -310, y: -210, w: 40, h: 20 });
+    assert.equal(found.length, 2);
+    assert.ok(allRefs(b.doc).length === 3);
+    assert.deepEqual(objectsInRect(b.doc, { x: 100, y: 100, w: 5, h: 5 }), []);
+    assert.ok(findObject(b.doc, a.ref) !== undefined);
+  });
+});

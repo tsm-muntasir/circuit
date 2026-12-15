@@ -1,5 +1,7 @@
 import type {
   Folder,
+  LabSessionDetail,
+  LabSessionSummary,
   LessonProgress,
   Note,
   ProjectDetail,
@@ -12,6 +14,8 @@ import type {
 } from '@eee/schemas';
 import type {
   FolderRecord,
+  LabSessionRecord,
+  LabSessionSummaryRecord,
   LessonProgressRecord,
   NoteRecord,
   ProjectRecord,
@@ -126,4 +130,22 @@ export function toSessionDto(session: SessionView): SessionInfo {
     userAgent: session.userAgent,
     current: session.current,
   };
+}
+
+export function toLabSessionSummary(session: LabSessionSummaryRecord): LabSessionSummary {
+  return {
+    id: session.id,
+    name: session.name,
+    experimentSlug: session.experimentSlug,
+    mode: session.mode,
+    status: session.status,
+    revision: session.revision,
+    partCount: session.partCount,
+    createdAt: session.createdAt.toISOString(),
+    updatedAt: session.updatedAt.toISOString(),
+  };
+}
+
+export function toLabSessionDetail(session: LabSessionRecord): LabSessionDetail {
+  return { ...toLabSessionSummary(session), document: session.document };
 }

@@ -30,6 +30,8 @@ export const testConfig: AppConfig = {
   MAX_RUNS_PER_PROJECT: 50,
   MAX_RESULT_BYTES: 2_000_000,
   MAX_NOTES_PER_USER: 1000,
+  MAX_LAB_SESSIONS_PER_USER: 200,
+  VIRTUAL_LAB: true,
   AUTH_RESET_RATE_MAX: 1000,
   APP_URL: 'https://studio.example.com',
 };

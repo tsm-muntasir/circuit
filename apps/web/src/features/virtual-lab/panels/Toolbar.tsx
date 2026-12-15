@@ -1,0 +1,128 @@
+import { canRedo, canUndo } from '@eee/lab-core';
+import type { ReactNode } from 'react';
+import { useT } from '../../../i18n';
+import { useBenchStore } from '../state/benchStore';
+
+function ToolButton({
+  label,
+  icon,
+  onClick,
+  pressed,
+  disabled,
+  children,
+}: {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`btn btn-sm btn-outline-secondary${pressed === true ? ' active' : ''}`}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <i className={`bi bi-${icon}`} aria-hidden="true" />
+      {children}
+    </button>
+  );
+}
+
+/** Tool, history, edit and view controls. Every control has a text label for screen readers. */
+export function Toolbar({ children }: { children?: ReactNode }) {
+  const t = useT();
+  const history = useBenchStore((s) => s.history);
+  const tool = useBenchStore((s) => s.ui.tool);
+  const selection = useBenchStore((s) => s.ui.selection);
+  const zoom = useBenchStore((s) => s.ui.view.zoom);
+  const send = useBenchStore((s) => s.send);
+  const undo = useBenchStore((s) => s.undo);
+  const redo = useBenchStore((s) => s.redo);
+  const zoomBy = useBenchStore((s) => s.zoomBy);
+  const fit = useBenchStore((s) => s.fit);
+  const resetBench = useBenchStore((s) => s.resetBench);
+  const has = selection.length > 0;
+  const percent = Math.round(zoom * 100);
+
+  return (
+    <div className="vlab-toolbar panel" role="toolbar" aria-label={t('vlab.toolbar.label')}>
+      <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.tool')}>
+        <ToolButton
+          label={t('vlab.toolbar.select')}
+          icon="cursor"
+          pressed={tool === 'select'}
+          onClick={() => send({ type: 'setTool', tool: 'select' })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.pan')}
+          icon="arrows-move"
+          pressed={tool === 'pan'}
+          onClick={() => send({ type: 'setTool', tool: 'pan' })}
+        />
+      </div>
+      <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.history')}>
+        <ToolButton
+          label={t('vlab.toolbar.undo')}
+          icon="arrow-counterclockwise"
+          disabled={!canUndo(history)}
+          onClick={undo}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.redo')}
+          icon="arrow-clockwise"
+          disabled={!canRedo(history)}
+          onClick={redo}
+        />
+      </div>
+      <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.edit')}>
+        <ToolButton
+          label={t('vlab.toolbar.rotate')}
+          icon="arrow-repeat"
+          disabled={!has}
+          onClick={() => send({ type: 'key', key: 'r', shift: false, ctrl: false })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.duplicate')}
+          icon="copy"
+          disabled={!has}
+          onClick={() => send({ type: 'key', key: 'd', shift: false, ctrl: true })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.delete')}
+          icon="trash"
+          disabled={!has}
+          onClick={() => send({ type: 'key', key: 'Delete', shift: false, ctrl: false })}
+        />
+      </div>
+      <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.view')}>
+        <ToolButton label={t('vlab.toolbar.zoomOut')} icon="zoom-out" onClick={() => zoomBy(0.8)} />
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-secondary"
+          onClick={fit}
+          aria-label={t('vlab.toolbar.fit', { zoom: percent })}
+          title={t('vlab.toolbar.fitTitle')}
+        >
+          {percent}%
+        </button>
+        <ToolButton label={t('vlab.toolbar.zoomIn')} icon="zoom-in" onClick={() => zoomBy(1.25)} />
+      </div>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline-danger"
+        onClick={() => {
+          if (window.confirm(t('vlab.toolbar.resetConfirm'))) resetBench();
+        }}
+      >
+        <i className="bi bi-eraser" aria-hidden="true" /> {t('vlab.toolbar.reset')}
+      </button>
+      {children}
+    </div>
+  );
+}

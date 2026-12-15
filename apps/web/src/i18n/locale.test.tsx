@@ -38,7 +38,7 @@ describe('choosing a language', () => {
     const labels = within(nav as HTMLElement)
       .getAllByRole('link')
       .map((l) => l.textContent ?? '');
-    expect(labels).toHaveLength(9);
+    expect(labels).toHaveLength(10);
     for (const label of labels) {
       expect(label.startsWith('⟦')).toBe(true);
       expect(label).not.toMatch(/[A-Za-z]{2}/);

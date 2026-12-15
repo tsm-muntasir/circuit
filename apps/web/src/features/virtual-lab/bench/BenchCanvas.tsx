@@ -1,0 +1,298 @@
+import {
+  PITCH,
+  TABLE,
+  boundsOf,
+  defaultParams,
+  includesRef,
+  objectDef,
+  rectFromPoints,
+  screenToWorld,
+  snapPoint,
+  SNAP,
+} from '@eee/lab-core';
+import type { ObjectRef, Point } from '@eee/lab-core';
+import { useCallback, useEffect, useRef } from 'react';
+import type { DragEvent, KeyboardEvent, PointerEvent } from 'react';
+import { useT } from '../../../i18n';
+import { useBenchStore } from '../state/benchStore';
+import { InstrumentArt } from './art/InstrumentArt';
+import { PartArt } from './art/PartArt';
+import { BoardView, InstrumentView, PartView, RefLabel } from './ObjectView';
+
+/** What a tray item carries while it is dragged to the bench. */
+export const DRAG_TYPE = 'application/x-eee-vlab-object';
+
+/** The keys the bench handles itself, so that the browser does not also scroll the page or go back. */
+const HANDLED = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'Delete',
+  'Backspace',
+  'Enter',
+  'Escape',
+  'r',
+  'R',
+  'v',
+  'h',
+  '+',
+  '=',
+  '-',
+  '_',
+  '0',
+]);
+
+/**
+ * The bench: the table, the breadboard, the instruments and the parts, drawn as one SVG. The pointer and the keyboard
+ * are turned into events for the machine in lab-core, which decides what they mean (docs/virtual-lab/05 section 2.3).
+ * Positions here are in millimetres on the table; the view maps them to pixels.
+ */
+export function BenchCanvas() {
+  const t = useT();
+  const svgRef = useRef<SVGSVGElement>(null);
+  const spaceDown = useRef(false);
+  const doc = useBenchStore((s) => s.history.present);
+  const ui = useBenchStore((s) => s.ui);
+  const send = useBenchStore((s) => s.send);
+  const setCanvas = useBenchStore((s) => s.setCanvas);
+  const fit = useBenchStore((s) => s.fit);
+
+  // Track the canvas size, and fit the table to it the first time it has a size.
+  const fitted = useRef(false);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (el === null) return undefined;
+    const measure = (): void => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      setCanvas({ w: rect.width, h: rect.height });
+      if (!fitted.current) {
+        fitted.current = true;
+        fit();
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [setCanvas, fit]);
+
+  // The wheel must be able to cancel the page's own scrolling, which React's onWheel cannot.
+  useEffect(() => {
+    const el = svgRef.current;
+    if (el === null) return undefined;
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      send({
+        type: 'wheel',
+        client: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        deltaY: event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY,
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [send]);
+
+  const position = useCallback(
+    (event: { clientX: number; clientY: number }): { client: Point; world: Point } => {
+      const rect = svgRef.current!.getBoundingClientRect();
+      const client = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      return { client, world: screenToWorld(useBenchStore.getState().ui.view, client) };
+    },
+    [],
+  );
+
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>): void => {
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const p = position(event);
+    send({
+      type: 'pointerDown',
+      ...p,
+      button: event.button,
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey || event.metaKey,
+      space: spaceDown.current,
+    });
+  };
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>): void =>
+    send({ type: 'pointerMove', ...position(event) });
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>): void => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    send({ type: 'pointerUp', ...position(event) });
+  };
+
+  const onKeyDown = (event: KeyboardEvent<SVGSVGElement>): void => {
+    if (event.key === ' ') {
+      spaceDown.current = true;
+      event.preventDefault();
+      return;
+    }
+    const ctrl = event.ctrlKey || event.metaKey;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const handled = ctrl ? ['z', 'y', 'a', 'd'].includes(key) : HANDLED.has(event.key);
+    if (!handled) return;
+    event.preventDefault();
+    send({ type: 'key', key: event.key, shift: event.shiftKey, ctrl });
+  };
+  const onKeyUp = (event: KeyboardEvent<SVGSVGElement>): void => {
+    if (event.key === ' ') spaceDown.current = false;
+  };
+
+  const onDragOver = (event: DragEvent<SVGSVGElement>): void => {
+    if (event.dataTransfer.types.includes(DRAG_TYPE)) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  };
+  const onDrop = (event: DragEvent<SVGSVGElement>): void => {
+    const objectType = event.dataTransfer.getData(DRAG_TYPE);
+    if (objectType === '') return;
+    event.preventDefault();
+    send({ type: 'drop', objectType, world: position(event).world });
+    svgRef.current?.focus();
+  };
+
+  const { view, mode, selection } = ui;
+  const dragging = mode.kind === 'dragging' && mode.moved ? mode : null;
+  const offsetFor = (ref: ObjectRef): { dx: number; dy: number } =>
+    dragging !== null && includesRef(dragging.refs, ref)
+      ? { dx: dragging.dx, dy: dragging.dy }
+      : { dx: 0, dy: 0 };
+  const selected = (ref: ObjectRef): boolean => includesRef(selection, ref);
+
+  const armedDef = ui.armed === null ? undefined : objectDef(ui.armed);
+  const ghostAt = ui.pointer === null ? null : snapPoint(ui.pointer, SNAP);
+
+  return (
+    <>
+      <p id="vlab-canvas-help" className="visually-hidden">
+        {t('vlab.canvas.help')}
+      </p>
+      <svg
+        ref={svgRef}
+        className={`vlab-canvas${ui.armed !== null ? ' is-armed' : ''}${ui.tool === 'pan' ? ' is-pan' : ''}`}
+        role="application"
+        aria-label={t('vlab.canvas.label')}
+        aria-describedby="vlab-canvas-help"
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => send({ type: 'pointerLeave' })}
+        onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <defs>
+          <pattern id="vlab-grid" width={100} height={100} patternUnits="userSpaceOnUse">
+            <path d="M100 0H0V100" fill="none" className="vlab-grid-line" strokeWidth={0.3} />
+          </pattern>
+        </defs>
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`} aria-hidden="true">
+          <rect
+            x={TABLE.x}
+            y={TABLE.y}
+            width={TABLE.w}
+            height={TABLE.h}
+            rx={6}
+            className="vlab-table"
+          />
+          <rect
+            x={TABLE.x}
+            y={TABLE.y}
+            width={TABLE.w}
+            height={TABLE.h}
+            rx={6}
+            fill="url(#vlab-grid)"
+          />
+
+          {doc.boards.map((b) => (
+            <BoardView
+              key={b.id}
+              board={b}
+              selected={selected({ kind: 'board', id: b.id })}
+              {...offsetFor({ kind: 'board', id: b.id })}
+            />
+          ))}
+          {doc.instruments.map((i) => (
+            <InstrumentView
+              key={i.id}
+              instrument={i}
+              selected={selected({ kind: 'instrument', id: i.id })}
+              {...offsetFor({ kind: 'instrument', id: i.id })}
+            />
+          ))}
+          {doc.parts.map((p) => (
+            <PartView
+              key={p.id}
+              part={p}
+              selected={selected({ kind: 'part', id: p.id })}
+              {...offsetFor({ kind: 'part', id: p.id })}
+            />
+          ))}
+          {[...doc.instruments, ...doc.parts].map((o) => {
+            const def = objectDef(o.type);
+            if (def === undefined) return null;
+            const ref = { kind: def.kind, id: o.id } as ObjectRef;
+            const d = offsetFor(ref);
+            const box = boundsOf({ x: o.x + d.dx, y: o.y + d.dy }, o.rotation, def.size);
+            const size = def.kind === 'instrument' ? 6 : 2.4;
+            return (
+              <RefLabel
+                key={`l${o.id}`}
+                text={o.ref}
+                x={box.x + box.w / 2}
+                y={box.y - size * 0.5}
+                size={size}
+              />
+            );
+          })}
+
+          {ghostAt !== null && armedDef !== undefined && (
+            <g
+              transform={`translate(${ghostAt.x} ${ghostAt.y})`}
+              opacity={0.6}
+              pointerEvents="none"
+            >
+              {armedDef.kind === 'part' ? (
+                <PartArt type={armedDef.type} params={defaultParams(armedDef)} />
+              ) : (
+                <InstrumentArt type={armedDef.type} />
+              )}
+            </g>
+          )}
+
+          {mode.kind === 'marquee' &&
+            (() => {
+              const r = rectFromPoints(mode.start, mode.current);
+              return (
+                <rect
+                  className="vlab-marquee"
+                  x={r.x}
+                  y={r.y}
+                  width={r.w}
+                  height={r.h}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })()}
+
+          <circle
+            className="vlab-cursor"
+            cx={ui.cursor.x}
+            cy={ui.cursor.y}
+            r={PITCH}
+            vectorEffect="non-scaling-stroke"
+          />
+        </g>
+      </svg>
+    </>
+  );
+}

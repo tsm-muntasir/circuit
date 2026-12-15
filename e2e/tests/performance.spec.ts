@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { BENCH_STORAGE_KEY, bigBench } from './support/bigBench';
 import { bigCircuit } from './support/bigCircuit';
 
 /**
@@ -162,5 +163,59 @@ test.describe('editor performance with 500 components and 800 wires (NFR-4)', ()
       description: `median ${median} ms of ${timings.join(', ')}`,
     });
     expect(median).toBeLessThan(150);
+  });
+});
+
+/**
+ * The Virtual Lab bench with a full-size breadboard, the four instruments and 40 parts: panning and zooming stay at
+ * the same frame rate the Designer holds (docs/virtual-lab/01, VNFR-2).
+ */
+test.describe('Virtual Lab bench with 40 parts, 4 instruments and a full breadboard', () => {
+  test('panning and zooming stay smooth', async ({ page }) => {
+    const big = bigBench(40);
+    expect(big.parts).toBe(40);
+    await page.addInitScript(({ key, text }) => window.localStorage.setItem(key, text), {
+      key: BENCH_STORAGE_KEY,
+      text: JSON.stringify(big.document),
+    });
+    await page.goto('/virtual-lab');
+    const canvas = page.getByRole('application', { name: /Laboratory bench/ });
+    await expect(canvas).toBeVisible();
+    await page.getByRole('tab', { name: 'Objects' }).click();
+    await expect(
+      page.getByRole('table', { name: 'Objects on the bench' }).getByRole('button', { name: 'U8' }),
+    ).toBeVisible();
+    const box = (await canvas.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+
+    await page.getByRole('button', { name: 'Pan (H)' }).click();
+    await startFrameLog(page);
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (let i = 1; i <= 90; i += 1) await page.mouse.move(cx + i * 4, cy + i * 2);
+    for (let i = 90; i >= 0; i -= 1) await page.mouse.move(cx + i * 4, cy + i * 2);
+    await page.mouse.up();
+    const pan = await stopFrameLog(page);
+
+    await startFrameLog(page);
+    await page.mouse.move(cx, cy);
+    for (let i = 0; i < 25; i += 1) await page.mouse.wheel(0, -120);
+    for (let i = 0; i < 25; i += 1) await page.mouse.wheel(0, 120);
+    const zoom = await stopFrameLog(page);
+
+    console.log(show('bench pan ', pan));
+    console.log(show('bench zoom', zoom));
+    test
+      .info()
+      .annotations.push(
+        { type: 'bench-pan', description: show('pan', pan) },
+        { type: 'bench-zoom', description: show('zoom', zoom) },
+      );
+    for (const stats of [pan, zoom]) {
+      expect(stats.frames).toBeGreaterThan(20);
+      expect(stats.medianMs).toBeLessThan(34);
+      expect(stats.p95Ms).toBeLessThan(100);
+    }
   });
 });

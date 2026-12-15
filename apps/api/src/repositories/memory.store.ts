@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type {
   AuditRecord,
   FolderRecord,
+  LabSessionRecord,
+  LabSessionSummaryRecord,
   LessonProgressRecord,
   NoteRecord,
   OneTimeTokenRecord,
@@ -32,6 +34,7 @@ interface State {
   attempts: PracticeAttemptRecord[];
   runs: Map<string, RunRecord>;
   notes: Map<string, NoteRecord>;
+  labSessions: Map<string, LabSessionRecord>;
   favoriteComponents: Map<string, Set<string>>;
   favoriteTools: Map<string, Set<string>>;
   recentTools: Map<string, { useCount: number; lastUsedAt: Date }>;
@@ -53,6 +56,7 @@ function emptyState(): State {
     attempts: [],
     runs: new Map(),
     notes: new Map(),
+    labSessions: new Map(),
     favoriteComponents: new Map(),
     favoriteTools: new Map(),
     recentTools: new Map(),
@@ -65,6 +69,15 @@ const byUpdatedThenId = (a: ProjectRecord, b: ProjectRecord): number =>
   b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const byNameThenId = (a: ProjectRecord, b: ProjectRecord): number =>
   a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+const newestSaved = (a: LabSessionRecord, b: LabSessionRecord): number =>
+  b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+function toLabSummary(session: LabSessionRecord): LabSessionSummaryRecord {
+  const { document: _omitted, ...summary } = session;
+  void _omitted;
+  return structuredClone(summary);
+}
 
 const newestFirst = (a: RunRecord, b: RunRecord): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -537,6 +550,74 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
       count: async (userId) => [...state.notes.values()].filter((n) => n.userId === userId).length,
     },
 
+    labSessions: {
+      create: async (session) => {
+        const at = stamp();
+        const record: LabSessionRecord = {
+          id: randomUUID(),
+          ...copy(session),
+          status: 'in-progress',
+          revision: 1,
+          createdAt: at,
+          updatedAt: at,
+        };
+        state.labSessions.set(record.id, record);
+        return copy(record);
+      },
+      list: async (userId, filter) => {
+        const all = [...state.labSessions.values()]
+          .filter(
+            (x) =>
+              x.userId === userId &&
+              (filter.status === undefined || x.status === filter.status) &&
+              (filter.experimentSlug === undefined || x.experimentSlug === filter.experimentSlug),
+          )
+          .sort(newestSaved);
+        const start = (filter.page - 1) * filter.pageSize;
+        return {
+          data: all.slice(start, start + filter.pageSize).map(toLabSummary),
+          total: all.length,
+        };
+      },
+      get: async (userId, id) => {
+        const session = state.labSessions.get(id);
+        return session !== undefined && session.userId === userId ? copy(session) : null;
+      },
+      saveDocument: async (userId, id, expected, document, schemaVersion, partCount) => {
+        const session = state.labSessions.get(id);
+        if (session === undefined || session.userId !== userId) return { kind: 'not_found' };
+        if (session.revision !== expected)
+          return { kind: 'conflict', currentRevision: session.revision };
+        Object.assign(session, {
+          document: copy(document),
+          schemaVersion,
+          partCount,
+          revision: session.revision + 1,
+          updatedAt: stamp(),
+        });
+        return { kind: 'saved', session: copy(session) };
+      },
+      update: async (userId, id, patch) => {
+        const session = state.labSessions.get(id);
+        if (session === undefined || session.userId !== userId) return null;
+        Object.assign(session, patch, { updatedAt: stamp() });
+        return copy(session);
+      },
+      delete: async (userId, id) => {
+        const session = state.labSessions.get(id);
+        return session !== undefined && session.userId === userId
+          ? state.labSessions.delete(id)
+          : false;
+      },
+      count: async (userId) =>
+        [...state.labSessions.values()].filter((x) => x.userId === userId).length,
+      listAll: async (userId) =>
+        [...state.labSessions.values()]
+          .filter((x) => x.userId === userId)
+          .sort(newestSaved)
+          .map(copy),
+    },
+
     favorites: {
       listComponents: async (userId) => [...(state.favoriteComponents.get(userId) ?? [])].sort(),
       addComponent: async (userId, type) => {
@@ -593,6 +674,8 @@ export function createMemoryStore(now: () => Date = () => new Date()): Store {
           for (const [id, f] of state.folders) if (f.ownerId === u.id) state.folders.delete(id);
           for (const [id, t] of state.tokens) if (t.userId === u.id) state.tokens.delete(id);
           for (const [id, n] of state.notes) if (n.userId === u.id) state.notes.delete(id);
+          for (const [id, l] of state.labSessions)
+            if (l.userId === u.id) state.labSessions.delete(id);
           for (const key of [...state.progress.keys()])
             if (key.startsWith(`${u.id}/`)) state.progress.delete(key);
           state.attempts = state.attempts.filter((a) => a.userId !== u.id);

@@ -12,6 +12,7 @@ COPY apps/web/package.json apps/web/
 COPY packages/circuit-engine/package.json packages/circuit-engine/
 COPY packages/calculators/package.json packages/calculators/
 COPY packages/content/package.json packages/content/
+COPY packages/lab-core/package.json packages/lab-core/
 COPY packages/schemas/package.json packages/schemas/
 COPY apps/api/prisma apps/api/prisma
 COPY .env.example .env.example

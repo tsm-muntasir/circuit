@@ -104,7 +104,7 @@ test('a new project is named in a dialog, opens in the designer and saves to the
   await expect(page.getByText('E2E bridge').first()).toBeVisible();
 });
 
-test('the Simulation Lab plays an RC step: verified run, moving flow, pause, scrub and stop', async ({
+test('Run Playback plays an RC step: verified run, moving flow, pause, scrub and stop', async ({
   page,
 }) => {
   await page.goto('/simulation');
@@ -144,7 +144,7 @@ test('the Simulation Lab plays an RC step: verified run, moving flow, pause, scr
   await expect(capacitor).not.toContainText('4.9');
 });
 
-test('the Simulation Lab draws static arrows when the system asks for reduced motion', async ({
+test('Run Playback draws static arrows when the system asks for reduced motion', async ({
   browser,
 }) => {
   const context = await browser.newContext({ reducedMotion: 'reduce' });

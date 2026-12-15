@@ -8,7 +8,14 @@ import { hashPassword } from '../security/password';
 import { AppError } from '../utils/errors';
 import type { AuthService, RequestMeta, Session } from './auth.service';
 import { breachedPassword } from './breached';
-import { toFolderDto, toProgressDto, toProjectDetail, toUserDto, toVersionSummary } from './dto';
+import {
+  toFolderDto,
+  toLabSessionDetail,
+  toProgressDto,
+  toProjectDetail,
+  toUserDto,
+  toVersionSummary,
+} from './dto';
 
 const WRONG_PASSWORD = (field: string): AppError =>
   AppError.validation([{ path: field, message: 'This is not your current password.' }]);
@@ -87,14 +94,17 @@ export class AccountService {
 
   /** Everything stored about the user, as one JSON document (the right of access). The password hash is left out. */
   async exportData(user: UserRecord): Promise<Record<string, unknown>> {
-    const [projects, versions, folders, progress, attempts, audit] = await Promise.all([
-      this.store.projects.listAll(user.id),
-      this.store.versions.listAllForOwner(user.id),
-      this.store.folders.list(user.id),
-      this.store.learning.listProgress(user.id),
-      this.store.learning.listAttempts(user.id),
-      this.store.audit.listForUser(user.id),
-    ]);
+    const [projects, versions, folders, progress, attempts, audit, labSessions] = await Promise.all(
+      [
+        this.store.projects.listAll(user.id),
+        this.store.versions.listAllForOwner(user.id),
+        this.store.folders.list(user.id),
+        this.store.learning.listProgress(user.id),
+        this.store.learning.listAttempts(user.id),
+        this.store.audit.listForUser(user.id),
+        this.store.labSessions.listAll(user.id),
+      ],
+    );
     return {
       format: 'eee-circuit-studio/account-export',
       formatVersion: 1,
@@ -107,6 +117,7 @@ export class AccountService {
           .filter((v) => v.projectId === p.id)
           .map((v) => ({ ...toVersionSummary(v), document: v.document })),
       })),
+      labSessions: labSessions.map(toLabSessionDetail),
       learningProgress: progress.map(toProgressDto),
       practiceAttempts: attempts.map((a) => ({
         problemId: a.problemId,
