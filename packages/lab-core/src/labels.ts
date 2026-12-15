@@ -1,4 +1,5 @@
 import { findBreadboardModel, holeLabel, parseHoleLabel } from './breadboard.ts';
+import { objectDef } from './catalogue.ts';
 import type { BenchDocument, Seat } from './document.ts';
 
 /**
@@ -28,9 +29,33 @@ export function seatLabel(doc: BenchDocument, seat: Seat): string {
   }
 }
 
-/** The hole a typed name stands for, or undefined when it names no hole of the bench. */
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** What is written on the socket of a multimeter is `VΩ`, and its name in the file is `VOHM`. Both are understood. */
+const JACK_ALIAS: Record<string, string> = { vΩ: 'VOHM', vω: 'VOHM' };
+
+/**
+ * What a typed name stands for: a hole as printed on the board (`e12`, `T+5`, `b2:e12`), a jack as the reference of
+ * the instrument and the name of the socket (`PSU1.POS`, `DMM1.COM`), or a lead of a part (`R1.A`). Undefined when it
+ * names none of them on this bench.
+ */
 export function parseSeatLabel(doc: BenchDocument, text: string): Seat | undefined {
   const trimmed = text.trim();
+  const dot = trimmed.lastIndexOf('.');
+  if (dot > 0) {
+    const ref = trimmed.slice(0, dot).trim();
+    const raw = trimmed.slice(dot + 1).trim();
+    const name = JACK_ALIAS[raw.toLowerCase()] ?? raw;
+    const instrument = doc.instruments.find((i) => same(i.ref, ref));
+    const jack = objectDef(instrument?.type ?? '')?.terminals.find((t) => same(t.name, name));
+    if (instrument !== undefined && jack !== undefined)
+      return { kind: 'jack', instrumentId: instrument.id, jack: jack.name };
+    const part = doc.parts.find((p) => same(p.ref, ref));
+    const lead = objectDef(part?.type ?? '')?.terminals.find((t) => same(t.name, name));
+    if (part !== undefined && lead !== undefined)
+      return { kind: 'terminal', partId: part.id, terminal: lead.name };
+    return undefined;
+  }
   const colon = trimmed.indexOf(':');
   const board =
     colon === -1

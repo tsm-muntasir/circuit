@@ -9,3 +9,6 @@ export * from './interaction.ts';
 export * from './colourCode.ts';
 export * from './connectivity.ts';
 export * from './labels.ts';
+export * from './instruments.ts';
+export * from './netlist.ts';
+export * from './simulate.ts';

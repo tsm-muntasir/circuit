@@ -212,3 +212,92 @@ describe('seatings and wires in a bench document', () => {
     expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
   });
 });
+
+describe('bench document: instruments and their leads', () => {
+  const withLead = (): BenchDocument =>
+    bench(
+      { type: 'add', objectType: 'psu', x: -300, y: -200 },
+      {
+        type: 'addWire',
+        a: { kind: 'jack', instrumentId: 'i1', jack: 'POS' },
+        b: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+        colour: 'red',
+      },
+    );
+
+  it('accepts a lead from a socket to a hole, a clip on a lead, and the settings of an instrument', () => {
+    let doc = withLead();
+    expect(doc.wires[0]!.kind).toBe('banana');
+    doc = applyEdit(doc, {
+      type: 'setParam',
+      target: { kind: 'instrument', id: 'i1' },
+      key: 'voltage',
+      value: 12,
+    }).doc;
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
+    const clipped = bench(
+      { type: 'add', objectType: 'dmm', x: -100, y: -200 },
+      { type: 'add', objectType: 'resistor', x: 0, y: -100 },
+      {
+        type: 'addWire',
+        a: { kind: 'jack', instrumentId: 'i1', jack: 'COM' },
+        b: { kind: 'terminal', partId: 'p1', terminal: 'A' },
+        colour: 'black',
+      },
+    );
+    expect(clipped.wires[0]!.kind).toBe('alligator');
+    expect(benchDocumentSchema.safeParse(clipped).success).toBe(true);
+  });
+
+  it('still accepts an instrument saved with an empty panel, as in the first release', () => {
+    const doc = clone(bench({ type: 'add', objectType: 'dmm', x: 0, y: 0 }));
+    doc.instruments[0]!.panel = {};
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('refuses a setting the instrument does not have, or a value outside its range', () => {
+    const doc = clone(withLead());
+    doc.instruments[0]!.panel['voltage'] = 31;
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(false);
+    const unknown = clone(withLead());
+    unknown.instruments[0]!.panel['gain'] = 3;
+    expect(benchDocumentSchema.safeParse(unknown).success).toBe(false);
+    const meter = clone(bench({ type: 'add', objectType: 'dmm', x: 0, y: 0 }));
+    meter.instruments[0]!.panel['mode'] = 'vac';
+    expect(benchDocumentSchema.safeParse(meter).success).toBe(false);
+  });
+
+  it('refuses a lead on a socket or a lead that is not there, and a kind that its ends do not make', () => {
+    const noSocket = clone(withLead());
+    noSocket.wires[0]!.a = { kind: 'jack', instrumentId: 'i1', jack: 'NOPE' };
+    expect(benchDocumentSchema.safeParse(noSocket).success).toBe(false);
+    const noPart = clone(withLead());
+    noPart.wires[0]!.b = { kind: 'terminal', partId: 'p9', terminal: 'A' };
+    expect(benchDocumentSchema.safeParse(noPart).success).toBe(false);
+    const noLead = clone(
+      bench(
+        { type: 'add', objectType: 'psu', x: -300, y: -200 },
+        { type: 'add', objectType: 'resistor', x: 0, y: -100 },
+        {
+          type: 'addWire',
+          a: { kind: 'jack', instrumentId: 'i1', jack: 'POS' },
+          b: { kind: 'terminal', partId: 'p1', terminal: 'A' },
+          colour: 'red',
+        },
+      ),
+    );
+    (noLead.wires[0]!.b as { terminal: string }).terminal = 'Z';
+    expect(benchDocumentSchema.safeParse(noLead).success).toBe(false);
+    const kind = clone(withLead());
+    kind.wires[0]!.kind = 'mm';
+    expect(benchDocumentSchema.safeParse(kind).success).toBe(false);
+  });
+
+  it('allows a lead up to 1.5 m and a jumper only to 30 cm', () => {
+    const lead = clone(withLead());
+    lead.wires[0]!.length = 1500;
+    expect(benchDocumentSchema.safeParse(lead).success).toBe(true);
+    lead.wires[0]!.length = 1600;
+    expect(benchDocumentSchema.safeParse(lead).success).toBe(false);
+  });
+});

@@ -13,7 +13,7 @@ import type { BenchDocument, ObjectRef, Seat } from './document.ts';
  */
 
 export type EdgeKind =
-  'lead-in-hole' | 'wire-in-hole' | 'wire-body' | 'wire-on-terminal' | 'wire-on-jack';
+  'lead-in-hole' | 'wire-in-hole' | 'wire-body' | 'wire-on-terminal' | 'wire-on-jack' | 'earth';
 
 export interface Edge {
   a: string;
@@ -31,6 +31,8 @@ export const terminalVertex = (partId: string, terminal: string): string =>
   `term:${partId}.${terminal}`;
 export const jackVertex = (instrumentId: string, jack: string): string =>
   `jack:${instrumentId}.${jack}`;
+/** The earth of the bench. */
+export const EARTH_VERTEX = 'earth';
 export const wireEndVertex = (wireId: string, end: 'a' | 'b'): string => `wend:${wireId}.${end}`;
 
 /** The vertex a seat puts a wire end on, or undefined for a free end (nothing) or a seat that does not exist. */
@@ -99,6 +101,14 @@ export function buildGraph(doc: BenchDocument): Graph {
       if (on !== undefined) link(end, on.vertex, on.kind);
     }
   }
+
+  // The earth of the bench is one conductor: every earthed jack that has something on it is tied to it.
+  for (const instrument of doc.instruments) {
+    for (const jack of objectDef(instrument.type)?.terminals ?? []) {
+      const vertex = jackVertex(instrument.id, jack.name);
+      if (jack.earth === true && vertices.has(vertex)) link(vertex, EARTH_VERTEX, 'earth');
+    }
+  }
   return { vertices, edges };
 }
 
@@ -141,8 +151,12 @@ export interface Net {
   id: string;
   vertices: string[];
   terminals: { partId: string; terminal: string }[];
+  /** The jacks of instruments that have a plug in them. */
+  jacks: { instrumentId: string; jack: string }[];
   strips: { boardId: string; strip: string }[];
   wires: string[];
+  /** Whether the net is the earth of the bench. */
+  earth: boolean;
 }
 
 export interface NetResolution {
@@ -170,7 +184,15 @@ export function resolveNets(doc: BenchDocument): NetResolution {
   const netOf = new Map<string, string>();
   const nets: Net[] = ordered.map((vertices, i) => {
     const id = `n${i + 1}`;
-    const net: Net = { id, vertices, terminals: [], strips: [], wires: [] };
+    const net: Net = {
+      id,
+      vertices,
+      terminals: [],
+      jacks: [],
+      strips: [],
+      wires: [],
+      earth: vertices.includes(EARTH_VERTEX),
+    };
     const wires = new Set<string>();
     for (const v of vertices) {
       netOf.set(v, id);
@@ -180,6 +202,11 @@ export function resolveNets(doc: BenchDocument): NetResolution {
           v.slice(v.lastIndexOf('.') + 1),
         ];
         net.terminals.push({ partId, terminal });
+      } else if (v.startsWith('jack:')) {
+        net.jacks.push({
+          instrumentId: v.slice(5, v.lastIndexOf('.')),
+          jack: v.slice(v.lastIndexOf('.') + 1),
+        });
       } else if (v.startsWith('strip:')) {
         const rest = v.slice(6);
         const slash = rest.indexOf('/');
@@ -238,7 +265,8 @@ export type FindingCode =
   | 'WIRE_END_FREE'
   | 'WIRE_REDUNDANT'
   | 'PART_NOT_SEATED'
-  | 'HOLE_CONFLICT';
+  | 'HOLE_CONFLICT'
+  | 'PROBE_OPEN';
 
 export interface Finding {
   code: FindingCode;
@@ -288,8 +316,10 @@ export function structuralFindings(doc: BenchDocument, res: NetResolution): Find
   for (const wire of doc.wires) {
     const free = [wire.a, wire.b].some((s) => s.kind === 'free');
     if (free) {
+      // A lead from an instrument with its tip on nothing is a probe that touches nothing.
+      const probe = [wire.a, wire.b].some((x) => x.kind === 'jack');
       out.push({
-        code: 'WIRE_END_FREE',
+        code: probe ? 'PROBE_OPEN' : 'WIRE_END_FREE',
         severity: 'warning',
         objects: [{ kind: 'wire', id: wire.id }],
         params: { id: wire.id },

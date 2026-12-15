@@ -614,3 +614,57 @@ describe('showing nets', () => {
     assert.equal(new Set(shown.map((h) => h.group)).size, MAX_HIGHLIGHTED_NETS);
   });
 });
+
+describe('instruments in the graph', () => {
+  const jack = (instrumentId: string, name: string): Seat => ({
+    kind: 'jack',
+    instrumentId,
+    jack: name,
+  });
+
+  it('a lead from a socket to a hole puts the socket in the net of the strip', () => {
+    let doc = createBench('d', 'T', NOW);
+    doc = apply(doc, { type: 'add', objectType: 'psu', x: -300, y: -200 });
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'POS'), b: hole('t/10/a'), colour: 'red' });
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'NEG'), b: hole('t/10/e'), colour: 'black' });
+    const res = resolveNets(doc);
+    assert.equal(res.netOf.get('jack:i1.POS'), res.netOf.get('jack:i1.NEG'));
+    assert.equal(netOfHole(doc, res, 'b1', 't/10/c')?.jacks.length, 2);
+    assert.ok(connected(doc, res, jack('i1', 'POS'), hole('t/10/b')));
+  });
+
+  it('every earthed socket with a lead on it is one conductor with the earth of the bench', () => {
+    let doc = createBench('d', 'T', NOW);
+    doc = apply(doc, { type: 'add', objectType: 'psu', x: -300, y: -200 });
+    doc = apply(doc, {
+      type: 'addWire',
+      a: jack('i1', 'EARTH'),
+      b: hole('t/10/a'),
+      colour: 'green',
+    });
+    const res = resolveNets(doc);
+    const net = netOfHole(doc, res, 'b1', 't/10/a');
+    assert.equal(net?.earth, true);
+    // Without a lead on the socket there is no earth in the graph at all.
+    const bare = resolveNets(
+      apply(createBench('d', 'T', NOW), { type: 'add', objectType: 'psu', x: 0, y: 0 }),
+    );
+    assert.equal(bare.nets.length, 0);
+  });
+
+  it('a lead with its tip on nothing is a probe that touches nothing, not a loose wire', () => {
+    let doc = createBench('d', 'T', NOW);
+    doc = apply(doc, { type: 'add', objectType: 'dmm', x: -300, y: -200 });
+    doc = apply(doc, {
+      type: 'addWire',
+      a: jack('i1', 'VOHM'),
+      b: { kind: 'free', x: 0, y: -100 },
+      colour: 'red',
+    });
+    const found = structuralFindings(doc, resolveNets(doc));
+    assert.deepEqual(
+      found.map((f) => f.code),
+      ['PROBE_OPEN'],
+    );
+  });
+});

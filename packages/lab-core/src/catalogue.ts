@@ -39,6 +39,8 @@ export interface TerminalDef {
   name: string;
   /** Where the lead enters a hole, or the jack sits, in the object's own frame (origin at its centre). */
   at: Point;
+  /** A jack tied to the earth of the bench: every such jack on the bench is one conductor (docs/virtual-lab/04 section 5). */
+  earth?: boolean;
 }
 
 export type ParamDef =
@@ -61,7 +63,22 @@ export interface ObjectDef {
   seatable: boolean;
 }
 
+/** The limits of the bench supply (docs/virtual-lab/03 section 1.2). */
+export const PSU_SPEC = { maxVoltage: 30, maxCurrent: 3 } as const;
+
+/** What the multimeter selector offers in this release. AC and the diode test come with the phases that need them. */
+export const DMM_MODES = ['off', 'vdc', 'madc', 'adc', 'ohm', 'cont'] as const;
+export type DmmMode = (typeof DMM_MODES)[number];
+/** `auto`, or the position of the range in the list of the mode (see `instruments.ts`). */
+export const DMM_RANGE_CHOICES = ['auto', '0', '1', '2', '3', '4', '5'] as const;
+export const FUSE_STATES = ['ok', 'blown'] as const;
+
 const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
+const earthJack = (name: string, x: number, y: number): TerminalDef => ({
+  name,
+  at: { x, y },
+  earth: true,
+});
 
 const dip = (pins: number): TerminalDef[] => {
   const perRow = pins / 2;
@@ -234,8 +251,13 @@ const DEFS: readonly ObjectDef[] = [
     category: 'instrument',
     refPrefix: 'PSU',
     size: { w: 230, h: 105 },
-    terminals: [t('POS', 70, 35), t('NEG', 90, 35), t('EARTH', 50, 35)],
-    params: [],
+    terminals: [t('POS', 70, 35), t('NEG', 90, 35), earthJack('EARTH', 50, 35)],
+    params: [
+      { key: 'power', kind: 'boolean', default: false },
+      { key: 'output', kind: 'boolean', default: false },
+      number('voltage', 'V', 5, 0, PSU_SPEC.maxVoltage),
+      number('currentLimit', 'A', 1, 0, PSU_SPEC.maxCurrent),
+    ],
     modelPhase: 4,
     seatable: false,
   },
@@ -246,7 +268,12 @@ const DEFS: readonly ObjectDef[] = [
     refPrefix: 'DMM',
     size: { w: 90, h: 175 },
     terminals: [t('10A', -17, 52), t('MA', 17, 52), t('COM', -17, 76), t('VOHM', 17, 76)],
-    params: [],
+    params: [
+      { key: 'mode', kind: 'choice', default: 'vdc', choices: DMM_MODES },
+      { key: 'range', kind: 'choice', default: 'auto', choices: DMM_RANGE_CHOICES },
+      { key: 'fuseMa', kind: 'choice', default: 'ok', choices: FUSE_STATES },
+      { key: 'fuseA', kind: 'choice', default: 'ok', choices: FUSE_STATES },
+    ],
     modelPhase: 4,
     seatable: false,
   },

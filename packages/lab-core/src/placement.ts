@@ -18,6 +18,8 @@ export const CAPTURE = PITCH * 1.2;
 const EXACT = 0.02;
 
 export const WIRE_LENGTHS: readonly number[] = [50, 100, 150, 200, 300];
+/** The test leads of the instruments: banana plug on one end, a pin or a clip on the other. */
+export const LEAD_LENGTHS: readonly number[] = [250, 500, 750, 1000, 1500];
 
 export function boardModelOf(board: PlacedBoard): BreadboardModel | undefined {
   return findBreadboardModel(board.model);
@@ -223,6 +225,56 @@ export function seatPoint(doc: BenchDocument, seat: Seat): Point | undefined {
   }
 }
 
+/** What a pointer is over that a wire end can go on: a jack, a lead of a part, or a free hole of a board. */
+export interface SeatHit {
+  seat: Seat;
+  point: Point;
+}
+
+/** A jack is bigger than a hole: it is a socket for a plug. */
+export const JACK_RADIUS = 3.2;
+
+/**
+ * The seat under a point. A jack comes first. Between a lead of a part and a hole, the nearer wins, and a lead wins a
+ * tie: a hole with a lead in it cannot take a pin, so a click there clips the lead.
+ */
+export function seatAt(
+  doc: BenchDocument,
+  world: Point,
+  radius: number = PITCH / 2,
+): SeatHit | undefined {
+  let jack: (SeatHit & { d: number }) | undefined;
+  for (const instrument of doc.instruments) {
+    for (const t of objectDef(instrument.type)?.terminals ?? []) {
+      const point = toWorld({ x: instrument.x, y: instrument.y }, instrument.rotation, t.at);
+      const d = distance(point, world);
+      if (d <= Math.max(JACK_RADIUS, radius) && (jack === undefined || d < jack.d))
+        jack = { seat: { kind: 'jack', instrumentId: instrument.id, jack: t.name }, point, d };
+    }
+  }
+  if (jack !== undefined) return { seat: jack.seat, point: jack.point };
+
+  let lead: (SeatHit & { d: number }) | undefined;
+  for (let i = doc.parts.length - 1; i >= 0; i -= 1) {
+    const part = doc.parts[i]!;
+    for (const [terminal, point] of Object.entries(leadWorld(part))) {
+      const d = distance(point, world);
+      if (d <= radius && (lead === undefined || d < lead.d))
+        lead = { seat: { kind: 'terminal', partId: part.id, terminal }, point, d };
+    }
+  }
+  const hole = holeAt(doc, world, radius);
+  if (hole === undefined)
+    return lead === undefined ? undefined : { seat: lead.seat, point: lead.point };
+  const holeHit: SeatHit = {
+    seat: { kind: 'hole', boardId: hole.boardId, hole: hole.hole },
+    point: hole.point,
+  };
+  if (lead !== undefined && lead.d <= distance(hole.point, world) + 1e-6)
+    return { seat: lead.seat, point: lead.point };
+  return holeHit;
+}
+
 const ARC_SAMPLES = 12;
 
 /**
@@ -263,9 +315,13 @@ export function polylineLength(points: readonly Point[]): number {
   return total;
 }
 
-/** The smallest wire in the tray that is long enough, or undefined when none is. */
-export function wireLengthFor(length: number): number | undefined {
-  return WIRE_LENGTHS.find((l) => l >= length);
+/** The lengths a kind of wire comes in: jumpers are short, the leads of an instrument are long. */
+export const lengthsOf = (kind: string): readonly number[] =>
+  kind === 'mm' ? WIRE_LENGTHS : LEAD_LENGTHS;
+
+/** The smallest wire of this kind in the tray that is long enough, or undefined when none is. */
+export function wireLengthFor(length: number, kind: string = 'mm'): number | undefined {
+  return lengthsOf(kind).find((l) => l >= length);
 }
 
 /** The distance from a point to the nearest point of a line of points. */

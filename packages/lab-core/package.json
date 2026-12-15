@@ -2,7 +2,7 @@
   "name": "@eee/lab-core",
   "version": "0.0.1",
   "private": true,
-  "description": "The Virtual Lab's pure logic: breadboard geometry and models, the bench document and its commands, history. No DOM, no framework.",
+  "description": "The Virtual Lab's pure logic: breadboard geometry and models, the bench document and its commands, history, and the bench compiled to a netlist for the circuit engine. No DOM, no framework.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,6 +11,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@eee/circuit-engine": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.0.0"

@@ -11,8 +11,10 @@ import {
   findBreadboardModel,
   isInstrumentType,
   isPartType,
+  lengthsOf,
   objectDef,
   parseHoleId,
+  wireKindOf,
 } from '@eee/lab-core';
 import type { BenchDocument } from '@eee/lab-core';
 import { z } from 'zod';
@@ -147,9 +149,11 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
         if (refs.has(o.ref)) problem([name, i, 'ref'], 'Every reference must be different.');
         refs.add(o.ref);
         for (const [key, value] of Object.entries(o.params ?? o.panel ?? {})) {
-          // Instrument panels have no properties yet; they are checked when the instruments get behaviour.
-          if (name === 'parts' && checkParam(def, key, value) === undefined) {
-            problem([name, i, 'params', key], 'Not a valid value for this property.');
+          if (checkParam(def, key, value) === undefined) {
+            problem(
+              [name, i, name === 'parts' ? 'params' : 'panel', key],
+              'Not a valid value for this property.',
+            );
           }
         }
       });
@@ -204,7 +208,8 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
     doc.wires.forEach((w, i) => {
       if (w.a.kind === 'free' && w.b.kind === 'free')
         problem(['wires', i], 'A wire needs one end in something.');
-      if (w.length > 300) problem(['wires', i, 'length'], 'No wire is that long.');
+      if (w.length > Math.max(...lengthsOf(w.kind)))
+        problem(['wires', i, 'length'], 'No wire is that long.');
       for (const end of ['a', 'b'] as const) {
         const seat = w[end];
         const path = ['wires', i, end];
@@ -215,13 +220,20 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
             problem([...path, 'hole'], 'There is no such hole.');
           else claim(seat.boardId, seat.hole, w.id, [...path, 'hole']);
         } else if (seat.kind === 'terminal') {
-          if (!doc.parts.some((p) => p.id === seat.partId))
-            problem([...path, 'partId'], 'There is no such part.');
+          const owner = doc.parts.find((p) => p.id === seat.partId);
+          if (owner === undefined) problem([...path, 'partId'], 'There is no such part.');
+          else if (!objectDef(owner.type)?.terminals.some((t) => t.name === seat.terminal))
+            problem([...path, 'terminal'], 'The part has no such lead.');
         } else if (seat.kind === 'jack') {
-          if (!doc.instruments.some((x) => x.id === seat.instrumentId))
+          const owner = doc.instruments.find((x) => x.id === seat.instrumentId);
+          if (owner === undefined)
             problem([...path, 'instrumentId'], 'There is no such instrument.');
+          else if (!objectDef(owner.type)?.terminals.some((t) => t.name === seat.jack))
+            problem([...path, 'jack'], 'The instrument has no such socket.');
         }
       }
+      if (w.kind !== wireKindOf(w.a, w.b))
+        problem(['wires', i, 'kind'], 'The kind of a wire follows from what its ends are in.');
     });
   });
 

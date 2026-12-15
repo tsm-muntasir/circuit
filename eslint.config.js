@@ -97,9 +97,9 @@ export default tseslint.config(
               message: 'lab-core must stay pure: no Node, DOM or framework imports.',
             },
             {
-              group: ['@eee/*'],
+              group: ['@eee/*', '!@eee/circuit-engine'],
               message:
-                'lab-core imports no other workspace package yet. It will import the circuit engine when the bench is compiled to a netlist (Phase 5).',
+                'lab-core imports no workspace package except the circuit engine, which it compiles the bench for.',
             },
           ],
         },

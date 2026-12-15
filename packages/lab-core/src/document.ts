@@ -8,6 +8,7 @@ import {
   distanceToPolyline,
   holeWorld,
   isOccupied,
+  lengthsOf,
   occupiedHoles,
   polylineBounds,
   polylineLength,
@@ -412,20 +413,78 @@ function checkWireSeat(
       if (model === undefined || parseHoleId(model, seat.hole) === undefined) return 'bad-seat';
       return isOccupied(used, seat.boardId, seat.hole) ? 'hole-occupied' : undefined;
     }
-    // Instruments and part terminals take wires from Phase 4.
-    default:
-      return 'bad-seat';
+    case 'terminal': {
+      // A clip on a lead. It does not use a hole, so any number of clips can be on one lead.
+      const part = doc.parts.find((p) => p.id === seat.partId);
+      return objectDef(part?.type ?? '')?.terminals.some((t) => t.name === seat.terminal) === true
+        ? undefined
+        : 'bad-seat';
+    }
+    case 'jack': {
+      // A binding post or a socket takes a plug. Posts take more than one, as real ones do.
+      const instrument = doc.instruments.find((i) => i.id === seat.instrumentId);
+      return objectDef(instrument?.type ?? '')?.terminals.some((t) => t.name === seat.jack) === true
+        ? undefined
+        : 'bad-seat';
+    }
   }
 }
 
 function sameSeat(a: Seat, b: Seat): boolean {
-  return a.kind === 'hole' && b.kind === 'hole' && a.boardId === b.boardId && a.hole === b.hole;
+  switch (a.kind) {
+    case 'hole':
+      return b.kind === 'hole' && a.boardId === b.boardId && a.hole === b.hole;
+    case 'terminal':
+      return b.kind === 'terminal' && a.partId === b.partId && a.terminal === b.terminal;
+    case 'jack':
+      return b.kind === 'jack' && a.instrumentId === b.instrumentId && a.jack === b.jack;
+    case 'free':
+      return false;
+  }
 }
 
-function sizedWire(doc: BenchDocument, wire: Wire): Wire | undefined {
-  const length = polylineLength(wirePolyline(doc, wire));
-  const standard = wireLengthFor(length);
-  return standard === undefined ? undefined : { ...wire, length: standard };
+/**
+ * What kind of wire joins two seats. A clip on a lead makes it an alligator lead, a plug in an instrument's jack a
+ * banana lead, and two holes a jumper. A loose end does not change what the other end is.
+ */
+export function wireKindOf(a: Seat, b: Seat): Wire['kind'] {
+  const kinds = [a.kind, b.kind];
+  if (kinds.includes('terminal')) return 'alligator';
+  if (kinds.includes('jack')) return 'banana';
+  return 'mm';
+}
+
+/**
+ * The wire with its kind and its length set from its ends: the smallest length of its kind that reaches. With
+ * `keep`, a wire that is already long enough stays as long as it is, since a lead does not get shorter.
+ */
+function sizedWire(doc: BenchDocument, wire: Wire, keep = false): Wire | undefined {
+  const kind = wireKindOf(wire.a, wire.b);
+  const needed = wireLengthFor(polylineLength(wirePolyline(doc, wire)), kind);
+  if (needed === undefined) return undefined;
+  const stays = keep && wire.kind === kind && lengthsOf(kind).includes(wire.length);
+  return { ...wire, kind, length: stays ? Math.max(wire.length, needed) : needed };
+}
+
+/**
+ * After things moved, a wire that now has to reach further needs a longer one. When there is none, the move cannot be
+ * made. A wire that was already stretched before the move does not stop moves that do not stretch it more.
+ */
+function regrownWires(before: BenchDocument, after: BenchDocument): Wire[] | undefined {
+  const out: Wire[] = [];
+  for (const wire of after.wires) {
+    const was = before.wires.find((w) => w.id === wire.id);
+    const now = polylineLength(wirePolyline(after, wire));
+    const earlier = was === undefined ? 0 : polylineLength(wirePolyline(before, was));
+    if (now <= wire.length || now <= earlier + 1e-6) {
+      out.push(wire);
+      continue;
+    }
+    const grown = sizedWire(after, wire, true);
+    if (grown === undefined) return undefined;
+    out.push(grown);
+  }
+  return out;
 }
 
 /**
@@ -468,7 +527,7 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         x: at.x,
         y: at.y,
         rotation,
-        panel: {},
+        panel: defaultParams(def),
       };
       return done({ ...doc, instruments: [...doc.instruments, instrument] }, [
         { kind: 'instrument', id: instrument.id },
@@ -530,7 +589,8 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
           next = reseat(next, p, notices);
         }
       }
-      return done(next);
+      const wires = regrownWires(doc, next);
+      return wires === undefined ? refuse(doc, 'wire-too-long') : done({ ...next, wires });
     }
 
     case 'setPosition': {
@@ -593,7 +653,8 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
           next = reseat(next, p, notices);
         }
       }
-      return done(next);
+      const wires = regrownWires(doc, next);
+      return wires === undefined ? refuse(doc, 'wire-too-long') : done({ ...next, wires });
     }
 
     case 'delete': {
@@ -620,7 +681,11 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         instruments: doc.instruments.filter((o) => !has('instrument', o.id)),
         wires: doc.wires
           .filter((w) => !has('wire', w.id))
-          .map((w) => ({ ...w, a: freed(w.a), b: freed(w.b) })),
+          .map((w) => {
+            const a = freed(w.a);
+            const b = freed(w.b);
+            return { ...w, a, b, kind: wireKindOf(a, b) };
+          }),
       });
     }
 
@@ -681,6 +746,20 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
     }
 
     case 'setParam': {
+      if (edit.target.kind === 'instrument') {
+        const instrument = doc.instruments.find((i) => i.id === edit.target.id);
+        if (instrument === undefined) return refuse(doc, 'unknown-object');
+        const panelDef = objectDef(instrument.type);
+        const panelValue =
+          panelDef === undefined ? undefined : checkParam(panelDef, edit.key, edit.value);
+        if (panelValue === undefined) return refuse(doc, 'bad-value');
+        return done({
+          ...doc,
+          instruments: doc.instruments.map((i) =>
+            i.id === instrument.id ? { ...i, panel: { ...i.panel, [edit.key]: panelValue } } : i,
+          ),
+        });
+      }
       if (edit.target.kind !== 'part') return refuse(doc, 'unknown-object');
       const part = doc.parts.find((p) => p.id === edit.target.id);
       if (part === undefined) return refuse(doc, 'unknown-object');
@@ -762,7 +841,7 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
       if (bad !== undefined) return refuse(doc, bad);
       const wire = sizedWire(doc, {
         id: nextId(doc, 'w'),
-        kind: 'mm',
+        kind: wireKindOf(edit.a, edit.b),
         colour: edit.colour,
         length: 0,
         a: edit.a,

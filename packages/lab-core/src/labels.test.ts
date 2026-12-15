@@ -55,3 +55,41 @@ describe('seat labels', () => {
     }
   });
 });
+
+describe('jacks and leads by name', () => {
+  it('reads an instrument and a socket, and a part and a lead, in any case', () => {
+    let doc = createBench('d', 'T', '2026-12-15T00:00:00.000Z');
+    doc = applyEdit(doc, { type: 'add', objectType: 'psu', x: -400, y: -250 }).doc;
+    doc = applyEdit(doc, { type: 'add', objectType: 'dmm', x: -150, y: -250 }).doc;
+    doc = applyEdit(doc, { type: 'add', objectType: 'resistor', x: -400, y: -100 }).doc;
+    assert.deepEqual(parseSeatLabel(doc, 'PSU1.POS'), {
+      kind: 'jack',
+      instrumentId: 'i1',
+      jack: 'POS',
+    });
+    assert.deepEqual(parseSeatLabel(doc, ' dmm1.com '), {
+      kind: 'jack',
+      instrumentId: 'i2',
+      jack: 'COM',
+    });
+    assert.deepEqual(parseSeatLabel(doc, 'DMM1.VΩ'), {
+      kind: 'jack',
+      instrumentId: 'i2',
+      jack: 'VOHM',
+    });
+    assert.deepEqual(parseSeatLabel(doc, 'r1.b'), {
+      kind: 'terminal',
+      partId: 'p1',
+      terminal: 'B',
+    });
+    assert.equal(parseSeatLabel(doc, 'PSU1.NOPE'), undefined);
+    assert.equal(parseSeatLabel(doc, 'X9.A'), undefined);
+  });
+
+  it('writes what it reads', () => {
+    let doc = createBench('d', 'T', '2026-12-15T00:00:00.000Z');
+    doc = applyEdit(doc, { type: 'add', objectType: 'dmm', x: -150, y: -250 }).doc;
+    const seat = { kind: 'jack', instrumentId: 'i1', jack: 'MA' } as const;
+    assert.deepEqual(parseSeatLabel(doc, seatLabel(doc, seat)), seat);
+  });
+});

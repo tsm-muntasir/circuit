@@ -1,0 +1,569 @@
+import { GROUND_NODE, solveDC } from '@eee/circuit-engine';
+import type { Circuit, DCResult, DCSolved, Diagnostic, Element } from '@eee/circuit-engine';
+import { objectDef } from './catalogue.ts';
+import { EARTH_VERTEX, jackVertex, terminalVertex } from './connectivity.ts';
+import type { NetResolution } from './connectivity.ts';
+import type { BenchDocument, PlacedInstrument, PlacedPart } from './document.ts';
+import { DMM_MODEL, PSU_MODEL, dmmPanel, ohmTestCurrent, psuPanel } from './instruments.ts';
+
+/**
+ * The bench as a netlist (docs/virtual-lab/04 sections 4 and 5), and the solve of each island of it. Pure: a bench,
+ * its nets and a state in, circuits and their solutions out. The state holds what the instruments decided while
+ * settling (a supply limiting, a fuse blown, a range chosen), and `simulate.ts` owns it.
+ */
+
+/** What is decided while the bench settles. */
+export interface SimState {
+  /** The fuses that are open: `instrumentId:fuseMa` or `instrumentId:fuseA`. */
+  blown: ReadonlySet<string>;
+  /** Supplies in constant-current mode. */
+  limiting: ReadonlySet<string>;
+  /** The range chosen by auto-range, by multimeter. It only goes up while settling. */
+  range: ReadonlyMap<string, number>;
+}
+
+export const fuseKey = (instrumentId: string, fuse: 'fuseMa' | 'fuseA'): string =>
+  `${instrumentId}:${fuse}`;
+
+export interface Owner {
+  kind: 'part' | 'instrument';
+  id: string;
+}
+
+export interface SimElement {
+  element: Element;
+  owner: Owner;
+}
+
+/** Where the jacks of a multimeter are, as nodes, and what its elements are called. */
+export interface MeterWiring {
+  vohm: string;
+  com: string;
+  ma: string;
+  a10: string;
+  plugged: { vohm: boolean; com: boolean; ma: boolean; a10: boolean };
+  /** The ids of the elements it put in the netlist, when it did. */
+  inputResistance?: string;
+  shuntMa?: string;
+  shuntA?: string;
+  testSource?: string;
+  /** Resistance modes: why there is no test source. */
+  ohm?: 'ready' | 'open' | 'energised';
+}
+
+export interface PsuWiring {
+  pos: string;
+  neg: string;
+  internal: string;
+  /** Whether it is driving, and in which mode. */
+  active: boolean;
+  limiting: boolean;
+  /** The two posts are on one conductor. */
+  shorted: boolean;
+}
+
+export interface Compiled {
+  elements: SimElement[];
+  meters: Map<string, MeterWiring>;
+  supplies: Map<string, PsuWiring>;
+  /** Parts that are in the circuit but have no model yet. */
+  notModelled: PlacedPart[];
+}
+
+export interface CompileOptions {
+  /** Leave out the shunt of these multimeters, to see what the points would be without them. */
+  withoutShunt?: ReadonlySet<string>;
+}
+
+/** Part types that have a DC model in this release. */
+const MODELLED = new Set([
+  'resistor',
+  'potentiometer',
+  'capacitor',
+  'capacitor-electrolytic',
+  'inductor',
+  'switch',
+  'battery-9v',
+]);
+export const isModelled = (type: string): boolean => MODELLED.has(type);
+
+/** The internal resistance of the 9 V battery, a default of the teaching bench. */
+export const BATTERY_RESISTANCE = 1;
+
+const naturalKey = (s: string): (string | number)[] =>
+  s.split(/(\d+)/).map((x, i) => (i % 2 === 1 ? Number(x) : x));
+
+export function naturalCompare(a: string, b: string): number {
+  const ka = naturalKey(a);
+  const kb = naturalKey(b);
+  for (let i = 0; i < Math.min(ka.length, kb.length); i += 1) {
+    const x = ka[i]!;
+    const y = kb[i]!;
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    return String(x) < String(y) ? -1 : 1;
+  }
+  return ka.length - kb.length;
+}
+
+const resistor = (
+  id: string,
+  a: string,
+  b: string,
+  resistance: number,
+  owner: Owner,
+): SimElement => ({
+  element: { id, type: 'resistor', nodes: { A: a, B: b }, params: { resistance } },
+  owner,
+});
+
+/** The types that conduct DC between their terminals, for finding out whether two points are joined at all. */
+const CONDUCTS = new Set(['resistor', 'inductor', 'short', 'switch', 'dc_voltage']);
+
+export function compile(
+  doc: BenchDocument,
+  res: NetResolution,
+  state: SimState,
+  options: CompileOptions = {},
+): Compiled {
+  const nodeOf = (vertex: string): string => res.netOf.get(vertex) ?? `x:${vertex}`;
+  const plugged = (vertex: string): boolean => res.netOf.has(vertex);
+  const elements: SimElement[] = [];
+  const notModelled: PlacedPart[] = [];
+
+  for (const part of doc.parts) {
+    const def = objectDef(part.type);
+    if (def === undefined) continue;
+    // A part is in the circuit when its leads are seated, or when a clip is on one of them.
+    if (!def.terminals.some((t) => res.netOf.has(terminalVertex(part.id, t.name)))) continue;
+    if (!isModelled(part.type)) {
+      notModelled.push(part);
+      continue;
+    }
+    const owner: Owner = { kind: 'part', id: part.id };
+    const node = (name: string): string => nodeOf(terminalVertex(part.id, name));
+    const number = (key: string, fallback: number): number => {
+      const v = part.params[key];
+      return typeof v === 'number' ? v : fallback;
+    };
+    const pair = (a: string, b: string, element: Element): void => {
+      // A part with both leads on one conductor has no effect on the circuit. The check names it.
+      if (element.nodes[a] !== element.nodes[b]) elements.push({ element, owner });
+    };
+    switch (part.type) {
+      case 'resistor': {
+        const nodes = { A: node('A'), B: node('B') };
+        pair('A', 'B', {
+          id: part.ref,
+          type: 'resistor',
+          nodes,
+          params: { resistance: number('resistance', 1000) },
+        });
+        break;
+      }
+      case 'potentiometer': {
+        const total = number('resistance', 10000);
+        const fraction = Math.min(1, Math.max(0, number('position', 50) / 100));
+        const a = node('A');
+        const w = node('W');
+        const b = node('B');
+        for (const [suffix, from, to, share] of [
+          ['AW', a, w, fraction],
+          ['WB', w, b, 1 - fraction],
+        ] as const) {
+          if (from === to) continue;
+          // A wiper at an end of the track is a wire to that end.
+          elements.push(
+            share <= 0
+              ? {
+                  element: {
+                    id: `${part.ref}.${suffix}`,
+                    type: 'short',
+                    nodes: { A: from, B: to },
+                    params: {},
+                  },
+                  owner,
+                }
+              : resistor(`${part.ref}.${suffix}`, from, to, total * share, owner),
+          );
+        }
+        break;
+      }
+      case 'capacitor':
+      case 'capacitor-electrolytic': {
+        const [first, second] = part.type === 'capacitor' ? ['A', 'B'] : ['+', '-'];
+        pair('A', 'B', {
+          id: part.ref,
+          type: 'capacitor',
+          nodes: { A: node(first!), B: node(second!) },
+          params: { capacitance: number('capacitance', 1e-7) },
+        });
+        break;
+      }
+      case 'inductor':
+        pair('A', 'B', {
+          id: part.ref,
+          type: 'inductor',
+          nodes: { A: node('A'), B: node('B') },
+          params: { inductance: number('inductance', 1e-3) },
+        });
+        break;
+      case 'switch':
+        if (part.params['closed'] === true)
+          pair('A', 'B', {
+            id: part.ref,
+            type: 'switch',
+            nodes: { A: node('1'), B: node('2') },
+            params: { closed: true },
+          });
+        break;
+      case 'battery-9v': {
+        const plus = node('+');
+        const minus = node('-');
+        const inner = `x:${part.ref}.int`;
+        elements.push(
+          {
+            element: {
+              id: `${part.ref}.V`,
+              type: 'dc_voltage',
+              nodes: { P: plus, N: inner },
+              params: { voltage: number('voltage', 9) },
+            },
+            owner,
+          },
+          resistor(`${part.ref}.Rint`, minus, inner, BATTERY_RESISTANCE, owner),
+        );
+        break;
+      }
+    }
+  }
+
+  const supplies = new Map<string, PsuWiring>();
+  const meters = new Map<string, MeterWiring>();
+  for (const instrument of doc.instruments) {
+    if (instrument.type === 'psu') compilePsu(instrument, nodeOf, state, elements, supplies);
+    if (instrument.type === 'dmm')
+      meters.set(instrument.id, compileDmm(instrument, nodeOf, plugged, state, options, elements));
+  }
+
+  addTestSources(doc, state, elements, meters);
+  return { elements, meters, supplies, notModelled };
+}
+
+function compilePsu(
+  instrument: PlacedInstrument,
+  nodeOf: (vertex: string) => string,
+  state: SimState,
+  elements: SimElement[],
+  supplies: Map<string, PsuWiring>,
+): void {
+  const panel = psuPanel(instrument);
+  const owner: Owner = { kind: 'instrument', id: instrument.id };
+  const pos = nodeOf(jackVertex(instrument.id, 'POS'));
+  const neg = nodeOf(jackVertex(instrument.id, 'NEG'));
+  const internal = `x:${instrument.ref}.int`;
+  const active = panel.power && panel.output;
+  const limiting = state.limiting.has(instrument.id);
+  const shorted = pos === neg;
+  supplies.set(instrument.id, { pos, neg, internal, active, limiting, shorted });
+  if (!active) return;
+  if (!limiting) {
+    elements.push(
+      {
+        element: {
+          id: `${instrument.ref}.V`,
+          type: 'dc_voltage',
+          nodes: { P: pos, N: internal },
+          params: { voltage: panel.voltage },
+        },
+        owner,
+      },
+      // The output resistance is on the negative side. Electrically it is the same, and it keeps the voltages near
+      // the reference small, so a 10 milliohm resistance beside megohm loads does not cost the solver its precision.
+      resistor(`${instrument.ref}.Rout`, neg, internal, PSU_MODEL.outputResistance, owner),
+    );
+    return;
+  }
+  // Constant-current mode: a current source with a high shunt across it. With the posts on one conductor there is
+  // nothing for either to do, and the current simply circulates.
+  if (shorted) return;
+  elements.push(
+    {
+      element: {
+        id: `${instrument.ref}.I`,
+        type: 'dc_current',
+        nodes: { A: neg, B: pos },
+        params: { current: panel.currentLimit },
+      },
+      owner,
+    },
+    resistor(`${instrument.ref}.G`, pos, neg, 1 / PSU_MODEL.shuntConductance, owner),
+  );
+}
+
+function compileDmm(
+  instrument: PlacedInstrument,
+  nodeOf: (vertex: string) => string,
+  plugged: (vertex: string) => boolean,
+  state: SimState,
+  options: CompileOptions,
+  elements: SimElement[],
+): MeterWiring {
+  const panel = dmmPanel(instrument);
+  const owner: Owner = { kind: 'instrument', id: instrument.id };
+  const vertex = (jack: string): string => jackVertex(instrument.id, jack);
+  const wiring: MeterWiring = {
+    vohm: nodeOf(vertex('VOHM')),
+    com: nodeOf(vertex('COM')),
+    ma: nodeOf(vertex('MA')),
+    a10: nodeOf(vertex('10A')),
+    plugged: {
+      vohm: plugged(vertex('VOHM')),
+      com: plugged(vertex('COM')),
+      ma: plugged(vertex('MA')),
+      a10: plugged(vertex('10A')),
+    },
+  };
+  // A meter that is switched off is not in the circuit at all.
+  if (panel.mode === 'off') return wiring;
+
+  // The elements follow the jack that is occupied, whatever the selector says: a plug in the wrong socket still
+  // loads the circuit, and the display says what is wrong.
+  if (wiring.plugged.ma && !options.withoutShunt?.has(instrument.id)) {
+    if (!state.blown.has(fuseKey(instrument.id, 'fuseMa'))) {
+      wiring.shuntMa = `${instrument.ref}.Rma`;
+      elements.push(
+        resistor(wiring.shuntMa, wiring.ma, wiring.com, DMM_MODEL.milliampShunt, owner),
+      );
+    }
+  }
+  if (wiring.plugged.a10 && !options.withoutShunt?.has(instrument.id)) {
+    if (!state.blown.has(fuseKey(instrument.id, 'fuseA'))) {
+      wiring.shuntA = `${instrument.ref}.R10`;
+      elements.push(resistor(wiring.shuntA, wiring.a10, wiring.com, DMM_MODEL.ampShunt, owner));
+    }
+  }
+  if (panel.mode !== 'ohm' && panel.mode !== 'cont') {
+    // The voltage input, always when measuring volts, and on a current function when the red plug is in the volts socket.
+    if (panel.mode === 'vdc' || wiring.plugged.vohm) {
+      const low =
+        panel.mode === 'vdc' &&
+        (panel.range === 'auto' ? (state.range.get(instrument.id) ?? 0) : panel.range) === 0;
+      wiring.inputResistance = `${instrument.ref}.Rin`;
+      elements.push(
+        resistor(
+          wiring.inputResistance,
+          wiring.vohm,
+          wiring.com,
+          low ? DMM_MODEL.inputResistanceLow : DMM_MODEL.inputResistance,
+          owner,
+        ),
+      );
+    }
+  }
+  return wiring;
+}
+
+/**
+ * The resistance and continuity functions put a test current into the circuit, but only when nothing in the circuit is
+ * a source (a real meter would be damaged or misread), and only when the two points are joined by something at all
+ * (otherwise the voltage would rise without limit, and the real meter shows its overload).
+ */
+function addTestSources(
+  doc: BenchDocument,
+  state: SimState,
+  elements: SimElement[],
+  meters: Map<string, MeterWiring>,
+): void {
+  const islands = splitIslands(elements.map((e) => e.element));
+  const islandOf = new Map<string, number>();
+  islands.forEach((island, i) => island.nodes.forEach((n) => islandOf.set(n, i)));
+  for (const instrument of doc.instruments) {
+    const wiring = meters.get(instrument.id);
+    if (wiring === undefined) continue;
+    const panel = dmmPanel(instrument);
+    if (panel.mode !== 'ohm' && panel.mode !== 'cont') continue;
+    const island = islandOf.get(wiring.vohm);
+    const members = island === undefined ? [] : islands[island]!.elements;
+    if (members.some((e) => e.type === 'dc_voltage' || e.type === 'dc_current')) {
+      wiring.ohm = 'energised';
+      continue;
+    }
+    if (wiring.vohm === wiring.com) {
+      // Both points are one conductor: zero ohms.
+      wiring.ohm = 'ready';
+    } else if (!conductsBetween(members, wiring.vohm, wiring.com)) {
+      wiring.ohm = 'open';
+      continue;
+    } else {
+      wiring.ohm = 'ready';
+    }
+    const index =
+      panel.mode === 'cont'
+        ? 0
+        : panel.range === 'auto'
+          ? (state.range.get(instrument.id) ?? 0)
+          : panel.range;
+    const current =
+      panel.mode === 'cont'
+        ? DMM_MODEL.continuityCurrent
+        : ohmTestCurrent(Math.min(index, DMM_MODEL.ohmRanges.length - 1));
+    wiring.testSource = `${instrument.ref}.Itest`;
+    if (wiring.vohm !== wiring.com) {
+      elements.push({
+        element: {
+          id: wiring.testSource,
+          type: 'dc_current',
+          nodes: { A: wiring.com, B: wiring.vohm },
+          params: { current },
+        },
+        owner: { kind: 'instrument', id: instrument.id },
+      });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Islands
+
+export interface Island {
+  elements: Element[];
+  nodes: string[];
+}
+
+/** The elements joined through shared nodes, each group on its own. The order is stable. */
+export function splitIslands(elements: readonly Element[]): Island[] {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    let root = x;
+    while (parent.get(root) !== root) root = parent.get(root)!;
+    parent.set(x, root);
+    return root;
+  };
+  for (const e of elements) {
+    for (const n of Object.values(e.nodes)) if (!parent.has(n)) parent.set(n, n);
+    const nodes = Object.values(e.nodes);
+    for (let i = 1; i < nodes.length; i += 1) parent.set(find(nodes[i]!), find(nodes[0]!));
+  }
+  const groups = new Map<string, Island>();
+  for (const e of elements) {
+    const root = find(Object.values(e.nodes)[0]!);
+    const island = groups.get(root) ?? { elements: [], nodes: [] };
+    island.elements.push(e);
+    groups.set(root, island);
+  }
+  for (const island of groups.values()) {
+    island.nodes = [...new Set(island.elements.flatMap((e) => Object.values(e.nodes)))].sort(
+      naturalCompare,
+    );
+  }
+  return [...groups.values()].sort((a, b) => naturalCompare(a.nodes[0]!, b.nodes[0]!));
+}
+
+/** Whether DC can pass from one node to the other through the elements: a capacitor or a current source cannot. */
+export function conductsBetween(elements: readonly Element[], from: string, to: string): boolean {
+  const seen = new Set<string>([from]);
+  const queue = [from];
+  while (queue.length > 0) {
+    const at = queue.shift()!;
+    if (at === to) return true;
+    for (const e of elements) {
+      if (!CONDUCTS.has(e.type)) continue;
+      const nodes = Object.values(e.nodes);
+      if (!nodes.includes(at)) continue;
+      for (const n of nodes) {
+        if (!seen.has(n)) {
+          seen.add(n);
+          queue.push(n);
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Solving
+
+export interface IslandSolution {
+  nodes: string[];
+  /** The node the voltages are measured from, and why it was chosen. */
+  reference: string;
+  referenceBy: 'earth' | 'supply' | 'first';
+  /** `solved` or the diagnostics of why it could not be. */
+  result: DCResult;
+  /** Node name to voltage relative to the reference. */
+  voltage: Map<string, number>;
+  elements: Map<string, DCSolved['elements'][string]>;
+}
+
+export interface Solved {
+  islands: IslandSolution[];
+  /** Node name to the island it is in. */
+  islandOf: Map<string, number>;
+}
+
+function chooseReference(
+  island: Island,
+  compiled: Compiled,
+  res: NetResolution,
+): { node: string; by: IslandSolution['referenceBy'] } {
+  const earth = res.netOf.get(EARTH_VERTEX);
+  if (earth !== undefined && island.nodes.includes(earth)) return { node: earth, by: 'earth' };
+  const negatives = [...compiled.supplies.entries()]
+    .filter(([, s]) => s.active && island.nodes.includes(s.neg))
+    .map(([id, s]) => ({ id, neg: s.neg }));
+  if (negatives.length > 0) {
+    negatives.sort((a, b) => naturalCompare(a.id, b.id));
+    return { node: negatives[0]!.neg, by: 'supply' };
+  }
+  return { node: island.nodes[0]!, by: 'first' };
+}
+
+export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
+  const islands = splitIslands(compiled.elements.map((e) => e.element));
+  const islandOf = new Map<string, number>();
+  const solutions = islands.map((island, index): IslandSolution => {
+    for (const n of island.nodes) islandOf.set(n, index);
+    const ref = chooseReference(island, compiled, res);
+    const names = new Map<string, string>([[ref.node, GROUND_NODE]]);
+    island.nodes.filter((n) => n !== ref.node).forEach((n, i) => names.set(n, `n${i + 1}`));
+    const circuit: Circuit = {
+      id: `island-${index + 1}`,
+      ground: GROUND_NODE,
+      nodes: [GROUND_NODE, ...island.nodes.filter((n) => n !== ref.node).map((n) => names.get(n)!)],
+      elements: island.elements.map((e) => ({
+        ...e,
+        nodes: Object.fromEntries(Object.entries(e.nodes).map(([t, n]) => [t, names.get(n)!])),
+      })),
+      ports: [],
+      sourceMap: {},
+      nodeLabels: {},
+    };
+    const result = solveDC(circuit);
+    const voltage = new Map<string, number>();
+    const elements = new Map<string, DCSolved['elements'][string]>();
+    if (result.status === 'ok') {
+      for (const n of island.nodes) voltage.set(n, result.nodeVoltages[names.get(n)!] ?? 0);
+      for (const [id, r] of Object.entries(result.elements)) elements.set(id, r);
+    }
+    return {
+      nodes: island.nodes,
+      reference: ref.node,
+      referenceBy: ref.by,
+      result,
+      voltage,
+      elements,
+    };
+  });
+  return { islands: solutions, islandOf };
+}
+
+/** A solved island, or undefined for a node that is in none or whose island did not solve. */
+export function islandFor(solved: Solved, node: string): IslandSolution | undefined {
+  const index = solved.islandOf.get(node);
+  const island = index === undefined ? undefined : solved.islands[index];
+  return island !== undefined && island.result.status === 'ok' ? island : undefined;
+}
+
+export type { Diagnostic };

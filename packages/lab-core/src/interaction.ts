@@ -20,7 +20,7 @@ import type {
   Seat,
   WireColour,
 } from './document.ts';
-import { holeAt, seatPoint } from './placement.ts';
+import { holeAt, seatAt, seatPoint } from './placement.ts';
 import { panBy, zoomAround } from './view.ts';
 import type { View } from './view.ts';
 
@@ -172,11 +172,16 @@ function union(a: readonly ObjectRef[], b: readonly ObjectRef[]): ObjectRef[] {
   return out;
 }
 
-const holeSeat = (h: { boardId: string; hole: string }): Seat => ({
-  kind: 'hole',
-  boardId: h.boardId,
-  hole: h.hole,
-});
+/** Whether a click is on the place the wire started from. */
+function sameSeatAt(a: Seat, b: Seat): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'hole' && b.kind === 'hole') return a.boardId === b.boardId && a.hole === b.hole;
+  if (a.kind === 'terminal' && b.kind === 'terminal')
+    return a.partId === b.partId && a.terminal === b.terminal;
+  if (a.kind === 'jack' && b.kind === 'jack')
+    return a.instrumentId === b.instrumentId && a.jack === b.jack;
+  return false;
+}
 
 /** The ends of a wire that is selected on its own, which can be taken hold of. */
 function selectedWireEnds(
@@ -199,12 +204,12 @@ function selectedWireEnds(
  * starts a wire. Clicks on empty bench add bends. A click on another hole ends the wire there.
  */
 function wireClick(ui: UiState, doc: BenchDocument, world: Point): Step {
-  const hole = holeAt(doc, world, holeRadius(ui.view.zoom));
+  const hole = seatAt(doc, world, holeRadius(ui.view.zoom));
   const mode = ui.mode;
   if (mode.kind !== 'wiring') {
     if (hole === undefined) return { ui, requests: [] };
     return {
-      ui: { ...ui, mode: { kind: 'wiring', from: holeSeat(hole), bends: [], current: hole.point } },
+      ui: { ...ui, mode: { kind: 'wiring', from: hole.seat, bends: [], current: hole.point } },
       requests: [],
     };
   }
@@ -217,14 +222,12 @@ function wireClick(ui: UiState, doc: BenchDocument, world: Point): Step {
     };
   }
   const start = mode.from;
-  if (start.kind === 'hole' && start.boardId === hole.boardId && start.hole === hole.hole) {
-    return { ui, requests: [] };
-  }
+  if (sameSeatAt(start, hole.seat)) return { ui, requests: [] };
   return {
     ui: { ...ui, mode: { kind: 'idle' } },
     requests: [
       edit(
-        { type: 'addWire', a: start, b: holeSeat(hole), colour: ui.wireColour, route: mode.bends },
+        { type: 'addWire', a: start, b: hole.seat, colour: ui.wireColour, route: mode.bends },
         { select: 'created' },
       ),
     ],
@@ -378,7 +381,7 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
       }
       if (mode.kind === 'wiring' || mode.kind === 'endDrag') {
         // The end of the wire shows where it would go: into the hole it is over, or where the pointer is.
-        const hole = holeAt(doc, event.world, holeRadius(ui.view.zoom));
+        const hole = seatAt(doc, event.world, holeRadius(ui.view.zoom));
         return stay({ pointer, mode: { ...mode, current: hole?.point ?? pointer } });
       }
       return stay({ pointer, cursor: pointer });
@@ -394,9 +397,9 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
         return stay({ mode: { kind: 'idle' } }, requests);
       }
       if (mode.kind === 'endDrag') {
-        const hole = holeAt(doc, event.world, holeRadius(ui.view.zoom));
+        const hole = seatAt(doc, event.world, holeRadius(ui.view.zoom));
         const to: Seat =
-          hole !== undefined ? holeSeat(hole) : { kind: 'free', ...snapPoint(event.world, SNAP) };
+          hole !== undefined ? hole.seat : { kind: 'free', ...snapPoint(event.world, SNAP) };
         return stay({ mode: { kind: 'idle' } }, [
           edit({ type: 'moveWireEnd', id: mode.wireId, end: mode.end, to }),
         ]);

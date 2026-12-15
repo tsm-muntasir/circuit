@@ -12,7 +12,7 @@ import {
   hitTest,
   objectsInRect,
 } from './document.ts';
-import type { BenchDocument, Edit, ObjectRef } from './document.ts';
+import type { BenchDocument, Edit, ObjectRef, Seat } from './document.ts';
 import { PITCH } from './geometry.ts';
 
 const NOW = '2026-12-14T00:00:00.000Z';
@@ -286,5 +286,145 @@ describe('finding objects', () => {
     assert.ok(allRefs(b.doc).length === 3);
     assert.deepEqual(objectsInRect(b.doc, { x: 100, y: 100, w: 5, h: 5 }), []);
     assert.ok(findObject(b.doc, a.ref) !== undefined);
+  });
+});
+
+describe('leads from the instruments', () => {
+  const jack = (instrumentId: string, name: string) =>
+    ({ kind: 'jack', instrumentId, jack: name }) as const;
+  const hole = (h: string) => ({ kind: 'hole', boardId: 'b1', hole: h }) as const;
+
+  function withInstruments(): BenchDocument {
+    let doc = fresh();
+    doc = apply(doc, { type: 'add', objectType: 'psu', x: -300, y: -200 });
+    doc = apply(doc, { type: 'add', objectType: 'dmm', x: -100, y: -200 });
+    return doc;
+  }
+
+  it('a lead from a jack to a hole is a banana lead, taken from the long leads', () => {
+    const doc = apply(withInstruments(), {
+      type: 'addWire',
+      a: jack('i1', 'POS'),
+      b: hole('t/10/a'),
+      colour: 'red',
+    });
+    assert.equal(doc.wires[0]!.kind, 'banana');
+    assert.ok([250, 500, 750, 1000, 1500].includes(doc.wires[0]!.length));
+  });
+
+  it('a clip on a lead is an alligator lead, and any number of clips can be on one lead', () => {
+    let doc = withInstruments();
+    doc = apply(doc, { type: 'add', objectType: 'resistor', x: 0, y: -100 });
+    for (const colour of ['red', 'black'] as const)
+      doc = apply(doc, {
+        type: 'addWire',
+        a: jack('i2', 'VOHM'),
+        b: { kind: 'terminal', partId: 'p1', terminal: 'A' },
+        colour,
+      });
+    assert.deepEqual(
+      doc.wires.map((w) => w.kind),
+      ['alligator', 'alligator'],
+    );
+  });
+
+  it('two plugs can be in one binding post, and a hole still takes one pin', () => {
+    let doc = withInstruments();
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'POS'), b: hole('t/10/a'), colour: 'red' });
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'POS'), b: hole('t/11/a'), colour: 'red' });
+    assert.equal(doc.wires.length, 2);
+    assert.equal(
+      applyEdit(doc, { type: 'addWire', a: jack('i1', 'NEG'), b: hole('t/10/a'), colour: 'black' })
+        .error,
+      'hole-occupied',
+    );
+  });
+
+  it('refuses a socket the instrument does not have, a part that is not there, and a lead from a socket to itself', () => {
+    const doc = withInstruments();
+    const add = (a: Seat, b: Seat) =>
+      applyEdit(doc, { type: 'addWire', a, b, colour: 'red' }).error;
+    assert.equal(add(jack('i1', 'NOPE'), hole('t/10/a')), 'bad-seat');
+    assert.equal(add(jack('i9', 'POS'), hole('t/10/a')), 'bad-seat');
+    assert.equal(
+      add({ kind: 'terminal', partId: 'p9', terminal: 'A' }, hole('t/10/a')),
+      'bad-seat',
+    );
+    assert.equal(add(jack('i1', 'POS'), jack('i1', 'POS')), 'same-hole');
+  });
+
+  it('moving an instrument further from its lead takes a longer lead when it must', () => {
+    let doc = withInstruments();
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'POS'), b: hole('t/10/a'), colour: 'red' });
+    const before = doc.wires[0]!.length;
+    const moved = apply(doc, {
+      type: 'move',
+      targets: [{ kind: 'instrument', id: 'i1' }],
+      dx: -250,
+      dy: -100,
+    });
+    assert.ok(moved.wires[0]!.length >= before);
+  });
+
+  it('deleting an instrument frees the end of its lead, which then is a plain lead with a loose tip', () => {
+    let doc = withInstruments();
+    doc = apply(doc, { type: 'addWire', a: jack('i1', 'POS'), b: hole('t/10/a'), colour: 'red' });
+    doc = apply(doc, { type: 'delete', targets: [{ kind: 'instrument', id: 'i1' }] });
+    assert.equal(doc.wires[0]!.a.kind, 'free');
+    assert.equal(doc.wires[0]!.kind, 'mm');
+  });
+
+  it('puts the panel of an instrument at its defaults, and changes one setting at a time', () => {
+    let doc = withInstruments();
+    assert.deepEqual(doc.instruments[0]!.panel, {
+      power: false,
+      output: false,
+      voltage: 5,
+      currentLimit: 1,
+    });
+    doc = apply(doc, {
+      type: 'setParam',
+      target: { kind: 'instrument', id: 'i1' },
+      key: 'voltage',
+      value: 12,
+    });
+    assert.equal(doc.instruments[0]!.panel['voltage'], 12);
+    for (const [key, value] of [
+      ['voltage', 31],
+      ['currentLimit', -1],
+      ['power', 'yes'],
+      ['nope', 1],
+    ] as const)
+      assert.equal(
+        applyEdit(doc, { type: 'setParam', target: { kind: 'instrument', id: 'i1' }, key, value })
+          .error,
+        'bad-value',
+        key,
+      );
+    assert.equal(
+      applyEdit(doc, {
+        type: 'setParam',
+        target: { kind: 'instrument', id: 'i9' },
+        key: 'voltage',
+        value: 1,
+      }).error,
+      'unknown-object',
+    );
+    doc = apply(doc, {
+      type: 'setParam',
+      target: { kind: 'instrument', id: 'i2' },
+      key: 'mode',
+      value: 'ohm',
+    });
+    assert.equal(doc.instruments[1]!.panel['mode'], 'ohm');
+    assert.equal(
+      applyEdit(doc, {
+        type: 'setParam',
+        target: { kind: 'instrument', id: 'i2' },
+        key: 'mode',
+        value: 'vac',
+      }).error,
+      'bad-value',
+    );
   });
 });

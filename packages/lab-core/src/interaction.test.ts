@@ -13,7 +13,7 @@ import {
   pruneSelection,
   reduce,
 } from './interaction.ts';
-import { holeWorld, wirePolyline } from './placement.ts';
+import { holeWorld, seatAt, seatPoint, wirePolyline } from './placement.ts';
 import type { UiEvent, UiRequest, UiState } from './interaction.ts';
 import { screenToWorld } from './view.ts';
 
@@ -614,3 +614,90 @@ describe('selecting and changing wires', () => {
     assert.ok(holeRadius(100) >= 1.3);
   });
 });
+
+describe('drawing leads from instruments', () => {
+  const click = (b: Bench, p: Point): void => {
+    b.down(p);
+    b.up(p);
+  };
+
+  it('a click on a socket and a click on a hole make a banana lead, which is longer than a jumper', () => {
+    const b = new Bench();
+    b.place('psu', { x: -300, y: -200 });
+    b.send({ type: 'setTool', tool: 'wire' });
+    const post = seatPoint(b.doc, { kind: 'jack', instrumentId: 'i1', jack: 'POS' })!;
+    click(b, post);
+    assert.equal(b.ui.mode.kind, 'wiring');
+    click(b, holeWorld(b.doc.boards[0]!, 't/10/a')!);
+    assert.equal(b.doc.wires.length, 1);
+    const wire = b.doc.wires[0]!;
+    assert.equal(wire.kind, 'banana');
+    assert.deepEqual(wire.a, { kind: 'jack', instrumentId: 'i1', jack: 'POS' });
+    assert.ok(wire.length >= 250);
+  });
+
+  it('a click on the lead of a part clips it: an alligator lead, and it needs no hole', () => {
+    const b = new Bench();
+    const part = b.place('resistor', { x: -300, y: -100 });
+    b.place('dmm', { x: -300, y: -250 });
+    b.send({ type: 'setTool', tool: 'wire' });
+    const lead = seatPoint(b.doc, { kind: 'terminal', partId: part.id, terminal: 'A' })!;
+    const jack = seatPoint(b.doc, { kind: 'jack', instrumentId: 'i1', jack: 'COM' })!;
+    click(b, jack);
+    click(b, lead);
+    const wire = b.doc.wires[0]!;
+    assert.equal(wire.kind, 'alligator');
+    assert.deepEqual(wire.b, { kind: 'terminal', partId: part.id, terminal: 'A' });
+  });
+
+  it('a click on a lead that is in a hole clips the lead and does not try to use the hole', () => {
+    const b = new Bench();
+    const part = b.place('resistor', { x: -300, y: -100 });
+    applyAndKeep(b, {
+      type: 'seatPart',
+      partId: part.id,
+      boardId: 'b1',
+      hole: 't/10/e',
+    });
+    b.place('dmm', { x: -300, y: -250 });
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, seatPoint(b.doc, { kind: 'jack', instrumentId: 'i1', jack: 'VOHM' })!);
+    click(b, holeWorld(b.doc.boards[0]!, 't/10/e')!);
+    assert.deepEqual(b.doc.wires[0]!.b, { kind: 'terminal', partId: part.id, terminal: 'A' });
+  });
+
+  it('a socket is bigger than a hole: a click a little off still lands in it', () => {
+    const b = new Bench();
+    b.place('psu', { x: -300, y: -200 });
+    const post = seatPoint(b.doc, { kind: 'jack', instrumentId: 'i1', jack: 'NEG' })!;
+    const hit = seatAt(b.doc, { x: post.x + 2.5, y: post.y - 1 }, PITCH * 0.55);
+    assert.deepEqual(hit?.seat, { kind: 'jack', instrumentId: 'i1', jack: 'NEG' });
+    assert.equal(seatAt(b.doc, { x: post.x + 40, y: post.y + 40 }, PITCH * 0.55), undefined);
+  });
+
+  it('the end of a lead can be dragged from one socket to another', () => {
+    const b = new Bench();
+    b.place('dmm', { x: -300, y: -250 });
+    applyAndKeep(b, {
+      type: 'addWire',
+      a: { kind: 'jack', instrumentId: 'i1', jack: 'COM' },
+      b: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+      colour: 'black',
+    });
+    b.send({ type: 'select', refs: [{ kind: 'wire', id: 'w1' }], additive: false });
+    b.send({ type: 'setTool', tool: 'select' });
+    const from = seatPoint(b.doc, b.doc.wires[0]!.a)!;
+    const to = seatPoint(b.doc, { kind: 'jack', instrumentId: 'i1', jack: 'VOHM' })!;
+    b.down(from);
+    assert.equal(b.ui.mode.kind, 'endDrag');
+    b.move(to);
+    b.up(to);
+    assert.deepEqual(b.doc.wires[0]!.a, { kind: 'jack', instrumentId: 'i1', jack: 'VOHM' });
+  });
+});
+
+function applyAndKeep(b: Bench, edit: Parameters<typeof applyEdit>[1]): void {
+  const r = applyEdit(b.doc, edit);
+  assert.equal(r.error, undefined, `${edit.type}: ${r.error}`);
+  b.doc = r.doc;
+}
