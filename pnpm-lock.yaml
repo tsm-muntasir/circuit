@@ -36,6 +36,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@eee/lab-core':
+        specifier: workspace:*
+        version: link:../../packages/lab-core
       '@prisma/client':
         specifier: ^6.19.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
@@ -118,6 +121,9 @@ importers:
       '@eee/content':
         specifier: workspace:*
         version: link:../../packages/content
+      '@eee/lab-core':
+        specifier: workspace:*
+        version: link:../../packages/lab-core
       '@eee/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -236,11 +242,20 @@ importers:
         specifier: ^24.0.0
         version: 24.19.5
 
+  packages/lab-core:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
   packages/schemas:
     dependencies:
       '@eee/circuit-engine':
         specifier: workspace:*
         version: link:../circuit-engine
+      '@eee/lab-core':
+        specifier: workspace:*
+        version: link:../lab-core
       zod:
         specifier: ^4.1.0
         version: 4.6.7
