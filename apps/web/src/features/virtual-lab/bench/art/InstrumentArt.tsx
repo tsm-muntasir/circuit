@@ -1,12 +1,13 @@
-import { objectDef } from '@eee/lab-core';
+import { DMM_MODES, objectDef } from '@eee/lab-core';
+import type { DmmDisplay, InstrumentDisplay, PsuDisplay } from '@eee/lab-core';
 import { memo } from 'react';
 import type { ReactNode } from 'react';
 
 /*
- * Front panels of the bench instruments, drawn to scale (millimetres, centred). In this release the instruments are
- * mock-ups: they show no reading, because no number is shown that the circuit solver did not produce. Silkscreen
- * markings such as COM, V and CH1 are printed on a real instrument in every country, so this file is not in the
- * i18n ratchet. Jack positions come from the catalogue, where the simulation will find them in Phase 4.
+ * Front panels of the bench instruments, drawn to scale (millimetres, centred). The supply and the multimeter show
+ * what the circuit solver produced for them: a number is on a display only if it came from a solution. The scope and
+ * the generator are still mock-ups and show no reading. Silkscreen markings such as COM, V and CH1 are printed on a
+ * real instrument in every country, so this file is not in the i18n ratchet. Jack positions come from the catalogue.
  */
 
 const PANEL = '#2b2f36';
@@ -80,12 +81,15 @@ function Segments({
   w,
   h,
   text,
+  dim = false,
 }: {
   x: number;
   y: number;
   w: number;
   h: number;
   text: string;
+  /** Shown but not live: the supply is on with its output off, and these are only the settings. */
+  dim?: boolean;
 }) {
   return (
     <g>
@@ -104,7 +108,7 @@ function Segments({
         y={y + h * 0.72}
         fontSize={h * 0.7}
         textAnchor="end"
-        fill="#2c5a36"
+        fill={dim ? '#1d3a24' : '#5fd37c'}
         fontFamily="monospace"
       >
         {text}
@@ -113,16 +117,32 @@ function Segments({
   );
 }
 
-function PowerSupply() {
+function PowerSupply({ display }: { display?: PsuDisplay | undefined }) {
   const def = objectDef('psu')!;
+  const lit = display?.powered === true;
+  const dim = display !== undefined && !lit;
   const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
   return (
     <Frame w={def.size.w} h={def.size.h}>
       <text x={-104} y={-38} fontSize={5} fill={MARK} fontFamily="sans-serif">
         DC POWER SUPPLY 0-30 V 0-3 A
       </text>
-      <Segments x={-104} y={-32} w={62} h={22} text="--.--" />
-      <Segments x={-36} y={-32} w={62} h={22} text="-.---" />
+      <Segments
+        x={-104}
+        y={-32}
+        w={62}
+        h={22}
+        text={display === undefined ? '--.--' : display.voltsText}
+        dim={dim || display?.preset === true}
+      />
+      <Segments
+        x={-36}
+        y={-32}
+        w={62}
+        h={22}
+        text={display === undefined ? '-.---' : display.ampsText}
+        dim={dim || display?.preset === true}
+      />
       <text x={-104} y={-6} fontSize={4} fill={MARK} fontFamily="sans-serif">
         V
       </text>
@@ -143,15 +163,21 @@ function PowerSupply() {
         width={18}
         height={9}
         rx={1.5}
-        fill="#6b2a2a"
+        fill={display?.outputOn === true ? '#c0392b' : '#6b2a2a'}
         stroke="#000"
         strokeWidth={0.4}
       />
       <text x={-13} y={20.4} fontSize={3.6} fill={MARK} textAnchor="middle" fontFamily="sans-serif">
         OUTPUT
       </text>
-      <circle cx={6} cy={18} r={1.8} fill="#264d2b" />
-      <circle cx={13} cy={18} r={1.8} fill="#4d3a26" />
+      <circle cx={6} cy={18} r={1.8} fill={display?.mode === 'CV' ? '#3fb950' : '#264d2b'} />
+      <circle cx={13} cy={18} r={1.8} fill={display?.mode === 'CC' ? '#e5534b' : '#4d3a26'} />
+      <text x={6} y={25} fontSize={3} textAnchor="middle" fill={MARK} fontFamily="sans-serif">
+        CV
+      </text>
+      <text x={13} y={25} fontSize={3} textAnchor="middle" fill={MARK} fontFamily="sans-serif">
+        CC
+      </text>
       <Jack x={t('EARTH').x} y={t('EARTH').y} colour="#3f8f4f" label="GND" />
       <Jack x={t('POS').x} y={t('POS').y} colour="#c0392b" label="+" />
       <Jack x={t('NEG').x} y={t('NEG').y} colour="#202020" label="−" />
@@ -159,7 +185,7 @@ function PowerSupply() {
   );
 }
 
-function Multimeter() {
+function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
   const def = objectDef('dmm')!;
   const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
   return (
@@ -193,20 +219,46 @@ function Multimeter() {
         strokeWidth={0.6}
       />
       <text x={30} y={-54} fontSize={16} textAnchor="end" fill={LCD_INK} fontFamily="monospace">
-        ----
+        {display === undefined ? '----' : display.text}
       </text>
+      {display !== undefined && display.unit !== '' && (
+        <text x={-30} y={-50} fontSize={5.5} fill={LCD_INK} fontFamily="monospace">
+          {display.unit}
+        </text>
+      )}
+      {display?.auto === true && display.state === 'ok' && (
+        <text x={-30} y={-70} fontSize={4} fill={LCD_INK} fontFamily="monospace">
+          AUTO
+        </text>
+      )}
+      {display?.beep === true && (
+        <text x={30} y={-70} fontSize={5} textAnchor="end" fill={LCD_INK} fontFamily="monospace">
+          •))
+        </text>
+      )}
+      {(display?.fuseMa === 'blown' || display?.fuseA === 'blown') && (
+        <text x={-30} y={-60} fontSize={4} fill="#8a1c14" fontFamily="monospace">
+          FUSE
+        </text>
+      )}
       <circle cx={0} cy={-8} r={25} fill="#1b1e22" stroke="#000" strokeWidth={0.6} />
       <circle cx={0} cy={-8} r={13} fill="#444a52" stroke="#000" strokeWidth={0.5} />
-      <line
-        x1={0}
-        y1={-8}
-        x2={0}
-        y2={-31}
-        stroke="#e8edf2"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-      />
-      {['V', 'V~', 'Ω', 'A', 'mA', '—'].map((label, i) => {
+      {(() => {
+        const index = Math.max(0, DMM_MODES.indexOf(display?.mode ?? 'vdc'));
+        const a = (-120 + index * 48) * (Math.PI / 180);
+        return (
+          <line
+            x1={0}
+            y1={-8}
+            x2={Math.cos(a) * 23}
+            y2={-8 + Math.sin(a) * 23}
+            stroke="#e8edf2"
+            strokeWidth={1.4}
+            strokeLinecap="round"
+          />
+        );
+      })()}
+      {['OFF', 'V', 'mA', 'A', 'Ω', '•))'].map((label, i) => {
         const a = (-120 + i * 48) * (Math.PI / 180);
         return (
           <text
@@ -328,12 +380,18 @@ function FunctionGenerator() {
   );
 }
 
-function InstrumentArtBase({ type }: { type: string }) {
+function InstrumentArtBase({
+  type,
+  display,
+}: {
+  type: string;
+  display?: InstrumentDisplay | undefined;
+}) {
   switch (type) {
     case 'psu':
-      return <PowerSupply />;
+      return <PowerSupply display={display?.kind === 'psu' ? display : undefined} />;
     case 'dmm':
-      return <Multimeter />;
+      return <Multimeter display={display?.kind === 'dmm' ? display : undefined} />;
     case 'scope':
       return <Oscilloscope />;
     case 'fgen':

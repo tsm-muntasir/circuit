@@ -6,7 +6,7 @@ import {
   defaultParams,
   dependentsOf,
   highlightNets,
-  holeAt,
+  seatAt,
   holeRadius,
   includesRef,
   objectDef,
@@ -63,6 +63,7 @@ export function BenchCanvas() {
   const spaceDown = useRef(false);
   const doc = useBenchStore((s) => s.history.present);
   const ui = useBenchStore((s) => s.ui);
+  const solution = useBenchStore((s) => s.solution);
   const send = useBenchStore((s) => s.send);
   const setCanvas = useBenchStore((s) => s.setCanvas);
   const fit = useBenchStore((s) => s.fit);
@@ -193,10 +194,11 @@ export function BenchCanvas() {
     () => (dragging === null ? [] : dependentsOf(doc, dragging.refs)),
     [doc, dragging],
   );
-  const hover =
+  const target =
     ui.tool === 'wire' || mode.kind === 'endDrag'
-      ? holeAt(doc, ui.pointer ?? ui.cursor, holeRadius(view.zoom))
+      ? seatAt(doc, ui.pointer ?? ui.cursor, holeRadius(view.zoom))
       : undefined;
+  const hover = target?.seat.kind === 'hole' ? target.seat : undefined;
   const none: readonly string[] = [];
   const noHighlights: readonly NetHighlight[] = [];
   const offsetFor = (ref: ObjectRef): { dx: number; dy: number } =>
@@ -269,6 +271,7 @@ export function BenchCanvas() {
               key={i.id}
               instrument={i}
               selected={selected({ kind: 'instrument', id: i.id })}
+              display={solution?.displays[i.id]}
               {...offsetFor({ kind: 'instrument', id: i.id })}
             />
           ))}
@@ -292,6 +295,15 @@ export function BenchCanvas() {
               </g>
             );
           })}
+          {target !== undefined && target.seat.kind !== 'hole' && (
+            <circle
+              className="vlab-hole-hover"
+              cx={target.point.x}
+              cy={target.point.y}
+              r={target.seat.kind === 'jack' ? 4.8 : 2.4}
+              pointerEvents="none"
+            />
+          )}
           {mode.kind === 'wiring' &&
             (() => {
               const start = seatPoint(doc, mode.from);

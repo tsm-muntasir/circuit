@@ -31,13 +31,16 @@ export const WireView = memo(function WireView({
   const c = WIRE_COLOUR_HEX[wire.colour];
   const first = points[0]!;
   const last = points[points.length - 1]!;
+  const lead = wire.kind === 'banana' || wire.kind === 'alligator';
+  const edge = lead ? 2.3 : 1.5;
+  const body = lead ? 1.7 : 1.05;
   return (
     <g data-object={`wire:${wire.id}`}>
       <path
         d={d(points)}
         fill="none"
         stroke={c.edge}
-        strokeWidth={1.5}
+        strokeWidth={edge}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -45,22 +48,12 @@ export const WireView = memo(function WireView({
         d={d(points)}
         fill="none"
         stroke={c.body}
-        strokeWidth={1.05}
+        strokeWidth={body}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {[
-        [first, wire.a.kind],
-        [last, wire.b.kind],
-      ].map(([p, kind], i) => (
-        <circle
-          key={i}
-          cx={(p as Point).x}
-          cy={(p as Point).y}
-          r={0.7}
-          className={kind === 'free' ? 'vlab-wire-free' : 'vlab-wire-pin'}
-        />
-      ))}
+      <WireEnd at={first} next={points[1]!} seat={wire.a.kind} colour={c.body} />
+      <WireEnd at={last} next={points[points.length - 2]!} seat={wire.b.kind} colour={c.body} />
       {selected && (
         <>
           <path
@@ -85,6 +78,46 @@ export const WireView = memo(function WireView({
     </g>
   );
 });
+
+/**
+ * What is at the end of a lead. A plug in a socket is a dark barrel, a clip on a lead is a pair of jaws, a pin in a
+ * hole is a dot, and a tip on nothing is a ring.
+ */
+function WireEnd({
+  at,
+  next,
+  seat,
+  colour,
+}: {
+  at: Point;
+  next: Point;
+  seat: Wire['a']['kind'];
+  colour: string;
+}) {
+  const angle = (Math.atan2(at.y - next.y, at.x - next.x) * 180) / Math.PI;
+  if (seat === 'jack')
+    return (
+      <g transform={`translate(${at.x} ${at.y}) rotate(${angle})`}>
+        <rect x={-4.5} y={-1.7} width={5} height={3.4} rx={1} className="vlab-plug" />
+        <rect x={-4.5} y={-1.7} width={2} height={3.4} rx={1} fill={colour} />
+      </g>
+    );
+  if (seat === 'terminal')
+    return (
+      <g transform={`translate(${at.x} ${at.y}) rotate(${angle})`}>
+        <path d="M-5 -2 L1 -1 L1 1 L-5 2 Z" className="vlab-clip" />
+        <path d="M-5 -2 L-2 -0.2 L-5 0.2 Z" fill={colour} />
+      </g>
+    );
+  return (
+    <circle
+      cx={at.x}
+      cy={at.y}
+      r={0.7}
+      className={seat === 'free' ? 'vlab-wire-free' : 'vlab-wire-pin'}
+    />
+  );
+}
 
 /** The wire being drawn: its bends so far, and the end following the pointer. */
 export function WirePreview({ points, colour }: { points: readonly Point[]; colour: WireColour }) {

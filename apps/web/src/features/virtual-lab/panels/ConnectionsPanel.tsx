@@ -6,20 +6,107 @@ import {
   seatLabel,
   structuralFindings,
 } from '@eee/lab-core';
-import type { BenchDocument, Finding, FindingCode, Net, WireColour } from '@eee/lab-core';
+import type {
+  BenchDocument,
+  BenchSolution,
+  Finding,
+  FindingCode,
+  Net,
+  SimFinding,
+  SimFindingCode,
+  WireColour,
+} from '@eee/lab-core';
+import { formatValue } from '@eee/circuit-engine';
 import { useId, useMemo, useState } from 'react';
 import { useT } from '../../../i18n';
 import type { MessageKey } from '../../../i18n';
 import { WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
+import { DMM_MODE_NAME } from './InstrumentPanel';
 
-const FINDING_KEY: Record<FindingCode, MessageKey> = {
+const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   PART_SHORTED_BY_STRIP: 'vlab.finding.shorted',
   WIRE_END_FREE: 'vlab.finding.wireFree',
+  PROBE_OPEN: 'vlab.finding.probeOpen',
   WIRE_REDUNDANT: 'vlab.finding.wireRedundant',
   PART_NOT_SEATED: 'vlab.finding.notSeated',
   HOLE_CONFLICT: 'vlab.finding.conflict',
+  AMMETER_IN_PARALLEL: 'vlab.finding.ammeterInParallel',
+  VOLTMETER_IN_SERIES: 'vlab.finding.voltmeterInSeries',
+  METER_JACK_MISMATCH: 'vlab.finding.jackMismatch',
+  ENERGISED_RESISTANCE_MEASUREMENT: 'vlab.finding.energised',
+  FUSE_BLOWN: 'vlab.finding.fuseBlown',
+  PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit',
+  PSU_OUTPUT_BOUNDARY: 'vlab.finding.boundary',
+  RANGE_EXCEEDED: 'vlab.finding.rangeExceeded',
+  PART_NOT_MODELLED: 'vlab.finding.notModelled',
+  SOLVE_FAILED: 'vlab.finding.solveFailed',
+  SOLVE_UNVERIFIED: 'vlab.finding.unverified',
+  NOT_SETTLED: 'vlab.finding.notSettled',
 };
+
+/** What to do about it, for the findings that come with a remedy. */
+const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> = {
+  AMMETER_IN_PARALLEL: 'vlab.finding.ammeterInParallel.fix',
+  VOLTMETER_IN_SERIES: 'vlab.finding.voltmeterInSeries.fix',
+  METER_JACK_MISMATCH: 'vlab.finding.jackMismatch.fix',
+  ENERGISED_RESISTANCE_MEASUREMENT: 'vlab.finding.energised.fix',
+  FUSE_BLOWN: 'vlab.finding.fuseBlown.fix',
+  PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit.fix',
+  RANGE_EXCEEDED: 'vlab.finding.rangeExceeded.fix',
+  SOLVE_FAILED: 'vlab.finding.solveFailed.fix',
+  PROBE_OPEN: 'vlab.finding.probeOpen.fix',
+};
+
+const amount = (value: unknown, unit: string): string =>
+  formatValue(Number(value), unit, { digits: 3 });
+
+/** The numbers of a finding as people write them: units and prefixes, and the words of the setting. */
+function describe(
+  t: ReturnType<typeof useT>,
+  doc: BenchDocument,
+  finding: Finding | SimFinding,
+): Record<string, string | number> {
+  const p = { ...finding.params };
+  switch (finding.code) {
+    case 'WIRE_END_FREE':
+    case 'PROBE_OPEN': {
+      const wire = doc.wires.find((w) => w.id === p['id']);
+      p['name'] =
+        wire === undefined
+          ? String(p['id'])
+          : `${seatLabel(doc, wire.a)} → ${seatLabel(doc, wire.b)}`;
+      break;
+    }
+    case 'AMMETER_IN_PARALLEL':
+      p['current'] = amount(p['current'], 'A');
+      p['volts'] = amount(p['volts'], 'V');
+      p['ohms'] = amount(p['ohms'], 'Ω');
+      break;
+    case 'VOLTMETER_IN_SERIES':
+      p['reading'] = amount(p['reading'], 'V');
+      break;
+    case 'METER_JACK_MISMATCH':
+      p['mode'] = t(DMM_MODE_NAME[p['mode'] as keyof typeof DMM_MODE_NAME]);
+      p['jacks'] = String(p['jacks']) === '' ? t('vlab.finding.noJacks') : String(p['jacks']);
+      break;
+    case 'FUSE_BLOWN':
+      p['rating'] = amount(p['rating'], 'A');
+      break;
+    case 'PSU_CURRENT_LIMIT':
+      p['limit'] = amount(p['limit'], 'A');
+      p['volts'] = amount(p['volts'], 'V');
+      p['setVolts'] = amount(p['setVolts'], 'V');
+      break;
+    case 'RANGE_EXCEEDED':
+      p['value'] = amount(p['value'], String(p['unit']));
+      p['fullScale'] = amount(p['fullScale'], String(p['unit']));
+      break;
+    default:
+      break;
+  }
+  return p;
+}
 
 /** What a strip is called to a person: the column and its side of the gap, or the rail and which part of it. */
 function stripName(
@@ -50,11 +137,26 @@ function stripName(
   return `${where}${segment === 0 ? t('vlab.nets.rail', { name: mark }) : t('vlab.nets.railPart', { name: mark, part: segment })}`;
 }
 
-function NetLine({ doc, net }: { doc: BenchDocument; net: Net }) {
+function NetLine({
+  doc,
+  net,
+  solution,
+}: {
+  doc: BenchDocument;
+  net: Net;
+  solution: BenchSolution | null;
+}) {
   const t = useT();
-  const leads = net.terminals
-    .map((x) => `${doc.parts.find((p) => p.id === x.partId)?.ref ?? x.partId}.${x.terminal}`)
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const leads = [
+    ...net.terminals.map(
+      (x) => `${doc.parts.find((p) => p.id === x.partId)?.ref ?? x.partId}.${x.terminal}`,
+    ),
+    ...net.jacks.map(
+      (j) =>
+        `${doc.instruments.find((i) => i.id === j.instrumentId)?.ref ?? j.instrumentId}.${j.jack === 'VOHM' ? 'VΩ' : j.jack}`,
+    ),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const volts = solution?.netVoltage[net.id];
   return (
     <li>
       <span className="mono">{leads.length === 0 ? t('vlab.nets.noLeads') : leads.join(', ')}</span>
@@ -62,22 +164,24 @@ function NetLine({ doc, net }: { doc: BenchDocument; net: Net }) {
         {' · '}
         {net.strips.map((s) => stripName(t, doc, s.boardId, s.strip)).join('; ')}
         {net.wires.length > 0 && ` · ${t('vlab.nets.wires', { count: net.wires.length })}`}
+        {net.earth && ` · ${t('vlab.nets.earth')}`}
       </span>
+      {volts !== undefined && (
+        <span className="mono">
+          {' · '}
+          {solution?.references[net.id] !== undefined
+            ? t('vlab.nets.reference')
+            : amount(Math.abs(volts) < 1e-12 ? 0 : volts, 'V')}
+        </span>
+      )}
     </li>
   );
 }
 
-function FindingLine({ doc, finding }: { doc: BenchDocument; finding: Finding }) {
+function FindingLine({ doc, finding }: { doc: BenchDocument; finding: Finding | SimFinding }) {
   const t = useT();
   const send = useBenchStore((s) => s.send);
-  const params = { ...finding.params };
-  if (finding.code === 'WIRE_END_FREE') {
-    const wire = doc.wires.find((w) => w.id === finding.params['id']);
-    params['name'] =
-      wire === undefined
-        ? String(finding.params['id'])
-        : `${seatLabel(doc, wire.a)} → ${seatLabel(doc, wire.b)}`;
-  }
+  const fix = FIX_KEY[finding.code];
   return (
     <li className={finding.severity === 'warning' ? 'text-warning-emphasis' : 'text-secondary'}>
       <i
@@ -87,14 +191,17 @@ function FindingLine({ doc, finding }: { doc: BenchDocument; finding: Finding })
       <span className="visually-hidden">
         {t(finding.severity === 'warning' ? 'vlab.console.warning' : 'vlab.console.note')}:{' '}
       </span>
-      {t(FINDING_KEY[finding.code], params)}{' '}
-      <button
-        type="button"
-        className="btn btn-link btn-sm p-0 align-baseline"
-        onClick={() => send({ type: 'select', refs: finding.objects, additive: false })}
-      >
-        {t('vlab.finding.select')}
-      </button>
+      {t(FINDING_KEY[finding.code], describe(t, doc, finding))}
+      {fix !== undefined && <> {t(fix)}</>}{' '}
+      {finding.objects.length > 0 && (
+        <button
+          type="button"
+          className="btn btn-link btn-sm p-0 align-baseline"
+          onClick={() => send({ type: 'select', refs: finding.objects, additive: false })}
+        >
+          {t('vlab.finding.select')}
+        </button>
+      )}
     </li>
   );
 }
@@ -116,9 +223,15 @@ export function ConnectionsPanel() {
   const [colour, setColour] = useState<WireColour>(wireColour);
   const [message, setMessage] = useState('');
 
+  const solution = useBenchStore((s) => s.solution);
   const nets = useMemo(() => resolveNets(doc), [doc]);
-  const findings = useMemo(() => structuralFindings(doc, nets), [doc, nets]);
-  const shown = nets.nets.filter((n) => n.terminals.length > 0 || n.wires.length > 0);
+  const findings = useMemo(
+    () => [...structuralFindings(doc, nets), ...(solution?.findings ?? [])],
+    [doc, nets, solution],
+  );
+  const shown = nets.nets.filter(
+    (n) => n.terminals.length > 0 || n.wires.length > 0 || n.jacks.length > 0,
+  );
 
   const addWire = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -218,7 +331,7 @@ export function ConnectionsPanel() {
           ) : (
             <ul className="list-unstyled small mb-0">
               {shown.map((n) => (
-                <NetLine key={n.id} doc={doc} net={n} />
+                <NetLine key={n.id} doc={doc} net={n} solution={solution} />
               ))}
             </ul>
           )}

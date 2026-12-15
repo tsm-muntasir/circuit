@@ -56,6 +56,13 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   device: 'vlab.param.device',
   closed: 'vlab.param.closed',
   voltage: 'vlab.param.voltage',
+  power: 'vlab.param.power',
+  output: 'vlab.param.output',
+  currentLimit: 'vlab.param.currentLimit',
+  mode: 'vlab.param.mode',
+  range: 'vlab.param.range',
+  fuseMa: 'vlab.param.fuseMa',
+  fuseA: 'vlab.param.fuseA',
 };
 
 export const CHOICE_NAME: Record<string, MessageKey> = {

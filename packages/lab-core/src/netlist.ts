@@ -190,16 +190,11 @@ export function compile(
         break;
       }
       case 'capacitor':
-      case 'capacitor-electrolytic': {
-        const [first, second] = part.type === 'capacitor' ? ['A', 'B'] : ['+', '-'];
-        pair('A', 'B', {
-          id: part.ref,
-          type: 'capacitor',
-          nodes: { A: node(first!), B: node(second!) },
-          params: { capacitance: number('capacitance', 1e-7) },
-        });
+      case 'capacitor-electrolytic':
+        // A capacitor is an open circuit in DC, and the bench is solved at DC in this release, so it leaves no element.
+        // Leaving it out also keeps a lead that floats from making the solver refuse the whole circuit. The transient
+        // analysis (Phase 7) brings it back.
         break;
-      }
       case 'inductor':
         pair('A', 'B', {
           id: part.ref,

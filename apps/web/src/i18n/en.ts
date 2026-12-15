@@ -796,7 +796,7 @@ export const en = {
   'vlab.error.tooManyWires': 'The bench holds at most 600 wires.',
   'vlab.error.badSeat': 'That place is not on the breadboard.',
   'vlab.error.holeOccupied': 'That hole is already taken.',
-  'vlab.error.sameHole': 'A wire needs two different holes.',
+  'vlab.error.sameHole': 'A wire needs two different places.',
   'vlab.error.wireTooLong': 'The longest wire is 30 cm. Use a shorter route or two wires.',
   'vlab.error.cannotSeat': 'The part does not fit there. Every lead needs a free hole.',
   'vlab.error.notSeatable': 'That cannot be pushed into a breadboard.',
@@ -846,13 +846,102 @@ export const en = {
     one: '# wire',
     other: '# wires',
   },
-  'vlab.connect.title': 'Add a wire by hole name',
-  'vlab.connect.from': 'From hole',
-  'vlab.connect.to': 'To hole',
+  'vlab.connect.title': 'Add a wire or a lead by name',
+  'vlab.connect.from': 'From',
+  'vlab.connect.to': 'To',
   'vlab.connect.submit': 'Add wire',
-  'vlab.connect.help': 'Type hole names as printed on the board, such as a10, f10, T+5 or B-30.',
-  'vlab.connect.notHole': 'One of those is not a hole name.',
+  'vlab.connect.help':
+    'Type names as they are printed: holes such as a10, f10, T+5 or B-30, sockets such as PSU1.POS or DMM1.COM, and the leads of parts such as R1.A.',
+  'vlab.connect.notHole': 'One of those is not the name of a hole, a socket or a lead.',
   'vlab.connect.done': 'Wire added from {from} to {to}.',
+
+  // Virtual Lab: instruments and leads
+  'vlab.props.liveInstrument':
+    'Set it with the controls below. What its display shows is calculated by the circuit solver from the bench.',
+  'vlab.props.simulated':
+    'In the calculation as a DC part: a capacitor is open and an inductor is a wire.',
+  'vlab.param.power': 'Power',
+  'vlab.param.output': 'Output',
+  'vlab.param.currentLimit': 'Current limit',
+  'vlab.param.mode': 'Function',
+  'vlab.param.range': 'Range',
+  'vlab.param.fuseMa': 'Milliamp fuse',
+  'vlab.param.fuseA': '10 A fuse',
+  'vlab.psu.power': 'Power',
+  'vlab.psu.outputOn': 'Output on',
+  'vlab.psu.outputOff': 'Output off',
+  'vlab.psu.off': 'The supply is switched off.',
+  'vlab.psu.standby': 'Output off. Set to {volts} V, limit {amps} A.',
+  'vlab.psu.cv': 'Output {volts} V and {amps} A. Constant voltage.',
+  'vlab.psu.cc': 'Output {volts} V and {amps} A. Constant current: the limit is working.',
+  'vlab.psu.failed': 'The output could not be calculated.',
+  'vlab.sim.unverified': "Not verified: the solver's own checks did not all pass.",
+  'vlab.dmm.mode.off': 'Off',
+  'vlab.dmm.mode.vdc': 'DC volts',
+  'vlab.dmm.mode.madc': 'DC milliamps (mA socket)',
+  'vlab.dmm.mode.adc': 'DC amps (10A socket)',
+  'vlab.dmm.mode.ohm': 'Resistance',
+  'vlab.dmm.mode.cont': 'Continuity',
+  'vlab.dmm.off': 'The meter is switched off.',
+  'vlab.dmm.auto': 'Auto',
+  'vlab.dmm.rangeAuto': 'Auto range: {range}.',
+  'vlab.dmm.rangeFixed': 'Fixed range: {range}.',
+  'vlab.dmm.burden': 'Burden voltage: {volts}.',
+  'vlab.dmm.test': 'Test current {current} gave {volts} across the unknown.',
+  'vlab.dmm.beep': 'Continuity: the buzzer sounds.',
+  'vlab.dmm.overload': 'OL: the value is above the range.',
+  'vlab.dmm.reason.jack': 'The leads are not in the sockets this function uses.',
+  'vlab.dmm.reason.energised': 'A source is switched on in the circuit.',
+  'vlab.dmm.reason.failed': 'The circuit could not be solved.',
+  'vlab.dmm.fuseBlownMa': 'The mA fuse is blown.',
+  'vlab.dmm.fuseBlownA': 'The 10 A fuse is blown.',
+  'vlab.dmm.replaceFuse': 'Replace fuse',
+  'vlab.log.fuseBlown': 'The {jack} fuse of {ref} blew at {current} A. It is rated for {rating} A.',
+  'vlab.wire.lead': 'Test lead',
+  'vlab.nets.earth': 'earth',
+  'vlab.nets.reference': 'reference, 0 V',
+  'vlab.finding.noJacks': 'none',
+  'vlab.finding.probeOpen':
+    'The lead {name} ends on nothing, so it touches no part of the circuit.',
+  'vlab.finding.probeOpen.fix': 'Put its tip in a hole or clip it on a lead.',
+  'vlab.finding.ammeterInParallel':
+    '{ref} is across two points with only {ohms} between them, so it is across a source or a low-resistance branch. Its shunt would pass {current}.',
+  'vlab.finding.ammeterInParallel.fix':
+    'An ammeter goes in series: break the branch you want to measure and put the meter in the gap.',
+  'vlab.finding.voltmeterInSeries':
+    '{ref} is the only path between two parts of the circuit. Its input passes almost no current, so the circuit nearly stops and the meter reads nearly the whole voltage of the source ({reading}).',
+  'vlab.finding.voltmeterInSeries.fix':
+    'A voltmeter goes across a part: put the two probes on the two ends of it.',
+  'vlab.finding.jackMismatch':
+    '{ref} is set to {mode}, but the leads are in these sockets: {jacks}.',
+  'vlab.finding.jackMismatch.fix':
+    'Volts, resistance and continuity use the VΩ socket. Milliamps use mA, and up to 10 A uses 10A. Move the lead or turn the dial.',
+  'vlab.finding.energised':
+    '{ref} is set to measure resistance in a circuit with a source switched on. A real meter would read wrongly and could be damaged, so it shows nothing.',
+  'vlab.finding.energised.fix':
+    'Switch the supply output off or take the source out, then measure.',
+  'vlab.finding.fuseBlown':
+    'The {jack} fuse of {ref} is blown. It opens above {rating}, and that input is open until the fuse is replaced.',
+  'vlab.finding.fuseBlown.fix':
+    'Find out why the current was so high, then replace the fuse in the properties of the meter.',
+  'vlab.finding.currentLimit':
+    '{ref} is limiting its current to {limit}, so its voltage has fallen to {volts} from the {setVolts} that is set.',
+  'vlab.finding.currentLimit.fix':
+    'Constant-current mode protects the circuit. Look for a short or a load that is too heavy before raising the limit.',
+  'vlab.finding.boundary':
+    '{ref} has two possible operating points with this load. It is held at constant voltage.',
+  'vlab.finding.rangeExceeded':
+    '{ref} is on a fixed range of {fullScale} and the value, {value}, is above it, so it shows OL.',
+  'vlab.finding.rangeExceeded.fix': 'Choose a larger range, or auto.',
+  'vlab.finding.notModelled':
+    '{ref} has no electrical model yet, so the calculation leaves it out, as if it were not there.',
+  'vlab.finding.solveFailed': 'Part of the circuit (group {island}) could not be solved. {message}',
+  'vlab.finding.solveFailed.fix':
+    'Check that every part has a path back to the rest of the circuit.',
+  'vlab.finding.unverified':
+    "Part of the circuit (group {island}) did not pass the solver's own checks ({failed}). Take its numbers as approximate.",
+  'vlab.finding.notSettled':
+    'The bench did not settle after {passes} attempts, so the numbers may be out of date.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

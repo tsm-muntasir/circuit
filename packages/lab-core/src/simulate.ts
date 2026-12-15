@@ -1,4 +1,5 @@
 import type { DCResult } from '@eee/circuit-engine';
+import type { DmmMode } from './catalogue.ts';
 import { resolveNets } from './connectivity.ts';
 import type { NetResolution } from './connectivity.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
@@ -67,6 +68,8 @@ export interface PsuDisplay {
 
 export interface DmmDisplay {
   kind: 'dmm';
+  /** The position of the selector. */
+  mode: DmmMode;
   /**
    * `ok`: a number. `overload`: OL. `invalid`: ---- , with the reason. `off`: the selector is off.
    */
@@ -284,6 +287,7 @@ function dmmDisplay(
   const range = ranges[index];
   const base: DmmDisplay = {
     kind: 'dmm',
+    mode: panel.mode,
     state: 'off',
     text: '',
     unit: '',
@@ -673,7 +677,13 @@ function meterFindings(
       code: 'RANGE_EXCEEDED',
       severity: 'info',
       objects,
-      params: { ref, value: display.value, fullScale: display.fullScale },
+      params: {
+        ref,
+        value: display.value,
+        fullScale: display.fullScale,
+        unit:
+          panel.mode === 'vdc' ? 'V' : panel.mode === 'madc' || panel.mode === 'adc' ? 'A' : 'Ω',
+      },
     });
   }
 
@@ -731,4 +741,35 @@ function meterFindings(
     }
   }
   return out;
+}
+
+/**
+ * The part of a bench that the electrical result depends on, as a string. Where things are drawn is not in it, so
+ * moving a part or bending a wire does not ask for a new solution (docs/virtual-lab/04 section 3: the connectivity
+ * hash). Seatings, wires' ends, values, the settings of the instruments and the fuses are.
+ */
+export function electricalKey(doc: BenchDocument): string {
+  return JSON.stringify([
+    doc.boards.map((b) => [b.id, b.model]),
+    doc.parts.map((p) => [p.id, p.type, p.ref, p.params, p.seating ?? null]),
+    doc.instruments.map((i) => [i.id, i.type, i.ref, i.panel]),
+    doc.wires.map((w) => [w.id, w.a, w.b]),
+  ]);
+}
+
+/**
+ * The bench with the fuses that opened while it settled written into the panels of the meters, so that the damage is
+ * part of what is saved. The same document when nothing was damaged.
+ */
+export function withDamage(doc: BenchDocument, damage: readonly DamageEvent[]): BenchDocument {
+  if (damage.length === 0) return doc;
+  return {
+    ...doc,
+    instruments: doc.instruments.map((i) => {
+      const hit = damage.filter((d) => d.instrumentId === i.id);
+      return hit.length === 0
+        ? i
+        : { ...i, panel: { ...i.panel, ...Object.fromEntries(hit.map((d) => [d.fuse, 'blown'])) } };
+    }),
+  };
 }

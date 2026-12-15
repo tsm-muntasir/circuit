@@ -1,5 +1,11 @@
 import { findBreadboardModel, boardSize, objectDef } from '@eee/lab-core';
-import type { NetHighlight, PlacedBoard, PlacedInstrument, PlacedPart } from '@eee/lab-core';
+import type {
+  InstrumentDisplay,
+  NetHighlight,
+  PlacedBoard,
+  PlacedInstrument,
+  PlacedPart,
+} from '@eee/lab-core';
 import { memo } from 'react';
 import { BoardArt } from './art/BoardArt';
 import { BoardOverlay } from './BoardOverlay';
@@ -71,9 +77,14 @@ export const PartView = memo(function PartView({
 export const InstrumentView = memo(function InstrumentView({
   instrument,
   selected,
+  display,
   dx,
   dy,
-}: { instrument: PlacedInstrument; selected: boolean } & Offset) {
+}: {
+  instrument: PlacedInstrument;
+  selected: boolean;
+  display?: InstrumentDisplay | undefined;
+} & Offset) {
   const def = objectDef(instrument.type);
   if (def === undefined) return null;
   return (
@@ -81,7 +92,7 @@ export const InstrumentView = memo(function InstrumentView({
       transform={`translate(${instrument.x + dx} ${instrument.y + dy}) rotate(${instrument.rotation})`}
       data-object={`instrument:${instrument.id}`}
     >
-      <InstrumentArt type={instrument.type} />
+      <InstrumentArt type={instrument.type} display={display} />
       {selected && <Outline w={def.size.w} h={def.size.h} />}
     </g>
   );

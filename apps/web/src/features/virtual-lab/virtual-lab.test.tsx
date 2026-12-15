@@ -1,5 +1,5 @@
-import { CATALOGUE, holeWorld, parseSeatLabel } from '@eee/lab-core';
-import type { BenchDocument } from '@eee/lab-core';
+import { CATALOGUE, holeWorld, parseSeatLabel, seatPoint, wirePolyline } from '@eee/lab-core';
+import type { BenchDocument, Edit } from '@eee/lab-core';
 import type { LabSessionDetail, User } from '@eee/schemas';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -8,7 +8,9 @@ import { App } from '../../app/App';
 import { en } from '../../i18n/en';
 import { api } from '../../services/apiClient';
 import { useAuthStore } from '../../stores/authStore';
+import { InstrumentArt } from './bench/art/InstrumentArt';
 import { PartArt } from './bench/art/PartArt';
+import { WireView } from './bench/WireView';
 import { DRAG_TYPE } from './bench/BenchCanvas';
 import { CATEGORY_NAME, OBJECT_NAME, PARAM_NAME } from './names';
 import { newBench, useBenchStore } from './state/benchStore';
@@ -279,12 +281,20 @@ describe('the properties of what is selected', () => {
     expect(doc().parts[1]!.params['closed']).toBe(true);
   });
 
-  it('says that a part has no behaviour yet, and that an instrument shows no readings', () => {
+  it('says what a part is in the calculation, and says so for one that is left out', () => {
     renderLab();
     act(() => state().send({ type: 'drop', objectType: 'resistor', world: { x: 0, y: -200 } }));
+    expect(screen.getByText(/In the calculation as a DC part/)).toBeInTheDocument();
+    act(() => state().send({ type: 'drop', objectType: 'led', world: { x: 30, y: -200 } }));
     expect(screen.getByText(/no electrical behaviour yet/)).toBeInTheDocument();
-    act(() => state().send({ type: 'drop', objectType: 'dmm', world: { x: -300, y: 0 } }));
+  });
+
+  it('says that the scope is a mock-up, and that the meter shows what the solver calculates', () => {
+    renderLab();
+    act(() => state().send({ type: 'drop', objectType: 'scope', world: { x: -300, y: 0 } }));
     expect(screen.getByText(/shows no readings yet/)).toBeInTheDocument();
+    act(() => state().send({ type: 'drop', objectType: 'dmm', world: { x: -300, y: -250 } }));
+    expect(screen.getByText(/calculated by the circuit solver/)).toBeInTheDocument();
   });
 
   it('changes the breadboard model', () => {
@@ -568,8 +578,8 @@ describe('the breadboard: parts in holes and jumper wires', () => {
     renderLab();
     seatResistor('e10');
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
-    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a14' } });
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'T+5' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'a14' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'T+5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
     expect(doc().wires).toHaveLength(1);
     expect(screen.getByText('Wire added from a14 to T+5.')).toBeInTheDocument();
@@ -583,15 +593,17 @@ describe('the breadboard: parts in holes and jumper wires', () => {
     seatResistor('e10');
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
     const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
-    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'nowhere' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'nowhere' } });
     add();
-    expect(screen.getByText('One of those is not a hole name.')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a10' } });
+    expect(
+      screen.getByText('One of those is not the name of a hole, a socket or a lead.'),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a10' } });
     add();
-    expect(screen.getByText('A wire needs two different holes.')).toBeInTheDocument();
+    expect(screen.getByText('A wire needs two different places.')).toBeInTheDocument();
     // e10 has the lead of the resistor in it.
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'e10' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'e10' } });
     add();
     expect(screen.getByText('That hole is already taken.')).toBeInTheDocument();
     expect(doc().wires).toHaveLength(0);
@@ -604,8 +616,8 @@ describe('the breadboard: parts in holes and jumper wires', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
     expect(screen.getByText('Nothing is wrong with how things are connected.')).toBeInTheDocument();
     // A wire from the strip of lead A to the strip of lead B joins the two ends of the resistor.
-    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a14' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a14' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
     const finding = screen.getByText(/has leads \(A, B\) in the same strip/);
     expect(finding).toBeInTheDocument();
@@ -616,8 +628,8 @@ describe('the breadboard: parts in holes and jumper wires', () => {
   it('shows the properties of a wire, recolours it, and removes it', () => {
     renderLab();
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
-    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
-    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a20' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
     expect(screen.getByRole('heading', { name: 'Jumper wire' })).toBeInTheDocument();
     expect(screen.getByText('From a10 to a20')).toBeInTheDocument();
@@ -660,5 +672,303 @@ describe('the breadboard: parts in holes and jumper wires', () => {
         'R1 was taken out of the breadboard.',
       ),
     ).toBeInTheDocument();
+  });
+});
+
+/** Builds a bench through the store, the way the page would: the edits are the same ones its controls make. */
+const put = (edit: Edit) => {
+  const error = state().edit(edit);
+  if (error !== undefined) throw new Error(`${edit.type}: ${error}`);
+};
+const seat = (label: string) => {
+  const found = parseSeatLabel(doc(), label);
+  if (found === undefined) throw new Error(`no place called ${label}`);
+  return found;
+};
+function setPanel(ref: string, key: string, value: number | string | boolean) {
+  const target = doc().instruments.find((i) => i.ref === ref)!;
+  put({ type: 'setParam', target: { kind: 'instrument', id: target.id }, key, value });
+}
+function setPart(ref: string, key: string, value: number | string | boolean) {
+  const target = doc().parts.find((p) => p.ref === ref)!;
+  put({ type: 'setParam', target: { kind: 'part', id: target.id }, key, value });
+}
+function resistor(at: string, ohms: number) {
+  put({ type: 'add', objectType: 'resistor', x: -500, y: -300 });
+  const part = doc().parts.at(-1)!;
+  const hole = seat(at);
+  if (hole.kind !== 'hole') throw new Error('not a hole');
+  put({ type: 'seatPart', partId: part.id, boardId: hole.boardId, hole: hole.hole });
+  setPart(part.ref, 'resistance', ohms);
+}
+function lead(from: string, to: string) {
+  put({ type: 'addWire', a: seat(from), b: seat(to), colour: 'red' });
+}
+
+/** 10 V across two 1 MΩ resistors in series, and the meter across the lower one: the loaded 4.76 V. */
+function divider() {
+  put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+  put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+  setPanel('PSU1', 'power', true);
+  setPanel('PSU1', 'output', true);
+  setPanel('PSU1', 'voltage', 10);
+  resistor('e1', 1e6);
+  resistor('d5', 1e6);
+  lead('PSU1.POS', 'a1');
+  lead('PSU1.NEG', 'a9');
+  lead('DMM1.VΩ', 'b5');
+  lead('DMM1.COM', 'b9');
+}
+
+describe('the instruments', () => {
+  const select = (ref: string) => {
+    const target = doc().instruments.find((i) => i.ref === ref)!;
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: [{ kind: 'instrument', id: target.id }],
+        additive: false,
+      }),
+    );
+  };
+
+  it('the meter shows the loaded reading that the solver calculates, as text', () => {
+    renderLab();
+    act(() => divider());
+    select('DMM1');
+    expect(screen.getByText('4.76 V')).toBeInTheDocument();
+    expect(screen.getByText(/Auto range: 40 V/)).toBeInTheDocument();
+  });
+
+  it('the supply: power and output are switches, the settings are numbers, and the readout says what it does', () => {
+    renderLab();
+    act(() => put({ type: 'add', objectType: 'psu', x: -400, y: -250 }));
+    select('PSU1');
+    expect(screen.getByText('The supply is switched off.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Power' }));
+    expect(doc().instruments[0]!.panel['power']).toBe(true);
+    expect(screen.getByText('Output off. Set to 5.00 V, limit 1 A.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Output off' }));
+    expect(doc().instruments[0]!.panel['output']).toBe(true);
+    expect(screen.getByRole('button', { name: 'Output on' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const volts = screen.getByLabelText(/^Voltage/);
+    fireEvent.change(volts, { target: { value: '12' } });
+    fireEvent.blur(volts);
+    expect(doc().instruments[0]!.panel['voltage']).toBe(12);
+    expect(screen.getByText('Output 12.00 V and 0.000 A. Constant voltage.')).toBeInTheDocument();
+    fireEvent.change(volts, { target: { value: '31' } });
+    fireEvent.blur(volts);
+    expect(
+      screen.getByText('That value is not allowed here.', { selector: '.invalid-feedback' }),
+    ).toBeInTheDocument();
+    expect(doc().instruments[0]!.panel['voltage']).toBe(12);
+  });
+
+  it('the meter: a function and a range, and going back to another function goes back to auto', () => {
+    renderLab();
+    act(() => put({ type: 'add', objectType: 'dmm', x: -150, y: -250 }));
+    select('DMM1');
+    expect(screen.getByLabelText('Function')).toHaveValue('vdc');
+    fireEvent.change(screen.getByLabelText('Range'), { target: { value: '1' } });
+    expect(doc().instruments[0]!.panel['range']).toBe('1');
+    fireEvent.change(screen.getByLabelText('Function'), { target: { value: 'ohm' } });
+    expect(doc().instruments[0]!.panel['mode']).toBe('ohm');
+    expect(doc().instruments[0]!.panel['range']).toBe('auto');
+    // A function with one range has nothing to choose.
+    fireEvent.change(screen.getByLabelText('Function'), { target: { value: 'adc' } });
+    expect(screen.queryByLabelText('Range')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Function'), { target: { value: 'off' } });
+    expect(screen.getByText('The meter is switched off.')).toBeInTheDocument();
+  });
+
+  it('says ---- and why when the leads are in the wrong sockets, and OL when the value is over a fixed range', () => {
+    renderLab();
+    act(() => {
+      divider();
+      put({ type: 'add', objectType: 'dmm', x: 0, y: -250 });
+      setPanel('DMM2', 'mode', 'madc');
+      lead('DMM2.VΩ', 'c1');
+      lead('DMM2.COM', 'c9');
+      setPanel('DMM1', 'range', '1');
+    });
+    select('DMM2');
+    expect(
+      screen.getByText('---- The leads are not in the sockets this function uses.'),
+    ).toBeInTheDocument();
+    select('DMM1');
+    expect(screen.getByText('OL: the value is above the range.')).toBeInTheDocument();
+  });
+
+  it('an ammeter across the supply blows its fuse once, the console says so, and the fuse is part of the saved bench', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('PSU1', 'currentLimit', 0.5);
+      setPanel('DMM1', 'mode', 'madc');
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+      lead('DMM1.MA', 'b1');
+      lead('DMM1.COM', 'b5');
+    });
+    expect(doc().instruments[1]!.panel['fuseMa']).toBe('blown');
+    const log = within(screen.getByRole('log', { name: 'Bench log' }));
+    expect(
+      log.getByText('The mA fuse of DMM1 blew at 0.500 A. It is rated for 0.4 A.'),
+    ).toBeInTheDocument();
+    select('DMM1');
+    expect(screen.getByText('The mA fuse is blown.')).toBeInTheDocument();
+    // It was written into the bench without a step of its own: one undo takes back the lead that caused it.
+    act(() => state().undo());
+    expect(doc().wires).toHaveLength(3);
+    expect(doc().instruments[1]!.panel['fuseMa']).toBe('ok');
+    act(() => state().redo());
+    expect(doc().wires).toHaveLength(4);
+    expect(doc().instruments[1]!.panel['fuseMa']).toBe('blown');
+  });
+
+  it('a fuse that is replaced while the cause is still there blows again', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('DMM1', 'mode', 'madc');
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+      lead('DMM1.MA', 'b1');
+      lead('DMM1.COM', 'b5');
+    });
+    select('DMM1');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace fuse' }));
+    expect(doc().instruments[1]!.panel['fuseMa']).toBe('blown');
+    const blew = state().log.filter((l) => l.key === 'vlab.log.fuseBlown');
+    expect(blew).toHaveLength(2);
+  });
+
+  it('the Connections tab explains each problem with its numbers and what to do', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('PSU1', 'currentLimit', 0.5);
+      setPanel('DMM1', 'mode', 'madc');
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+      lead('DMM1.MA', 'b1');
+      lead('DMM1.COM', 'b5');
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    expect(screen.getByText(/DMM1 is across two points with only/)).toBeInTheDocument();
+    expect(screen.getByText(/An ammeter goes in series/)).toBeInTheDocument();
+    expect(screen.getByText(/The mA fuse of DMM1 is blown/)).toBeInTheDocument();
+  });
+
+  it('the Connections tab names a reference and shows the potential of the other groups', () => {
+    renderLab();
+    act(() => divider());
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    expect(screen.getAllByText(/reference, 0 V/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\b10(\.0+)? V/).length).toBeGreaterThan(0);
+  });
+
+  it('a lead from a socket to a hole is added by name, and it is a banana lead', () => {
+    renderLab();
+    act(() => put({ type: 'add', objectType: 'psu', x: -400, y: -250 }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'PSU1.POS' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
+    expect(doc().wires[0]).toMatchObject({ kind: 'banana' });
+    expect(screen.getByText('Wire added from PSU1.POS to a10.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Test lead' })).toBeInTheDocument();
+  });
+
+  it('a lead is drawn with the wire tool from a socket to a hole, and clipped to the lead of a part', () => {
+    const canvas = renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'dmm', x: -300, y: -200 });
+      put({ type: 'add', objectType: 'resistor', x: -200, y: -150 });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Wire (W)' }));
+    const click = (p: { x: number; y: number }) => {
+      fireEvent.pointerDown(canvas, pointer(p.x, p.y));
+      fireEvent.pointerUp(canvas, pointer(p.x, p.y));
+    };
+    click(seatPoint(doc(), seat('DMM1.COM'))!);
+    click(holePoint('a10'));
+    expect(doc().wires[0]).toMatchObject({ kind: 'banana' });
+    click(seatPoint(doc(), seat('DMM1.VΩ'))!);
+    click(seatPoint(doc(), seat('R1.A'))!);
+    expect(doc().wires[1]).toMatchObject({ kind: 'alligator' });
+  });
+});
+
+describe('the drawings of the instruments and the leads', () => {
+  it('the meter and the supply show on their displays what the solver gave them', () => {
+    renderLab();
+    act(() => divider());
+    const solution = state().solution!;
+    const meter = render(
+      <svg>
+        <InstrumentArt type="dmm" display={solution.displays[doc().instruments[1]!.id]} />
+      </svg>,
+    );
+    expect(meter.container.textContent).toContain('4.76');
+    expect(meter.container.textContent).toContain('V');
+    const supply = render(
+      <svg>
+        <InstrumentArt type="psu" display={solution.displays[doc().instruments[0]!.id]} />
+      </svg>,
+    );
+    expect(supply.container.textContent).toContain('10.00');
+  });
+
+  it('with nothing to show they show dashes, and an instrument with no model shows nothing it did not get', () => {
+    const meter = render(
+      <svg>
+        <InstrumentArt type="dmm" />
+      </svg>,
+    );
+    expect(meter.container.textContent).toContain('----');
+    const scope = render(
+      <svg>
+        <InstrumentArt type="scope" />
+      </svg>,
+    );
+    expect(scope.container.textContent).not.toMatch(/\d\.\d/);
+  });
+
+  it('a lead has a plug at a socket and jaws on a lead, a jumper only its pins', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'dmm', x: -300, y: -200 });
+      put({ type: 'add', objectType: 'resistor', x: -200, y: -150 });
+      lead('DMM1.COM', 'a10');
+      lead('DMM1.VΩ', 'R1.A');
+      lead('a12', 'a20');
+    });
+    const drawn = doc().wires.map(
+      (wire) =>
+        render(
+          <svg>
+            <WireView wire={wire} points={wirePolyline(doc(), wire)} selected={false} />
+          </svg>,
+        ).container,
+    );
+    expect(drawn[0]!.querySelector('.vlab-plug')).not.toBeNull();
+    expect(drawn[0]!.querySelector('.vlab-clip')).toBeNull();
+    expect(drawn[1]!.querySelector('.vlab-plug')).not.toBeNull();
+    expect(drawn[1]!.querySelector('.vlab-clip')).not.toBeNull();
+    expect(drawn[2]!.querySelector('.vlab-plug')).toBeNull();
+    expect(drawn[2]!.querySelector('.vlab-wire-pin')).not.toBeNull();
   });
 });

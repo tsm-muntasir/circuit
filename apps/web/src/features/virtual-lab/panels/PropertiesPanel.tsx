@@ -4,6 +4,7 @@ import {
   findBreadboardModel,
   findObject,
   holeLabel,
+  isModelled,
   objectDef,
   parseHoleLabel,
   seatLabel,
@@ -16,139 +17,13 @@ import type {
   PlacedPart,
   Wire,
 } from '@eee/lab-core';
-import { formatValue, parseValue } from '@eee/circuit-engine';
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../../../i18n';
 import { BOARD_NAME, CHOICE_NAME, OBJECT_NAME, PARAM_NAME, WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
-
-/** A number typed in engineering notation (4.7k, 10u), kept as text until the field is left. */
-function NumberField({
-  label,
-  unit,
-  value,
-  onCommit,
-  error,
-  plain,
-}: {
-  label: string;
-  unit: string;
-  value: number;
-  onCommit: (value: number) => string | undefined;
-  error?: string | undefined;
-  /** Show the number as it is, without an engineering prefix (millimetres). */
-  plain?: boolean;
-}) {
-  const t = useT();
-  const id = useId();
-  const shown =
-    plain === true
-      ? String(Math.round(value * 100) / 100)
-      : formatValue(value, '', { digits: 6 }).replace(' ', '');
-  const [text, setText] = useState(shown);
-  const [problem, setProblem] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    setText(shown);
-    setProblem(undefined);
-  }, [shown]);
-
-  const commit = (): void => {
-    if (text === shown) return;
-    const parsed = parseValue(text, unit === '' ? {} : { unit });
-    if (!parsed.ok) {
-      setProblem(t('vlab.props.notNumber'));
-      setText(shown);
-      return;
-    }
-    const message = onCommit(parsed.value);
-    if (message !== undefined) {
-      setProblem(message);
-      setText(shown);
-    } else setProblem(undefined);
-  };
-
-  const shownError = problem ?? error;
-  return (
-    <div className="mb-2">
-      <label className="form-label small" htmlFor={id}>
-        {label}
-        {unit !== '' && <span className="text-secondary"> ({unit})</span>}
-      </label>
-      <input
-        id={id}
-        className={`form-control form-control-sm mono${shownError === undefined ? '' : ' is-invalid'}`}
-        value={text}
-        inputMode="text"
-        autoComplete="off"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur();
-          if (event.key === 'Escape') {
-            setText(shown);
-            setProblem(undefined);
-            event.currentTarget.blur();
-          }
-        }}
-        aria-describedby={shownError === undefined ? undefined : `${id}-error`}
-      />
-      {shownError !== undefined && (
-        <div id={`${id}-error`} className="invalid-feedback">
-          {shownError}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TextField({
-  label,
-  value,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  onCommit: (value: string) => string | undefined;
-}) {
-  const id = useId();
-  const [text, setText] = useState(value);
-  const [problem, setProblem] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    setText(value);
-    setProblem(undefined);
-  }, [value]);
-  const commit = (): void => {
-    if (text === value) return;
-    const message = onCommit(text);
-    if (message !== undefined) {
-      setProblem(message);
-      setText(value);
-    } else setProblem(undefined);
-  };
-  return (
-    <div className="mb-2">
-      <label className="form-label small" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        id={id}
-        className={`form-control form-control-sm${problem === undefined ? '' : ' is-invalid'}`}
-        value={text}
-        autoComplete="off"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-        aria-describedby={problem === undefined ? undefined : `${id}-error`}
-      />
-      {problem !== undefined && (
-        <div id={`${id}-error`} className="invalid-feedback">
-          {problem}
-        </div>
-      )}
-    </div>
-  );
-}
+import { NumberField, TextField } from './fields';
+import { InstrumentPanel } from './InstrumentPanel';
 
 function ParamField({ part, param }: { part: PlacedPart; param: ParamDef }) {
   const t = useT();
@@ -335,13 +210,20 @@ function PartProperties({
   const def = objectDef(object.type);
   if (def === undefined) return null;
   const target: ObjectRef = { kind, id: object.id };
+  const hasPanel = object.type === 'psu' || object.type === 'dmm';
   return (
     <>
       <h2 id="vlab-props-title" className="h6 mb-1">
         {t(OBJECT_NAME[def.type])}
       </h2>
       <p className="small text-secondary mb-2">
-        {kind === 'instrument' ? t('vlab.props.mockInstrument') : t('vlab.props.mockPart')}
+        {kind === 'instrument'
+          ? hasPanel
+            ? t('vlab.props.liveInstrument')
+            : t('vlab.props.mockInstrument')
+          : isModelled(object.type)
+            ? t('vlab.props.simulated')
+            : t('vlab.props.mockPart')}
       </p>
       <TextField
         label={t('vlab.props.reference')}
@@ -355,6 +237,9 @@ function PartProperties({
         def.params.map((param) => (
           <ParamField key={param.key} part={object as PlacedPart} param={param} />
         ))}
+      {kind === 'instrument' && hasPanel && (
+        <InstrumentPanel instrument={object as PlacedInstrument} />
+      )}
       <PositionFields target={target} x={object.x} y={object.y} />
       {kind === 'part' && <SeatingFields part={object as PlacedPart} />}
       <p className="small text-secondary mb-0">
@@ -412,7 +297,7 @@ function WireProperties({ wire }: { wire: Wire }) {
   return (
     <>
       <h2 id="vlab-props-title" className="h6 mb-1">
-        {t('vlab.wire.title')}
+        {t(wire.kind === 'mm' ? 'vlab.wire.title' : 'vlab.wire.lead')}
       </h2>
       <p className="small mb-2">
         {t('vlab.wire.ends', { from: seatLabel(doc, wire.a), to: seatLabel(doc, wire.b) })}

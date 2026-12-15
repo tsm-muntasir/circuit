@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { applyEdit, createBench } from './document.ts';
 import type { BenchDocument, Edit, Seat } from './document.ts';
 import type { DmmDisplay, PsuDisplay } from './simulate.ts';
-import { simulate } from './simulate.ts';
+import { electricalKey, simulate, withDamage } from './simulate.ts';
 import { netOfHole, resolveNets } from './connectivity.ts';
 import { parseSeatLabel } from './labels.ts';
 
@@ -575,12 +575,31 @@ describe('jacks that do not match the selector', () => {
 });
 
 describe('what the solver cannot do', () => {
-  it('a circuit with no DC path to its reference cannot be solved, and the finding says so', () => {
+  it('two inductors in parallel are a loop of wires with no one answer, and the finding says so', () => {
     const b = new Bench();
-    b.part('capacitor', 'e1', {});
+    const psu = b.psu({ voltage: 5 });
+    b.part('inductor', 'e1', {});
+    b.part('inductor', 'd1', {});
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
     const s = b.run();
     assert.ok(codes(s).includes('SOLVE_FAILED'), codes(s).join());
     assert.equal(s.verified, false);
+    assert.equal(psuOf(s, psu).failed, true);
+  });
+
+  it('a capacitor on its own, or with a lead in the air, is left out of a DC solve and does no harm', () => {
+    const b = new Bench();
+    b.part('capacitor', 'e1', {});
+    assert.deepEqual(codes(b.run()), []);
+    const psu = b.psu({ voltage: 5 });
+    b.part('resistor', 'e10', { resistance: 100 });
+    b.lead(psu, 'POS', 'a10');
+    b.lead(psu, 'NEG', 'a14');
+    b.jumper('b10', 'b1');
+    const s = b.run();
+    assert.equal(s.verified, true);
+    near(psuOf(s, psu).amps, 5 / 100.01, 1e-6);
   });
 
   it('two supplies across each other are solved: the stronger limits, and drives the other as a load', () => {
@@ -700,5 +719,40 @@ describe('the battery and the other passive parts', () => {
     b.lead(dmm, 'COM', 'a2');
     // Lead A is in column 1 and the wiper in column 2: a quarter of the track.
     assert.equal(dmmOf(b.run(), dmm).shown, 2500);
+  });
+});
+
+describe('what the saved bench keeps of the damage', () => {
+  it('writes the open fuse into the panel, and a bench that is read back settles with no new damage', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5, currentLimit: 0.5 });
+    const dmm = b.dmm({ mode: 'madc' });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(dmm, 'MA', 'b1');
+    b.lead(psu, 'NEG', 'a5');
+    b.lead(dmm, 'COM', 'b5');
+    const first = b.run();
+    const saved = withDamage(b.doc, first.damage);
+    assert.equal(saved.instruments.find((i) => i.id === dmm)!.panel['fuseMa'], 'blown');
+    const again = simulate(saved);
+    assert.equal(again.damage.length, 0);
+    assert.deepEqual(again.blown, first.blown);
+    assert.deepEqual(again.displays, first.displays);
+    // Nothing damaged: the same document comes back.
+    assert.equal(withDamage(b.doc, []), b.doc);
+  });
+
+  it('does not change with where things are drawn, only with what is connected and set', () => {
+    const { b, psu, dmm } = divider();
+    const key = electricalKey(b.doc);
+    const moved = applyEdit(b.doc, {
+      type: 'move',
+      targets: [{ kind: 'instrument', id: psu }],
+      dx: 10,
+      dy: 10,
+    }).doc;
+    assert.equal(electricalKey(moved), key);
+    b.set('instrument', dmm, 'mode', 'ohm');
+    assert.notEqual(electricalKey(b.doc), key);
   });
 });

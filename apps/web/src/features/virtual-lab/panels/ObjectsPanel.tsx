@@ -42,7 +42,7 @@ export function ObjectsPanel() {
               if (ref.kind === 'wire') {
                 const wire = object as Wire;
                 reference = wire.id;
-                name = t('vlab.wire.title');
+                name = t(wire.kind === 'mm' ? 'vlab.wire.title' : 'vlab.wire.lead');
                 where = `${seatLabel(doc, wire.a)} ${ARROW} ${seatLabel(doc, wire.b)}`;
               } else if (ref.kind === 'board') {
                 const board = object as PlacedBoard;

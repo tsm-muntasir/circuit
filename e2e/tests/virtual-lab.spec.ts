@@ -156,21 +156,21 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
   await expect(page.getByText('D1.A, D1.K')).toHaveCount(0);
 
   // A jumper from column 14 to column 20 puts the end of the resistor with the anode of the LED.
-  await page.getByLabel('From hole').fill('a14');
-  await page.getByLabel('To hole').fill('a20');
+  await page.getByLabel('From').fill('a14');
+  await page.getByLabel('To').fill('a20');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('Wire added from a14 to a20.')).toBeVisible();
   await expect(page.getByText('D1.A, R1.B')).toBeVisible();
 
   // A wire that lands on a lead is refused, in words.
-  await page.getByLabel('From hole').fill('a30');
-  await page.getByLabel('To hole').fill('e20');
+  await page.getByLabel('From').fill('a30');
+  await page.getByLabel('To').fill('e20');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('That hole is already taken.')).toBeVisible();
 
   // A wire across the resistor shorts it, and the check says so. (a14 has the first wire's pin in it, so b14.)
-  await page.getByLabel('From hole').fill('a10');
-  await page.getByLabel('To hole').fill('b14');
+  await page.getByLabel('From').fill('a10');
+  await page.getByLabel('To').fill('b14');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText(/R1 has leads \(A, B\) in the same strip/)).toBeVisible();
 
@@ -183,6 +183,103 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
   await expect(
     page.getByRole('log', { name: 'Bench log' }).getByText('Wire from a14 to a20.'),
   ).toBeVisible();
+});
+
+test('a divider is built with the supply and the meter from the keyboard, and read: loaded 4.76 V, not 5 V', async ({
+  page,
+}) => {
+  await page.goto('/virtual-lab');
+  await expect(canvasOf(page)).toBeVisible();
+
+  // Two 1 MΩ resistors in the breadboard, in columns 1 to 5 and 5 to 9.
+  for (const hole of ['e1', 'd5']) {
+    await page.getByRole('button', { name: 'Resistor', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    const resistance = page.getByLabel(/^Resistance/);
+    await resistance.fill('1M');
+    await resistance.press('Enter');
+    const field = page.getByLabel('Hole for lead A');
+    await field.fill(hole);
+    await field.press('Enter');
+    await expect(page.getByText(new RegExp(`In the breadboard: A ${hole},`))).toBeVisible();
+  }
+
+  // The supply: 10 V, switched on, output on.
+  await page.getByRole('button', { name: 'DC power supply', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('switch', { name: 'Power' }).check();
+  const volts = page.getByLabel(/^Voltage/);
+  await volts.fill('10');
+  await volts.press('Enter');
+  await page.getByRole('button', { name: 'Output off' }).click();
+  await expect(page.getByText('Output 10.00 V and 0.000 A. Constant voltage.')).toBeVisible();
+
+  // The meter, and the four leads, by name.
+  await page.getByRole('button', { name: 'Digital multimeter', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  for (const [from, to] of [
+    ['PSU1.POS', 'a1'],
+    ['PSU1.NEG', 'a9'],
+    ['DMM1.VΩ', 'b5'],
+    ['DMM1.COM', 'b9'],
+  ] as const) {
+    await page.getByLabel('From').fill(from);
+    await page.getByLabel('To').fill(to);
+    await page.getByRole('button', { name: 'Add wire' }).click();
+    await expect(page.getByText(`Wire added from ${from} to ${to}.`)).toBeVisible();
+  }
+
+  // The reading comes from the solver and includes the meter's own 10 MΩ.
+  await expect(page.getByText('4.76 V', { exact: true })).toBeVisible();
+  await expect(page.getByText('Auto range: 40 V.')).toBeVisible();
+
+  // Resistance with the supply on is refused, and the reason is given.
+  await page.getByLabel('Function').selectOption('ohm');
+  await expect(
+    page.getByText('---- A source is switched on in the circuit.', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/is set to measure resistance in a circuit with a source/),
+  ).toBeVisible();
+});
+
+test('an ammeter across the supply blows its fuse, and the bench keeps the blown fuse after a reload', async ({
+  page,
+}) => {
+  await page.goto('/virtual-lab');
+  await page.getByRole('button', { name: 'DC power supply', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('switch', { name: 'Power' }).check();
+  await page.getByRole('button', { name: 'Output off' }).click();
+  await page.getByRole('button', { name: 'Digital multimeter', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Function').selectOption('madc');
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  for (const [from, to] of [
+    ['PSU1.POS', 'a1'],
+    ['PSU1.NEG', 'a5'],
+    ['DMM1.MA', 'b1'],
+    ['DMM1.COM', 'b5'],
+  ] as const) {
+    await page.getByLabel('From').fill(from);
+    await page.getByLabel('To').fill(to);
+    await page.getByRole('button', { name: 'Add wire' }).click();
+    await expect(page.getByText(`Wire added from ${from} to ${to}.`)).toBeVisible();
+  }
+  await expect(page.getByText(/DMM1 is across two points with only/)).toBeVisible();
+  await expect(page.getByText(/The mA fuse of DMM1 is blown/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Console' }).click();
+  await expect(
+    page.getByRole('log', { name: 'Bench log' }).getByText(/The mA fuse of DMM1 blew at/),
+  ).toBeVisible();
+
+  // The fuse is part of the saved bench: after a reload it is still open.
+  await expect(page.getByText('Kept in this browser')).toBeVisible();
+  await page.waitForTimeout(900);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await expect(page.getByText(/The mA fuse of DMM1 is blown/)).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

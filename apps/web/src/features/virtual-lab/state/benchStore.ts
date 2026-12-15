@@ -6,6 +6,7 @@ import {
   commit,
   createBench,
   createHistory,
+  electricalKey,
   findObject,
   fitView,
   initialUi,
@@ -14,11 +15,14 @@ import {
   reduce,
   reset,
   seatLabel,
+  simulate,
   undo,
+  withDamage,
   zoomAround,
 } from '@eee/lab-core';
 import type {
   BenchDocument,
+  BenchSolution,
   Edit,
   EditError,
   History,
@@ -67,6 +71,8 @@ interface BenchState {
   localDirty: boolean;
   /** Whether the bench kept in this browser has been offered to the page yet, so that coming back does not reload it. */
   started: boolean;
+  /** What the instruments show and what is wrong, from the engine. Redone when something electrical changes. */
+  solution: BenchSolution | null;
 
   send: (event: UiEvent) => void;
   edit: (edit: Edit, options?: { group?: string; select?: boolean }) => EditError | undefined;
@@ -140,6 +146,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
     conflictRevision: null,
     localDirty: false,
     started: false,
+    solution: null,
 
     send: (event) => {
       const { ui, history, canvas } = get();
@@ -352,3 +359,47 @@ function seatingChanges(before: BenchDocument, after: BenchDocument): LogEntry[]
   }
   return out;
 }
+
+/**
+ * Keeps the solution of the bench up to date. It is redone only when something electrical changed (a seating, a
+ * value, a setting, a fuse), not when things only moved. A fuse that opened while the bench settled is written into
+ * the bench as it stands, without a step of its own in the history: undoing the edit that caused it takes the damage
+ * back with it, and redoing the edit causes it again, the same way.
+ */
+let solvedKey: string | null = null;
+useBenchStore.subscribe((state, previous) => {
+  // Most updates are the pointer moving: the bench itself is the same object, and there is nothing to do.
+  if (state.history.present === previous.history.present && state.solution !== null) return;
+  const doc = state.history.present;
+  const key = electricalKey(doc);
+  if (key === solvedKey && state.solution !== null) return;
+  const solution = simulate(doc);
+  const damaged = withDamage(doc, solution.damage);
+  if (damaged === doc) {
+    solvedKey = key;
+    useBenchStore.setState({ solution });
+    return;
+  }
+  solvedKey = electricalKey(damaged);
+  const instruments = new Map(doc.instruments.map((i) => [i.id, i.ref]));
+  useBenchStore.setState({
+    history: { ...state.history, present: damaged },
+    solution: { ...solution, damage: [] },
+    localDirty: true,
+    log: [
+      ...state.log,
+      ...solution.damage.map((d) =>
+        entry('warning', 'vlab.log.fuseBlown', {
+          ref: instruments.get(d.instrumentId) ?? d.instrumentId,
+          jack: d.fuse === 'fuseMa' ? 'mA' : '10A',
+          current: d.current.toFixed(3),
+          rating: d.rating,
+        }),
+      ),
+    ].slice(-MAX_LOG),
+    ...(state.accountStatus !== 'none' &&
+      state.accountStatus !== 'conflict' && { accountStatus: 'pending' as const }),
+  });
+});
+useBenchStore.setState({ solution: simulate(useBenchStore.getState().history.present) });
+solvedKey = electricalKey(useBenchStore.getState().history.present);

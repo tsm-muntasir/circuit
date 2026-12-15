@@ -24,7 +24,7 @@ export function seatLabel(doc: BenchDocument, seat: Seat): string {
     }
     case 'jack': {
       const inst = doc.instruments.find((i) => i.id === seat.instrumentId);
-      return `${inst?.ref ?? seat.instrumentId}.${seat.jack}`;
+      return `${inst?.ref ?? seat.instrumentId}.${seat.jack === 'VOHM' ? 'VΩ' : seat.jack}`;
     }
   }
 }
