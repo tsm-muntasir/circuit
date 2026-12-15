@@ -17,7 +17,7 @@ afterEach(() => {
 describe('the bench store: editing', () => {
   it('adds a part, selects it, logs it, and can undo and redo it', () => {
     expect(
-      state().edit({ type: 'add', objectType: 'resistor', x: 10, y: 10 }, { select: true }),
+      state().edit({ type: 'add', objectType: 'resistor', x: -400, y: -200 }, { select: true }),
     ).toBeUndefined();
     expect(doc().parts).toHaveLength(1);
     expect(state().ui.selection).toEqual([{ kind: 'part', id: doc().parts[0]!.id }]);
@@ -30,6 +30,52 @@ describe('the bench store: editing', () => {
     expect(canRedo(state().history)).toBe(true);
     state().redo();
     expect(doc().parts).toHaveLength(1);
+  });
+
+  it('warns when a part is put on the breadboard but its leads do not fit the holes', () => {
+    // Over the edge of the board, where there are no holes: the part is left lying on the bench.
+    expect(
+      state().edit({ type: 'add', objectType: 'resistor', x: 10, y: 10 }, { select: true }),
+    ).toBeUndefined();
+    expect(doc().parts[0]!.seating).toBeUndefined();
+    expect(state().log.map((l) => l.key)).toEqual(['vlab.log.added', 'vlab.log.notSeated']);
+  });
+
+  it('logs when a part goes into holes and when it comes out again', () => {
+    state().edit({ type: 'add', objectType: 'resistor', x: -400, y: -200 }, { select: true });
+    const id = doc().parts[0]!.id;
+    state().clearLog();
+    expect(
+      state().edit({
+        type: 'seatPart',
+        partId: id,
+        boardId: 'b1',
+        hole: 't/10/e',
+      }),
+    ).toBeUndefined();
+    expect(state().log.at(-1)).toMatchObject({
+      key: 'vlab.log.seated',
+      params: { ref: 'R1', hole: 'e10' },
+    });
+    state().edit({ type: 'move', targets: [{ kind: 'part', id }], dx: 0, dy: -300 });
+    expect(state().log.at(-1)).toMatchObject({ key: 'vlab.log.unseated', params: { ref: 'R1' } });
+  });
+
+  it('logs a wire by the names of its holes', () => {
+    state().edit(
+      {
+        type: 'addWire',
+        a: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+        b: { kind: 'hole', boardId: 'b1', hole: 't/20/a' },
+        colour: 'red',
+      },
+      { select: true },
+    );
+    expect(state().log.at(-1)).toMatchObject({
+      key: 'vlab.log.wired',
+      params: { from: 'a10', to: 'a20' },
+    });
+    expect(state().ui.selection).toEqual([{ kind: 'wire', id: doc().wires[0]!.id }]);
   });
 
   it('reports a refused edit in the log and leaves the bench as it was', () => {
