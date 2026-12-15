@@ -231,6 +231,11 @@ test('a divider is built with the supply and the meter from the keyboard, and re
   }
 
   // The reading comes from the solver and includes the meter's own 10 MΩ.
+  await page.getByRole('tab', { name: 'Objects' }).click();
+  await page
+    .getByRole('table', { name: 'Objects on the bench' })
+    .getByRole('button', { name: 'DMM1' })
+    .click();
   await expect(page.getByText('4.76 V', { exact: true })).toBeVisible();
   await expect(page.getByText('Auto range: 40 V.')).toBeVisible();
 
@@ -239,6 +244,7 @@ test('a divider is built with the supply and the meter from the keyboard, and re
   await expect(
     page.getByText('---- A source is switched on in the circuit.', { exact: true }),
   ).toBeVisible();
+  await page.getByRole('tab', { name: 'Connections' }).click();
   await expect(
     page.getByText(/is set to measure resistance in a circuit with a source/),
   ).toBeVisible();
