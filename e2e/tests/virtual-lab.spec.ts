@@ -161,9 +161,6 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('Wire added from a14 to a20.')).toBeVisible();
   await expect(page.getByText('D1.A, R1.B')).toBeVisible();
-  await expect(
-    page.getByRole('log', { name: 'Bench log' }).getByText('Wire from a14 to a20.'),
-  ).toBeVisible();
 
   // A wire that lands on a lead is refused, in words.
   await page.getByLabel('From hole').fill('a30');
@@ -180,6 +177,12 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
   // Undo takes the short away again.
   await page.getByRole('button', { name: /^Undo/ }).click();
   await expect(page.getByText(/R1 has leads/)).toHaveCount(0);
+
+  // The console kept what was done, in the names printed on the board.
+  await page.getByRole('tab', { name: 'Console' }).click();
+  await expect(
+    page.getByRole('log', { name: 'Bench log' }).getByText('Wire from a14 to a20.'),
+  ).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

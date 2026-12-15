@@ -245,7 +245,7 @@ export function ConnectionsPanel() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm btn-link text-danger p-0"
+                  className="btn btn-sm btn-link text-danger-emphasis p-0"
                   aria-label={t('vlab.wire.remove', {
                     name: `${seatLabel(doc, w.a)} → ${seatLabel(doc, w.b)}`,
                   })}
