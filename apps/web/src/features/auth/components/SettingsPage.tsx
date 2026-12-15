@@ -3,16 +3,19 @@ import type { User } from '@eee/schemas';
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { CHOOSABLE_LOCALES, LOCALES } from '../../../i18n/locales';
+import { useLocaleStore, useT } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 import { ApiError, api, errorMessage } from '../../../services/apiClient';
 import { useAuthStore } from '../../../stores/authStore';
 import { useThemeStore } from '../../../stores/themeStore';
 import { downloadText } from '../../designer/services/documentStorage';
 import { EmailPanel, SessionsPanel } from './EmailAndSessions';
 
-const THEME_LABELS: Record<(typeof THEMES)[number], string> = {
-  system: 'Match the system',
-  light: 'Light',
-  dark: 'Dark',
+const THEME_LABELS: Record<(typeof THEMES)[number], MessageKey> = {
+  system: 'settings.theme.system',
+  light: 'settings.theme.light',
+  dark: 'settings.theme.dark',
 };
 
 function Feedback({ error, notice }: { error: string | null; notice: string | null }) {
@@ -33,6 +36,7 @@ function Feedback({ error, notice }: { error: string | null; notice: string | nu
 }
 
 function Profile({ user }: { user: User }) {
+  const t = useT();
   const id = useId();
   const setUser = useAuthStore((s) => s.setUser);
   const [displayName, setDisplayName] = useState(user.displayName);
@@ -55,7 +59,7 @@ function Profile({ user }: { user: User }) {
       });
       setUser(updated);
       useThemeStore.getState().setPreference(updated.theme);
-      setNotice('Saved.');
+      setNotice(t('settings.saved'));
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -68,13 +72,13 @@ function Profile({ user }: { user: User }) {
   return (
     <section className="panel mb-3" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="h6">
-        Profile
+        {t('settings.profile')}
       </h2>
-      <p className="small text-secondary">Signed in as {user.email}.</p>
+      <p className="small text-secondary">{t('settings.signedInAs', { email: user.email })}</p>
       <form onSubmit={(event) => void save(event)} noValidate>
         <div className="mb-2">
           <label className="form-label small" htmlFor={`${id}-name`}>
-            Name
+            {t('settings.name')}
           </label>
           <input
             id={`${id}-name`}
@@ -86,7 +90,8 @@ function Profile({ user }: { user: User }) {
         </div>
         <div className="mb-2">
           <label className="form-label small" htmlFor={`${id}-institution`}>
-            School or university <span className="text-secondary">(optional)</span>
+            {t('settings.institution')}{' '}
+            <span className="text-secondary">{t('designer.props.optional')}</span>
           </label>
           <input
             id={`${id}-institution`}
@@ -99,7 +104,7 @@ function Profile({ user }: { user: User }) {
         <div className="row g-2 mb-3">
           <div className="col-6">
             <label className="form-label small" htmlFor={`${id}-theme`}>
-              Theme
+              {t('settings.theme')}
             </label>
             <select
               id={`${id}-theme`}
@@ -107,16 +112,16 @@ function Profile({ user }: { user: User }) {
               value={theme}
               onChange={(e) => setTheme(e.target.value as User['theme'])}
             >
-              {THEMES.map((t) => (
-                <option key={t} value={t}>
-                  {THEME_LABELS[t]}
+              {THEMES.map((choice) => (
+                <option key={choice} value={choice}>
+                  {t(THEME_LABELS[choice])}
                 </option>
               ))}
             </select>
           </div>
           <div className="col-6">
             <label className="form-label small" htmlFor={`${id}-symbols`}>
-              Schematic symbols
+              {t('settings.symbols')}
             </label>
             <select
               id={`${id}-symbols`}
@@ -126,7 +131,7 @@ function Profile({ user }: { user: User }) {
             >
               {SYMBOL_STANDARDS.map((s) => (
                 <option key={s} value={s}>
-                  {s === 'ANSI' ? 'ANSI (zig-zag resistor)' : 'IEC (box resistor)'}
+                  {s === 'ANSI' ? t('settings.symbols.ansi') : t('settings.symbols.iec')}
                 </option>
               ))}
             </select>
@@ -134,7 +139,7 @@ function Profile({ user }: { user: User }) {
         </div>
         <Feedback error={error} notice={notice} />
         <button type="submit" className="btn btn-sm btn-primary">
-          Save profile
+          {t('settings.saveProfile')}
         </button>
       </form>
     </section>
@@ -142,6 +147,7 @@ function Profile({ user }: { user: User }) {
 }
 
 function ChangePassword() {
+  const t = useT();
   const id = useId();
   const setUser = useAuthStore((s) => s.setUser);
   const [current, setCurrent] = useState('');
@@ -154,7 +160,7 @@ function ChangePassword() {
     setError(null);
     setNotice(null);
     if (next.length < PASSWORD_MIN_LENGTH) {
-      setError(`The new password needs at least ${PASSWORD_MIN_LENGTH} characters.`);
+      setError(t('settings.password.short', { min: PASSWORD_MIN_LENGTH }));
       return;
     }
     try {
@@ -162,7 +168,7 @@ function ChangePassword() {
       setUser(session.user);
       setCurrent('');
       setNext('');
-      setNotice('Password changed. You have been signed out everywhere else.');
+      setNotice(t('settings.password.changed'));
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -177,12 +183,12 @@ function ChangePassword() {
   return (
     <section className="panel mb-3" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="h6">
-        Password
+        {t('settings.password')}
       </h2>
       <form onSubmit={(event) => void submit(event)} noValidate>
         <div className="mb-2">
           <label className="form-label small" htmlFor={`${id}-current`}>
-            Current password
+            {t('settings.password.current')}
           </label>
           <input
             id={`${id}-current`}
@@ -195,7 +201,7 @@ function ChangePassword() {
         </div>
         <div className="mb-3">
           <label className="form-label small" htmlFor={`${id}-new`}>
-            New password
+            {t('settings.password.new')}
           </label>
           <input
             id={`${id}-new`}
@@ -206,13 +212,12 @@ function ChangePassword() {
             onChange={(e) => setNext(e.target.value)}
           />
           <div className="form-text">
-            At least {PASSWORD_MIN_LENGTH} characters. Changing it signs you out on every other
-            device.
+            {t('settings.password.hint', { min: PASSWORD_MIN_LENGTH })}
           </div>
         </div>
         <Feedback error={error} notice={notice} />
         <button type="submit" className="btn btn-sm btn-primary">
-          Change password
+          {t('settings.password.submit')}
         </button>
       </form>
     </section>
@@ -220,6 +225,7 @@ function ChangePassword() {
 }
 
 function YourData() {
+  const t = useT();
   const id = useId();
   const navigate = useNavigate();
   const sessionEnded = useAuthStore((s) => s.sessionEnded);
@@ -260,37 +266,30 @@ function YourData() {
   return (
     <section className="panel" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="h6">
-        Your data
+        {t('settings.data')}
       </h2>
-      <p className="small">
-        Download everything stored about you: your profile, projects with their versions, folders,
-        learning progress and practice answers.
-      </p>
+      <p className="small">{t('settings.data.intro')}</p>
       <button
         type="button"
         className="btn btn-sm btn-outline-secondary mb-3"
         onClick={() => void exportData()}
       >
-        <i className="bi bi-download" aria-hidden="true" /> Download my data
+        <i className="bi bi-download" aria-hidden="true" /> {t('settings.data.download')}
       </button>
-      <h3 className="h6 text-danger">Delete the account</h3>
+      <h3 className="h6 text-danger">{t('settings.delete.title')}</h3>
       {!confirming ? (
         <button
           type="button"
           className="btn btn-sm btn-outline-danger"
           onClick={() => setConfirming(true)}
         >
-          Delete my account…
+          {t('settings.delete.start')}
         </button>
       ) : (
         <form onSubmit={(event) => void remove(event)} noValidate>
-          <p className="small">
-            You are signed out everywhere and can no longer sign in. Your projects are no longer
-            available, and everything is erased after 30 days. Download your data first if you want
-            a copy.
-          </p>
+          <p className="small">{t('settings.delete.warning')}</p>
           <label className="form-label small" htmlFor={`${id}-password`}>
-            Enter your password to confirm
+            {t('settings.delete.confirmPassword')}
           </label>
           <input
             id={`${id}-password`}
@@ -302,14 +301,14 @@ function YourData() {
           />
           <div className="d-flex gap-2">
             <button type="submit" className="btn btn-sm btn-danger">
-              Delete my account
+              {t('settings.delete.submit')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary"
               onClick={() => setConfirming(false)}
             >
-              Cancel
+              {t('notes.cancel')}
             </button>
           </div>
         </form>
@@ -321,14 +320,55 @@ function YourData() {
   );
 }
 
+/**
+ * The language of the screens. It is kept in this browser, not on the account. Only English is offered until a
+ * translation is added to `i18n/locales.ts`, and then it appears here by itself.
+ */
+function LanguagePanel() {
+  const t = useT();
+  const id = useId();
+  const locale = useLocaleStore((s) => s.locale);
+  const setLocale = useLocaleStore((s) => s.setLocale);
+  return (
+    <section className="panel mb-3" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`} className="h6">
+        {t('settings.language')}
+      </h2>
+      <label className="form-label small" htmlFor={`${id}-select`}>
+        {t('settings.language.label')}
+      </label>
+      <select
+        id={`${id}-select`}
+        className="form-select form-select-sm"
+        value={CHOOSABLE_LOCALES.includes(locale) ? locale : 'en'}
+        onChange={(event) => setLocale(event.target.value)}
+        aria-describedby={`${id}-hint`}
+      >
+        {CHOOSABLE_LOCALES.map((code) => (
+          <option key={code} value={code}>
+            {LOCALES[code]!.label}
+          </option>
+        ))}
+      </select>
+      <div id={`${id}-hint`} className="form-text">
+        {CHOOSABLE_LOCALES.length > 1
+          ? t('settings.language.hint')
+          : t('settings.language.onlyEnglish')}
+      </div>
+    </section>
+  );
+}
+
 /** Settings (docs/05 section 3.2): profile, password, data export and account deletion. */
 export function SettingsPage() {
+  const t = useT();
   const user = useAuthStore((s) => s.user);
   if (user === null) return null;
   return (
     <div style={{ maxWidth: '40rem' }}>
-      <h1 className="h4 mb-3">Settings</h1>
+      <h1 className="h4 mb-3">{t('nav.settings')}</h1>
       <Profile user={user} />
+      <LanguagePanel />
       <EmailPanel user={user} />
       <ChangePassword />
       <SessionsPanel />

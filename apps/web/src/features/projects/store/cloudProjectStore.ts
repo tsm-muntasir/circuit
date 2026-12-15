@@ -1,6 +1,7 @@
 import type { SchematicDocument } from '@eee/circuit-engine';
 import type { ProjectDetail } from '@eee/schemas';
 import { create } from 'zustand';
+import type { MessageKey } from '../../../i18n';
 import {
   ApiError,
   NetworkError,
@@ -218,11 +219,11 @@ export function createCloudProjectStore(client: SaveApi = api) {
 
 export const useCloudProjectStore = createCloudProjectStore();
 
-export const CLOUD_STATUS_TEXT: Record<CloudSaveStatus, string> = {
-  saved: 'Saved to your account',
-  pending: 'Unsaved changes',
-  saving: 'Saving…',
-  conflict: 'Not saved: changed elsewhere',
-  offline: 'Not saved: offline',
-  error: 'Not saved',
+export const CLOUD_STATUS_TEXT: Record<CloudSaveStatus, MessageKey> = {
+  saved: 'designer.status.cloudSaved',
+  pending: 'designer.status.pending',
+  saving: 'designer.status.saving',
+  conflict: 'designer.status.conflict',
+  offline: 'designer.status.offline',
+  error: 'designer.status.error',
 };

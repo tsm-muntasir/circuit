@@ -1,6 +1,8 @@
 import { COMPONENT_DEFS, currentDocument } from '@eee/circuit-engine';
 import type { Diagnostic } from '@eee/circuit-engine';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 import type { Compiled } from '../hooks/useCompiled';
 import { ResultsView } from '../../analysis/components/ResultsView';
 import { summarise } from '../../analysis/logic/run';
@@ -11,10 +13,10 @@ import { ConnectionsForm } from './ConnectionsForm';
 
 type Tab = 'problems' | 'parts' | 'results';
 
-const ICON: Record<Diagnostic['severity'], { icon: string; label: string }> = {
-  error: { icon: 'x-octagon-fill', label: 'Error' },
-  warning: { icon: 'exclamation-triangle-fill', label: 'Warning' },
-  info: { icon: 'info-circle-fill', label: 'Note' },
+const ICON: Record<Diagnostic['severity'], { icon: string; label: MessageKey }> = {
+  error: { icon: 'x-octagon-fill', label: 'designer.panel.severity.error' },
+  warning: { icon: 'exclamation-triangle-fill', label: 'designer.panel.severity.warning' },
+  info: { icon: 'info-circle-fill', label: 'designer.panel.severity.info' },
 };
 
 const RANK: Record<Diagnostic['severity'], number> = { error: 0, warning: 1, info: 2 };
@@ -27,6 +29,7 @@ export function BottomPanel({
   compiled: Compiled;
   onShowAnalysis?: () => void;
 }) {
+  const t = useT();
   const [tab, setTab] = useState<Tab>('problems');
   const outcome = useAnalysisStore((s) => s.outcome);
   const outcomeId = useAnalysisStore((s) => s.outcomeId);
@@ -45,8 +48,8 @@ export function BottomPanel({
   const warningCount = problems.filter((d) => d.severity === 'warning').length;
 
   return (
-    <section className="panel designer__bottom-panel" aria-label="Results and problems">
-      <div className="nav nav-tabs" role="tablist" aria-label="Bottom panel">
+    <section className="panel designer__bottom-panel" aria-label={t('designer.panel.label')}>
+      <div className="nav nav-tabs" role="tablist" aria-label={t('designer.panel.tabs')}>
         <button
           type="button"
           role="tab"
@@ -56,13 +59,13 @@ export function BottomPanel({
           className={`nav-link${tab === 'problems' ? ' active' : ''}`}
           onClick={() => setTab('problems')}
         >
-          Problems{' '}
+          {t('designer.panel.problems')}{' '}
           <span className="badge text-bg-secondary">
             {errorCount > 0
-              ? `${errorCount} errors`
+              ? t('designer.panel.errors', { count: errorCount })
               : warningCount > 0
-                ? `${warningCount} warnings`
-                : 'none'}
+                ? t('designer.panel.warnings', { count: warningCount })
+                : t('designer.panel.none')}
           </span>
         </button>
         <button
@@ -74,7 +77,7 @@ export function BottomPanel({
           className={`nav-link${tab === 'parts' ? ' active' : ''}`}
           onClick={() => setTab('parts')}
         >
-          Parts
+          {t('designer.panel.parts')}
         </button>
         <button
           type="button"
@@ -85,7 +88,7 @@ export function BottomPanel({
           className={`nav-link${tab === 'results' ? ' active' : ''}`}
           onClick={() => setTab('results')}
         >
-          Results
+          {t('designer.panel.results')}
         </button>
       </div>
 
@@ -93,15 +96,15 @@ export function BottomPanel({
         <div id="panel-results" role="tabpanel" aria-labelledby="tab-results" className="pt-2">
           {summary === null || outcomeId === null ? (
             <p className="small mb-0">
-              No result yet. Choose an analysis in the{' '}
+              {t('designer.panel.noResultBefore')}{' '}
               <button
                 type="button"
                 className="btn btn-link btn-sm p-0 align-baseline"
                 onClick={onShowAnalysis}
               >
-                Analysis tab
+                {t('designer.panel.noResultButton')}
               </button>{' '}
-              and press Solve.
+              {t('designer.panel.noResultAfter')}
             </p>
           ) : (
             <>
@@ -130,17 +133,20 @@ export function BottomPanel({
 }
 
 function ProblemList({ problems, compiled }: { problems: Diagnostic[]; compiled: Compiled }) {
+  const t = useT();
   const setSelection = useDesignerStore((s) => s.setSelection);
   return (
     <>
       {compiled.circuit !== undefined && (
         <p className="small text-secondary mb-2" role="status">
-          Compiled: {compiled.circuit.nodes.length} nodes, {compiled.circuit.elements.length}{' '}
-          elements.
+          {t('designer.panel.compiled', {
+            nodes: compiled.circuit.nodes.length,
+            elements: compiled.circuit.elements.length,
+          })}
         </p>
       )}
       {problems.length === 0 ? (
-        <p className="small mb-0">No problems found.</p>
+        <p className="small mb-0">{t('designer.panel.noProblems')}</p>
       ) : (
         <ul className="problems list-unstyled mb-0">
           {problems.map((problem, index) => (
@@ -160,7 +166,7 @@ function ProblemList({ problems, compiled }: { problems: Diagnostic[]; compiled:
                   className={`bi bi-${ICON[problem.severity].icon} problems__icon problems__icon--${problem.severity}`}
                   aria-hidden="true"
                 />
-                <span className="visually-hidden">{ICON[problem.severity].label}: </span>
+                <span className="visually-hidden">{t(ICON[problem.severity].label)}: </span>
                 <span>
                   {problem.message}
                   {problem.suggestion !== undefined && (
@@ -207,21 +213,20 @@ const PartRow = memo(function PartRow({
 });
 
 function PartsTable({ compiled }: { compiled: Compiled }) {
+  const t = useT();
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const parts = Object.values(doc.components).sort((a, b) =>
     a.ref.localeCompare(b.ref, undefined, { numeric: true }),
   );
-  if (parts.length === 0) return <p className="small mb-0">The circuit has no parts yet.</p>;
+  if (parts.length === 0) return <p className="small mb-0">{t('designer.panel.noParts')}</p>;
   return (
     <table className="table table-sm table-borderless small mb-0">
-      <caption className="visually-hidden">
-        Parts and the node each terminal is connected to
-      </caption>
+      <caption className="visually-hidden">{t('designer.panel.partsCaption')}</caption>
       <thead>
         <tr>
-          <th scope="col">Reference</th>
-          <th scope="col">Part</th>
-          <th scope="col">Terminals and nodes</th>
+          <th scope="col">{t('designer.panel.colReference')}</th>
+          <th scope="col">{t('designer.panel.colPart')}</th>
+          <th scope="col">{t('designer.panel.colNodes')}</th>
         </tr>
       </thead>
       <tbody>
@@ -234,7 +239,7 @@ function PartsTable({ compiled }: { compiled: Compiled }) {
             nodes={COMPONENT_DEFS[part.type].terminals
               .map(
                 (terminal) =>
-                  `${terminal}: ${compiled.terminalNodes[`${part.id}.${terminal}`] ?? 'not connected'}`,
+                  `${terminal}: ${compiled.terminalNodes[`${part.id}.${terminal}`] ?? t('designer.panel.notConnected')}`,
               )
               .join(', ')}
           />

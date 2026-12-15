@@ -6,6 +6,9 @@ import {
 } from '@eee/circuit-engine';
 import type { Endpoint, SchematicDocument } from '@eee/circuit-engine';
 import { type FormEvent, useId, useMemo, useState } from 'react';
+import { useT } from '../../../i18n';
+import type { Translator } from '../../../i18n/translator';
+import type { MessageKey } from '../../../i18n';
 import { useDesignerStore } from '../store/designerStore';
 
 interface TerminalOption {
@@ -14,9 +17,12 @@ interface TerminalOption {
   endpoint: Endpoint;
 }
 
+type T = Translator<MessageKey>['t'];
+
 function terminalOptions(
   doc: SchematicDocument,
   terminalNodes: Readonly<Record<string, string>>,
+  t: T,
 ): TerminalOption[] {
   return Object.values(doc.components)
     .sort((a, b) => a.ref.localeCompare(b.ref, undefined, { numeric: true }))
@@ -25,17 +31,19 @@ function terminalOptions(
         const node = terminalNodes[`${part.id}.${terminal}`];
         return {
           value: `${part.id}.${terminal}`,
-          label: `${part.ref} ${terminal}${node === undefined ? '' : ` (node ${node})`}`,
+          label: `${part.ref} ${terminal}${node === undefined ? '' : ` ${t('designer.connect.node', { node })}`}`,
           endpoint: { kind: 'terminal' as const, componentId: part.id, terminal },
         };
       }),
     );
 }
 
-function describe(doc: SchematicDocument, endpoint: Endpoint): string {
-  if (endpoint.kind === 'junction') return 'a junction';
+function describe(doc: SchematicDocument, endpoint: Endpoint, t: T): string {
+  if (endpoint.kind === 'junction') return t('designer.connect.junction');
   const part = doc.components[endpoint.componentId];
-  return part === undefined ? 'a removed part' : `${part.ref} ${endpoint.terminal}`;
+  return part === undefined
+    ? t('designer.connect.removedPart')
+    : `${part.ref} ${endpoint.terminal}`;
 }
 
 /**
@@ -48,9 +56,10 @@ export function ConnectionsForm({
 }: {
   terminalNodes: Readonly<Record<string, string>>;
 }) {
+  const t = useT();
   const baseId = useId();
   const doc = useDesignerStore((s) => currentDocument(s.session));
-  const options = useMemo(() => terminalOptions(doc, terminalNodes), [doc, terminalNodes]);
+  const options = useMemo(() => terminalOptions(doc, terminalNodes, t), [doc, terminalNodes, t]);
   // The drop-downs hold a choice for every terminal, a thousand with five hundred parts. Their markup is rebuilt only
   // when the text of a choice changes, not on every edit that leaves the terminals as they were.
   const signature = options.map((o) => `${o.value}=${o.label}`).join('|');
@@ -76,7 +85,7 @@ export function ConnectionsForm({
     const a = options.find((o) => o.value === from);
     const b = options.find((o) => o.value === to);
     if (a === undefined || b === undefined) {
-      setMessage('Choose both terminals first.');
+      setMessage(t('designer.connect.chooseBoth'));
       return;
     }
     const state = useDesignerStore.getState();
@@ -90,11 +99,11 @@ export function ConnectionsForm({
     state.completeWire({ endpoint: a.endpoint }, { endpoint: b.endpoint }, bends);
     const after = useDesignerStore.getState().session;
     if (Object.keys(currentDocument(after).wires).length > before) {
-      setMessage(`Connected ${a.label} to ${b.label}.`);
+      setMessage(t('designer.connect.connected', { from: a.label, to: b.label }));
       setFrom('');
       setTo('');
     } else {
-      setMessage(after.error ?? 'That connection was not made.');
+      setMessage(after.error ?? t('designer.connect.notMade'));
     }
   };
 
@@ -102,19 +111,19 @@ export function ConnectionsForm({
     const state = useDesignerStore.getState();
     state.setSelection({ wireIds: [wireId] });
     state.deleteSelection();
-    setMessage(`Removed the wire ${name}.`);
+    setMessage(t('designer.connect.removed', { name }));
   };
 
   return (
     <div className="mt-3">
       <form onSubmit={connect} aria-labelledby={`${baseId}-title`}>
         <h3 id={`${baseId}-title`} className="h6">
-          Connect two terminals
+          {t('designer.connect.title')}
         </h3>
         <div className="d-flex flex-wrap align-items-end gap-2">
           <div>
             <label className="form-label small mb-1" htmlFor={`${baseId}-from`}>
-              From
+              {t('designer.connect.from')}
             </label>
             <select
               id={`${baseId}-from`}
@@ -122,13 +131,13 @@ export function ConnectionsForm({
               value={from}
               onChange={(event) => setFrom(event.target.value)}
             >
-              <option value="">Choose a terminal</option>
+              <option value="">{t('designer.connect.choose')}</option>
               {choices}
             </select>
           </div>
           <div>
             <label className="form-label small mb-1" htmlFor={`${baseId}-to`}>
-              To
+              {t('designer.connect.to')}
             </label>
             <select
               id={`${baseId}-to`}
@@ -136,12 +145,12 @@ export function ConnectionsForm({
               value={to}
               onChange={(event) => setTo(event.target.value)}
             >
-              <option value="">Choose a terminal</option>
+              <option value="">{t('designer.connect.choose')}</option>
               {choices}
             </select>
           </div>
           <button type="submit" className="btn btn-sm btn-outline-primary">
-            Connect
+            {t('designer.connect.submit')}
           </button>
         </div>
       </form>
@@ -150,20 +159,23 @@ export function ConnectionsForm({
       </p>
       {wires.length > 0 && (
         <>
-          <h3 className="h6">Wires</h3>
+          <h3 className="h6">{t('designer.connect.wires')}</h3>
           <ul className="list-unstyled small mb-0">
             {wires.map((wire) => {
-              const name = `${describe(doc, wire.from)} to ${describe(doc, wire.to)}`;
+              const name = t('designer.connect.wireName', {
+                from: describe(doc, wire.from, t),
+                to: describe(doc, wire.to, t),
+              });
               return (
                 <li key={wire.id} className="d-flex align-items-center gap-2 mb-1">
                   <span className="mono">{name}</span>
                   <button
                     type="button"
                     className="btn btn-sm btn-link p-0"
-                    aria-label={`Remove the wire ${name}`}
+                    aria-label={t('designer.connect.removeWire', { name })}
                     onClick={() => remove(wire.id, name)}
                   >
-                    Remove
+                    {t('designer.connect.remove')}
                   </button>
                 </li>
               );

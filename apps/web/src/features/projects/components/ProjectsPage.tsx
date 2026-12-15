@@ -2,9 +2,11 @@ import type { Folder, ProjectPage, ProjectSummary, VersionSummary } from '@eee/s
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTextPrompt } from '../../../components/common/TextPrompt';
+import { useT, useTranslator } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 import { api, errorMessage } from '../../../services/apiClient';
 import { downloadText, safeFileName } from '../../designer/services/documentStorage';
-import { VERSION_PROMPT } from '../prompts';
+import { versionPrompt } from '../prompts';
 import './projects.css';
 
 /** Which projects the list shows. */
@@ -17,7 +19,7 @@ type View =
 
 const PAGE_SIZE = 20;
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
 
 /** Folders in tree order, each with its depth, for an indented list. */
 export function folderTree(folders: readonly Folder[]): { folder: Folder; depth: number }[] {
@@ -36,23 +38,25 @@ export function folderTree(folders: readonly Folder[]): { folder: Folder; depth:
   return out;
 }
 
-function viewLabel(view: View, folders: readonly Folder[]): string {
+function viewLabel(view: View, folders: readonly Folder[], t: (key: MessageKey) => string): string {
   switch (view.kind) {
     case 'all':
-      return 'All projects';
+      return t('projects.view.all');
     case 'root':
-      return 'Not in a folder';
+      return t('projects.view.root');
     case 'favourites':
-      return 'Favourites';
+      return t('projects.view.favourites');
     case 'trash':
-      return 'Trash';
+      return t('projects.view.trash');
     case 'folder':
-      return folders.find((f) => f.id === view.id)?.name ?? 'Folder';
+      return folders.find((f) => f.id === view.id)?.name ?? t('projects.view.folder');
   }
 }
 
 /** My Projects (docs/06 section 6): folders, search, favourites, the trash, versions, import and export. */
 export function ProjectsPage() {
+  const t = useT();
+  const { date } = useTranslator();
   const baseId = useId();
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -121,10 +125,10 @@ export function ProjectsPage() {
 
   const newProject = async (): Promise<void> => {
     const name = await ask({
-      title: 'New project',
-      label: 'Project name',
-      initial: 'Untitled circuit',
-      submitLabel: 'Create',
+      title: t('projects.new.title'),
+      label: t('projects.new.label'),
+      initial: t('projects.new.initial'),
+      submitLabel: t('projects.create'),
       maxLength: 120,
     });
     if (name === null) return;
@@ -139,32 +143,32 @@ export function ProjectsPage() {
 
   const newFolder = async (): Promise<void> => {
     const name = await ask({
-      title: 'New folder',
-      label: 'Folder name',
-      submitLabel: 'Create',
+      title: t('projects.folder.new'),
+      label: t('projects.folder.name'),
+      submitLabel: t('projects.create'),
       maxLength: 80,
     });
     if (name === null) return;
     void act(
       () => api.createFolder(name, view.kind === 'folder' ? view.id : null),
-      `Folder “${name}” created.`,
+      t('projects.folder.created', { name }),
     );
   };
 
   const importFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
     if (file.size > 2 * 1024 * 1024) {
-      setError('That file is larger than 2 MB, which is more than any circuit needs.');
+      setError(t('projects.import.tooBig'));
       return;
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(await file.text());
     } catch {
-      setError('That file is not a circuit file: it is not valid JSON.');
+      setError(t('projects.import.notJson'));
       return;
     }
-    await act(() => api.importProject(parsed), `“${file.name}” imported.`);
+    await act(() => api.importProject(parsed), t('projects.import.done', { name: file.name }));
   };
 
   const download = async (project: ProjectSummary): Promise<void> => {
@@ -185,23 +189,23 @@ export function ProjectsPage() {
   return (
     <>
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h1 className="h4 mb-0 me-auto">My Projects</h1>
+        <h1 className="h4 mb-0 me-auto">{t('nav.projects')}</h1>
         <button type="button" className="btn btn-sm btn-primary" onClick={() => void newProject()}>
-          <i className="bi bi-plus-lg" aria-hidden="true" /> New project
+          <i className="bi bi-plus-lg" aria-hidden="true" /> {t('projects.new.title')}
         </button>
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
           onClick={() => fileInput.current?.click()}
         >
-          <i className="bi bi-upload" aria-hidden="true" /> Import file
+          <i className="bi bi-upload" aria-hidden="true" /> {t('projects.import.button')}
         </button>
         <input
           ref={fileInput}
           type="file"
           accept=".json,application/json"
           className="d-none"
-          aria-label="Circuit file to import"
+          aria-label={t('projects.import.label')}
           onChange={(event) => {
             void importFile(event.target.files?.[0]);
             event.target.value = '';
@@ -222,13 +226,13 @@ export function ProjectsPage() {
 
       <div className="row g-3">
         <div className="col-12 col-md-3">
-          <nav className="panel" aria-label="Folders">
+          <nav className="panel" aria-label={t('projects.folders')}>
             <ul className="list-unstyled projects__folders mb-2">
               {(
                 [
-                  [{ kind: 'all' }, 'All projects', 'collection'],
-                  [{ kind: 'root' }, 'Not in a folder', 'file-earmark'],
-                  [{ kind: 'favourites' }, 'Favourites', 'star'],
+                  [{ kind: 'all' }, 'projects.view.all', 'collection'],
+                  [{ kind: 'root' }, 'projects.view.root', 'file-earmark'],
+                  [{ kind: 'favourites' }, 'projects.view.favourites', 'star'],
                 ] as const
               ).map(([target, label, icon]) => (
                 <li key={label}>
@@ -238,7 +242,7 @@ export function ProjectsPage() {
                     aria-current={view.kind === target.kind}
                     onClick={() => choose(target)}
                   >
-                    <i className={`bi bi-${icon}`} aria-hidden="true" /> {label}
+                    <i className={`bi bi-${icon}`} aria-hidden="true" /> {t(label)}
                   </button>
                 </li>
               ))}
@@ -261,7 +265,7 @@ export function ProjectsPage() {
                   aria-current={trash}
                   onClick={() => choose({ kind: 'trash' })}
                 >
-                  <i className="bi bi-trash" aria-hidden="true" /> Trash
+                  <i className="bi bi-trash" aria-hidden="true" /> {t('projects.view.trash')}
                 </button>
               </li>
             </ul>
@@ -271,7 +275,9 @@ export function ProjectsPage() {
               onClick={newFolder}
             >
               <i className="bi bi-folder-plus" aria-hidden="true" />{' '}
-              {currentFolder === undefined ? 'New folder' : 'New folder inside'}
+              {currentFolder === undefined
+                ? t('projects.folder.new')
+                : t('projects.folder.newInside')}
             </button>
             {currentFolder !== undefined && (
               <div className="d-flex gap-1">
@@ -280,10 +286,10 @@ export function ProjectsPage() {
                   className="btn btn-sm btn-outline-secondary flex-fill"
                   onClick={() => {
                     void ask({
-                      title: 'Rename folder',
-                      label: 'Folder name',
+                      title: t('projects.folder.rename'),
+                      label: t('projects.folder.name'),
                       initial: currentFolder.name,
-                      submitLabel: 'Rename',
+                      submitLabel: t('projects.rename'),
                       maxLength: 80,
                     }).then((name) => {
                       if (name !== null && name !== currentFolder.name)
@@ -291,7 +297,7 @@ export function ProjectsPage() {
                     });
                   }}
                 >
-                  Rename
+                  {t('projects.rename')}
                 </button>
                 <button
                   type="button"
@@ -299,17 +305,17 @@ export function ProjectsPage() {
                   onClick={() => {
                     if (
                       !window.confirm(
-                        `Delete the folder “${currentFolder.name}” and the folders inside it? The projects in them move to “Not in a folder”.`,
+                        t('projects.folder.deleteConfirm', { name: currentFolder.name }),
                       )
                     )
                       return;
                     void act(
                       () => api.deleteFolder(currentFolder.id),
-                      'Folder deleted. Its projects are now outside any folder.',
+                      t('projects.folder.deleted'),
                     ).then(() => choose({ kind: 'all' }));
                   }}
                 >
-                  Delete
+                  {t('projects.delete')}
                 </button>
               </div>
             )}
@@ -320,18 +326,18 @@ export function ProjectsPage() {
           <section className="panel" aria-labelledby={`${baseId}-title`}>
             <div className="d-flex flex-wrap align-items-end gap-2 mb-2">
               <h2 id={`${baseId}-title`} className="h6 mb-0 me-auto">
-                {viewLabel(view, folders)}
+                {viewLabel(view, folders, t)}
                 {data !== null && <span className="text-secondary fw-normal"> · {data.total}</span>}
               </h2>
               <div>
                 <label className="visually-hidden" htmlFor={`${baseId}-search`}>
-                  Search projects
+                  {t('projects.search')}
                 </label>
                 <input
                   id={`${baseId}-search`}
                   type="search"
                   className="form-control form-control-sm"
-                  placeholder="Search by name"
+                  placeholder={t('projects.searchPlaceholder')}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
@@ -341,7 +347,7 @@ export function ProjectsPage() {
               </div>
               <div>
                 <label className="visually-hidden" htmlFor={`${baseId}-sort`}>
-                  Sort by
+                  {t('projects.sort')}
                 </label>
                 <select
                   id={`${baseId}-sort`}
@@ -349,46 +355,42 @@ export function ProjectsPage() {
                   value={sort}
                   onChange={(event) => setSort(event.target.value as 'updatedAt' | 'name')}
                 >
-                  <option value="updatedAt">Last changed</option>
-                  <option value="name">Name</option>
+                  <option value="updatedAt">{t('projects.lastChanged')}</option>
+                  <option value="name">{t('projects.name')}</option>
                 </select>
               </div>
             </div>
 
-            {trash && (
-              <p className="small text-secondary">
-                Projects in the trash do not count toward your limit. Restore one to use it again.
-              </p>
-            )}
+            {trash && <p className="small text-secondary">{t('projects.trashNote')}</p>}
 
             {data === null && error === null && (
               <p className="text-secondary small" role="status">
-                Loading…
+                {t('shell.loading')}
               </p>
             )}
             {data !== null && data.data.length === 0 && (
               <p className="text-secondary small" role="status">
                 {query.trim() !== ''
-                  ? `No project matches “${query.trim()}”.`
+                  ? t('projects.noMatch', { query: query.trim() })
                   : trash
-                    ? 'The trash is empty.'
-                    : 'No projects here yet. Create one, or save a circuit from the designer.'}
+                    ? t('projects.trashEmpty')
+                    : t('projects.empty')}
               </p>
             )}
             {data !== null && data.data.length > 0 && (
               <table className="table table-sm align-middle projects__table">
-                <caption className="visually-hidden">Projects</caption>
+                <caption className="visually-hidden">{t('projects.caption')}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Name</th>
+                    <th scope="col">{t('projects.name')}</th>
                     <th scope="col" className="d-none d-lg-table-cell">
-                      Parts
+                      {t('projects.parts')}
                     </th>
                     <th scope="col" className="d-none d-sm-table-cell">
-                      {trash ? 'Deleted' : 'Last changed'}
+                      {trash ? t('projects.deleted') : t('projects.lastChanged')}
                     </th>
                     <th scope="col">
-                      <span className="visually-hidden">Actions</span>
+                      <span className="visually-hidden">{t('projects.actions')}</span>
                     </th>
                   </tr>
                 </thead>
@@ -402,7 +404,10 @@ export function ProjectsPage() {
                           <Link to={`/designer?project=${project.id}`}>{project.name}</Link>
                         )}
                         {project.isFavorite && (
-                          <i className="bi bi-star-fill text-warning ms-1" aria-label="Favourite" />
+                          <i
+                            className="bi bi-star-fill text-warning ms-1"
+                            aria-label={t('projects.favourite')}
+                          />
                         )}
                         {project.description !== null && (
                           <div className="small text-secondary text-truncate">
@@ -412,12 +417,11 @@ export function ProjectsPage() {
                       </td>
                       <td className="d-none d-lg-table-cell">{project.componentCount}</td>
                       <td className="d-none d-sm-table-cell small">
-                        {dateFormat.format(
-                          new Date(
-                            trash && project.deletedAt !== null
-                              ? project.deletedAt
-                              : project.updatedAt,
-                          ),
+                        {date(
+                          trash && project.deletedAt !== null
+                            ? project.deletedAt
+                            : project.updatedAt,
+                          DATE_FORMAT,
                         )}
                       </td>
                       <td className="text-end">
@@ -429,11 +433,11 @@ export function ProjectsPage() {
                               onClick={() =>
                                 void act(
                                   () => api.restoreProject(project.id),
-                                  `“${project.name}” restored.`,
+                                  t('projects.restored', { name: project.name }),
                                 )
                               }
                             >
-                              Restore
+                              {t('projects.restore')}
                             </button>
                             <button
                               type="button"
@@ -441,17 +445,17 @@ export function ProjectsPage() {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `Delete “${project.name}” for good, with all its versions? This cannot be undone.`,
+                                    t('projects.deleteForeverConfirm', { name: project.name }),
                                   )
                                 ) {
                                   void act(
                                     () => api.deleteProjectForever(project.id),
-                                    `“${project.name}” deleted for good.`,
+                                    t('projects.deletedForever', { name: project.name }),
                                   );
                                 }
                               }}
                             >
-                              Delete for good
+                              {t('projects.deleteForever')}
                             </button>
                           </div>
                         ) : (
@@ -467,12 +471,15 @@ export function ProjectsPage() {
                               )
                             }
                             onMove={(folderId) =>
-                              void act(() => api.updateProject(project.id, { folderId }), 'Moved.')
+                              void act(
+                                () => api.updateProject(project.id, { folderId }),
+                                t('projects.moved'),
+                              )
                             }
                             onDuplicate={() =>
                               void act(
                                 () => api.duplicateProject(project.id),
-                                `A copy of “${project.name}” was made.`,
+                                t('projects.copied', { name: project.name }),
                               )
                             }
                             onDownload={() => void download(project)}
@@ -480,7 +487,7 @@ export function ProjectsPage() {
                             onTrash={() =>
                               void act(
                                 () => api.trashProject(project.id),
-                                `“${project.name}” moved to the trash.`,
+                                t('projects.trashed', { name: project.name }),
                               )
                             }
                           />
@@ -492,25 +499,23 @@ export function ProjectsPage() {
               </table>
             )}
             {pages > 1 && (
-              <nav className="d-flex align-items-center gap-2" aria-label="Pages">
+              <nav className="d-flex align-items-center gap-2" aria-label={t('projects.pages')}>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-secondary"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
-                  Previous
+                  {t('projects.previous')}
                 </button>
-                <span className="small">
-                  Page {page} of {pages}
-                </span>
+                <span className="small">{t('projects.pageOf', { page, pages })}</span>
                 <button
                   type="button"
                   className="btn btn-sm btn-outline-secondary"
                   disabled={page >= pages}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {t('projects.next')}
                 </button>
               </nav>
             )}
@@ -542,6 +547,7 @@ interface ProjectActionsProps {
 }
 
 function ProjectActions(props: ProjectActionsProps) {
+  const t = useT();
   const [ask, promptDialog] = useTextPrompt();
   const { project } = props;
   const id = useId();
@@ -552,8 +558,8 @@ function ProjectActions(props: ProjectActionsProps) {
         className="btn btn-sm btn-outline-secondary"
         aria-label={
           project.isFavorite
-            ? `Remove ${project.name} from favourites`
-            : `Add ${project.name} to favourites`
+            ? t('projects.favourite.remove', { name: project.name })
+            : t('projects.favourite.add', { name: project.name })
         }
         aria-pressed={project.isFavorite}
         onClick={props.onFavourite}
@@ -565,20 +571,20 @@ function ProjectActions(props: ProjectActionsProps) {
         className="btn btn-sm btn-outline-secondary"
         onClick={() => {
           void ask({
-            title: 'Rename project',
-            label: 'Project name',
+            title: t('projects.renameProject'),
+            label: t('projects.new.label'),
             initial: project.name,
-            submitLabel: 'Rename',
+            submitLabel: t('projects.rename'),
             maxLength: 120,
           }).then((name) => {
             if (name !== null && name !== project.name) props.onRename(name);
           });
         }}
       >
-        Rename
+        {t('projects.rename')}
       </button>
       <label className="visually-hidden" htmlFor={`${id}-move`}>
-        Move {project.name} to a folder
+        {t('projects.moveLabel', { name: project.name })}
       </label>
       <select
         id={`${id}-move`}
@@ -586,27 +592,27 @@ function ProjectActions(props: ProjectActionsProps) {
         value={project.folderId ?? ''}
         onChange={(event) => props.onMove(event.target.value === '' ? null : event.target.value)}
       >
-        <option value="">No folder</option>
+        <option value="">{t('projects.noFolder')}</option>
         {props.folders.map(({ folder, depth }) => (
           <option key={folder.id} value={folder.id}>
-            {`${'\u00a0\u00a0'.repeat(depth)}${folder.name}`}
+            {'\u00a0\u00a0'.repeat(depth) + folder.name}
           </option>
         ))}
       </select>
       <button type="button" className="btn btn-sm btn-outline-secondary" onClick={props.onVersions}>
-        Versions
+        {t('projects.versions')}
       </button>
       <button
         type="button"
         className="btn btn-sm btn-outline-secondary"
         onClick={props.onDuplicate}
       >
-        Duplicate
+        {t('projects.duplicate')}
       </button>
       <button
         type="button"
         className="btn btn-sm btn-outline-secondary"
-        aria-label={`Download ${project.name}`}
+        aria-label={t('projects.download', { name: project.name })}
         onClick={props.onDownload}
       >
         <i className="bi bi-download" aria-hidden="true" />
@@ -614,7 +620,7 @@ function ProjectActions(props: ProjectActionsProps) {
       <button
         type="button"
         className="btn btn-sm btn-outline-danger"
-        aria-label={`Move ${project.name} to the trash`}
+        aria-label={t('projects.trash', { name: project.name })}
         onClick={props.onTrash}
       >
         <i className="bi bi-trash" aria-hidden="true" />
@@ -634,6 +640,8 @@ function VersionsPanel({
   onClose: () => void;
   onRestored: () => void;
 }) {
+  const t = useT();
+  const { date } = useTranslator();
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -660,22 +668,30 @@ function VersionsPanel({
   };
 
   return (
-    <section className="panel mt-3" aria-label={`Versions of ${project.name}`}>
+    <section className="panel mt-3" aria-label={t('projects.versionsOf', { name: project.name })}>
       <div className="d-flex align-items-center gap-2 mb-2">
-        <h2 className="h6 mb-0 me-auto">Versions of “{project.name}”</h2>
+        <h2 className="h6 mb-0 me-auto">{t('projects.versionsOf', { name: project.name })}</h2>
         <button
           type="button"
           className="btn btn-sm btn-outline-primary"
           onClick={() => {
-            void ask(VERSION_PROMPT).then((label) => {
+            void ask(versionPrompt(t)).then((label) => {
               if (label !== null)
-                void run(() => api.createVersion(project.id, label), 'Version kept.');
+                void run(
+                  () => api.createVersion(project.id, label),
+                  t('designer.project.versionKept'),
+                );
             });
           }}
         >
-          Keep a version now
+          {t('projects.keepNow')}
         </button>
-        <button type="button" className="btn-close" aria-label="Close versions" onClick={onClose} />
+        <button
+          type="button"
+          className="btn-close"
+          aria-label={t('projects.closeVersions')}
+          onClick={onClose}
+        />
       </div>
       {error !== null && (
         <div className="alert alert-danger py-1 small" role="alert">
@@ -687,11 +703,11 @@ function VersionsPanel({
           {notice}
         </div>
       )}
-      {versions === null && error === null && <p className="small text-secondary">Loading…</p>}
+      {versions === null && error === null && (
+        <p className="small text-secondary">{t('shell.loading')}</p>
+      )}
       {versions !== null && versions.length === 0 && (
-        <p className="small text-secondary mb-0">
-          No versions yet. A version keeps the project as it is now, so you can go back to it.
-        </p>
+        <p className="small text-secondary mb-0">{t('projects.noVersions')}</p>
       )}
       {versions !== null && versions.length > 0 && (
         <ol className="list-unstyled mb-0">
@@ -699,15 +715,17 @@ function VersionsPanel({
             <li key={version.id} className="d-flex align-items-center gap-2 py-1 border-bottom">
               <span className="mono small">#{version.number}</span>
               <span className="small me-auto">
-                {version.label ?? <span className="text-secondary">No name</span>}{' '}
+                {version.label ?? <span className="text-secondary">{t('projects.noName')}</span>}{' '}
                 <span className="text-secondary">
                   ·{' '}
-                  {version.kind === 'manual'
-                    ? 'kept by you'
-                    : version.kind === 'auto'
-                      ? 'kept automatically'
-                      : 'a restore'}{' '}
-                  · {dateFormat.format(new Date(version.createdAt))}
+                  {t(
+                    version.kind === 'manual'
+                      ? 'projects.kind.manual'
+                      : version.kind === 'auto'
+                        ? 'projects.kind.auto'
+                        : 'projects.kind.restore',
+                  )}{' '}
+                  · {date(version.createdAt, DATE_FORMAT)}
                 </span>
               </span>
               <button
@@ -715,18 +733,16 @@ function VersionsPanel({
                 className="btn btn-sm btn-outline-secondary"
                 onClick={() => {
                   if (
-                    window.confirm(
-                      `Restore version ${version.number}? The project as it is now is kept as a version first, so nothing is lost.`,
-                    )
+                    window.confirm(t('projects.restoreVersionConfirm', { number: version.number }))
                   ) {
                     void run(
                       () => api.restoreVersion(project.id, version.id),
-                      `Version ${version.number} restored.`,
+                      t('projects.versionRestored', { number: version.number }),
                     );
                   }
                 }}
               >
-                Restore
+                {t('projects.restore')}
               </button>
             </li>
           ))}

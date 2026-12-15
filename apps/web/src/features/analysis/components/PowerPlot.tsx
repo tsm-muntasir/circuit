@@ -8,6 +8,8 @@ import {
   YAxis,
 } from 'recharts';
 
+import { useT } from '../../../i18n';
+
 interface PowerPlotProps {
   title: string;
   xLabel: string;
@@ -24,8 +26,12 @@ const compact = (value: number): string =>
 
 /** A line graph with a logarithmic x axis, used for power against load resistance. */
 export function PowerPlot({ title, xLabel, yLabel, points }: PowerPlotProps) {
+  const t = useT();
   return (
-    <figure className="plot" aria-label={`${title}: ${yLabel} against ${xLabel}`}>
+    <figure
+      className="plot"
+      aria-label={t('analysis.power.label', { title, y: yLabel, x: xLabel })}
+    >
       <figcaption className="small fw-semibold">{title}</figcaption>
       <ResponsiveContainer width="100%" height={220}>
         <LineChart data={points} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>

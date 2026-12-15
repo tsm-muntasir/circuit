@@ -6,10 +6,12 @@ import {
 } from '@eee/circuit-engine';
 import type { ComponentType, ParamDef, SchematicComponent } from '@eee/circuit-engine';
 import { useEffect, useState } from 'react';
+import { useT } from '../../../i18n';
 import { useDesignerStore } from '../store/designerStore';
 
 /** Right-hand panel: properties of the selected part, or of the circuit when nothing is selected. */
 export function PropertyEditor() {
+  const t = useT();
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const selection = useDesignerStore((s) => s.session.selection);
   const store = useDesignerStore;
@@ -32,7 +34,7 @@ export function PropertyEditor() {
       ) : (
         <>
           <h2 id="props-title" className="h6 mb-2">
-            {count} items selected
+            {t('designer.props.selected', { count })}
           </h2>
           <div className="d-flex flex-wrap gap-2">
             <button
@@ -40,21 +42,23 @@ export function PropertyEditor() {
               className="btn btn-sm btn-outline-secondary"
               onClick={() => store.getState().rotateSelection()}
             >
-              <i className="bi bi-arrow-clockwise" aria-hidden="true" /> Rotate
+              <i className="bi bi-arrow-clockwise" aria-hidden="true" />{' '}
+              {t('designer.props.rotate')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary"
               onClick={() => store.getState().flipSelection('h')}
             >
-              <i className="bi bi-symmetry-vertical" aria-hidden="true" /> Flip
+              <i className="bi bi-symmetry-vertical" aria-hidden="true" />{' '}
+              {t('designer.props.flip')}
             </button>
             <button
               type="button"
               className="btn btn-sm btn-outline-danger"
               onClick={() => store.getState().deleteSelection()}
             >
-              <i className="bi bi-trash" aria-hidden="true" /> Delete
+              <i className="bi bi-trash" aria-hidden="true" /> {t('designer.props.delete')}
             </button>
           </div>
         </>
@@ -64,6 +68,7 @@ export function PropertyEditor() {
 }
 
 function CircuitProperties() {
+  const t = useT();
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const rename = useDesignerStore((s) => s.rename);
   const changeSettings = useDesignerStore((s) => s.changeSettings);
@@ -84,11 +89,11 @@ function CircuitProperties() {
   return (
     <>
       <h2 id="props-title" className="h6 mb-2">
-        Circuit
+        {t('designer.props.circuit')}
       </h2>
       <div className="mb-3">
         <label className="form-label small" htmlFor="circuit-name">
-          Name
+          {t('designer.props.name')}
         </label>
         <input
           id="circuit-name"
@@ -106,22 +111,22 @@ function CircuitProperties() {
         )}
       </div>
       <fieldset className="mb-3">
-        <legend className="form-label small">Display</legend>
+        <legend className="form-label small">{t('designer.props.display')}</legend>
         <Check
-          label="Show references"
+          label={t('designer.props.showRefs')}
           checked={doc.settings.showLabels}
           onChange={(v) => changeSettings({ showLabels: v })}
         />
         <Check
-          label="Show values"
+          label={t('designer.props.showValues')}
           checked={doc.settings.showValues}
           onChange={(v) => changeSettings({ showValues: v })}
         />
-        <Check label="Show grid" checked={showGrid} onChange={toggleGrid} />
+        <Check label={t('designer.props.showGrid')} checked={showGrid} onChange={toggleGrid} />
       </fieldset>
       <div className="mb-3">
         <label className="form-label small" htmlFor="symbol-standard">
-          Symbol standard
+          {t('designer.props.standard')}
         </label>
         <select
           id="symbol-standard"
@@ -131,13 +136,15 @@ function CircuitProperties() {
             changeSettings({ symbolStandard: event.target.value as 'ANSI' | 'IEC' })
           }
         >
-          <option value="ANSI">ANSI / IEEE (zig-zag resistor)</option>
-          <option value="IEC">IEC (box resistor)</option>
+          <option value="ANSI">{t('designer.props.ansi')}</option>
+          <option value="IEC">{t('designer.props.iec')}</option>
         </select>
       </div>
       <p className="text-secondary small mb-0">
-        {Object.keys(doc.components).length} parts, {Object.keys(doc.wires).length} wires. Select a
-        part to edit its values.
+        {t('designer.props.summary', {
+          parts: Object.keys(doc.components).length,
+          wires: Object.keys(doc.wires).length,
+        })}
       </p>
     </>
   );
@@ -170,6 +177,7 @@ function Check({
 }
 
 function ComponentProperties({ component }: { component: SchematicComponent }) {
+  const t = useT();
   const def = COMPONENT_DEFS[component.type];
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const setReference = useDesignerStore((s) => s.setReference);
@@ -204,7 +212,7 @@ function ComponentProperties({ component }: { component: SchematicComponent }) {
 
       <div className="mb-3">
         <label className="form-label small" htmlFor="prop-ref">
-          Reference
+          {t('designer.props.reference')}
         </label>
         <input
           id="prop-ref"
@@ -237,21 +245,21 @@ function ComponentProperties({ component }: { component: SchematicComponent }) {
           className="btn btn-sm btn-outline-secondary"
           onClick={() => rotateSelection()}
         >
-          <i className="bi bi-arrow-clockwise" aria-hidden="true" /> Rotate
+          <i className="bi bi-arrow-clockwise" aria-hidden="true" /> {t('designer.props.rotate')}
         </button>
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
           onClick={() => flipSelection('h')}
         >
-          <i className="bi bi-symmetry-vertical" aria-hidden="true" /> Flip
+          <i className="bi bi-symmetry-vertical" aria-hidden="true" /> {t('designer.props.flip')}
         </button>
         <button
           type="button"
           className="btn btn-sm btn-outline-danger"
           onClick={() => deleteSelection()}
         >
-          <i className="bi bi-trash" aria-hidden="true" /> Delete
+          <i className="bi bi-trash" aria-hidden="true" /> {t('designer.props.delete')}
         </button>
       </div>
     </section>
@@ -270,6 +278,7 @@ function displayValue(param: ParamDef, value: unknown): string {
 }
 
 function ParamField({ component, param, controllers }: ParamFieldProps) {
+  const t = useT();
   const setParameter = useDesignerStore((s) => s.setParameter);
   const stored = component.params[param.key];
   const [text, setText] = useState(displayValue(param, stored));
@@ -320,7 +329,9 @@ function ParamField({ component, param, controllers }: ParamFieldProps) {
           onChange={(event) => commit(event.target.value)}
           aria-describedby={error === null ? undefined : `${id}-error`}
         >
-          {param.key === 'controller' && <option value="">Choose an element</option>}
+          {param.key === 'controller' && (
+            <option value="">{t('designer.props.chooseElement')}</option>
+          )}
           {options.map((option) => (
             <option key={option} value={option}>
               {option}
@@ -340,7 +351,7 @@ function ParamField({ component, param, controllers }: ParamFieldProps) {
     <div className="mb-3">
       <label className="form-label small" htmlFor={id}>
         {label}
-        {param.optional && <span className="text-secondary"> (optional)</span>}
+        {param.optional && <span className="text-secondary"> {t('designer.props.optional')}</span>}
       </label>
       <input
         id={id}

@@ -1,6 +1,7 @@
 import { formatValue, suggestTransientSettings } from '@eee/circuit-engine';
 import type { Circuit, SchematicDocument } from '@eee/circuit-engine';
 import { useId, useState } from 'react';
+import { useT } from '../../../i18n';
 import { ANALYSES, GROUP_LABELS, findAnalysis } from '../logic/catalog';
 import type { AnalysisGroup, FieldSpec } from '../logic/catalog';
 import { portFromLoad, useAnalysisStore } from '../store/analysisStore';
@@ -18,6 +19,7 @@ const GROUPS: AnalysisGroup[] = ['basic', 'ac', 'time', 'method', 'theorem'];
  * as well as by clicking the canvas, so the panel works without a pointer.
  */
 export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
+  const t = useT();
   const selectedId = useAnalysisStore((s) => s.selectedId);
   const values = useAnalysisStore((s) => s.values);
   const picking = useAnalysisStore((s) => s.picking);
@@ -50,30 +52,30 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
     if (suggestion === null) {
       setField('stop', '');
       setField('step', '');
-      setSuggestionNote(
-        'This circuit has no capacitor, inductor or AC source, so it has no time scale.',
-      );
+      setSuggestionNote(t('analysis.panel.noTimeScale'));
       return;
     }
     setField('stop', formatValue(suggestion.stopTime, 's'));
     setField('step', formatValue(suggestion.timeStep, 's'));
     setSuggestionNote(
       suggestion.timeConstants.length > 0
-        ? `Time constants: ${suggestion.timeConstants
-            .map((t) => `${t.elementId} ${formatValue(t.seconds, 's')}`)
-            .join(', ')}. The step is a fiftieth of the shortest one.`
-        : 'Based on the period of the AC source.',
+        ? t('analysis.panel.timeConstants', {
+            list: suggestion.timeConstants
+              .map((c) => `${c.elementId} ${formatValue(c.seconds, 's')}`)
+              .join(', '),
+          })
+        : t('analysis.panel.acPeriod'),
     );
   };
 
   return (
     <section className="panel" aria-labelledby={`${baseId}-title`}>
       <h2 id={`${baseId}-title`} className="h6 mb-2">
-        Analysis
+        {t('analysis.panel.title')}
       </h2>
 
       <label className="form-label small" htmlFor={`${baseId}-select`}>
-        What to find
+        {t('analysis.panel.whatToFind')}
       </label>
       <select
         id={`${baseId}-select`}
@@ -99,7 +101,9 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
         const label = (
           <label className="form-label small" htmlFor={id}>
             {field.label}
-            {field.optional === true && <span className="text-secondary"> (optional)</span>}
+            {field.optional === true && (
+              <span className="text-secondary"> {t('designer.props.optional')}</span>
+            )}
           </label>
         );
 
@@ -132,7 +136,7 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
                 value={value}
                 onChange={(e) => setField(field.key, e.target.value)}
               >
-                <option value="">Choose…</option>
+                <option value="">{t('analysis.panel.choose')}</option>
                 {field.choices?.map((c) => (
                   <option key={c.value} value={c.value}>
                     {c.label}
@@ -151,7 +155,7 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
                   circuit?.nodeLabels[n] !== undefined
                     ? `${n} (${circuit.nodeLabels[n]!.join(', ')})`
                     : n === '0'
-                      ? '0 (ground)'
+                      ? t('analysis.panel.ground')
                       : n,
               }))
             : (circuit?.elements ?? [])
@@ -170,7 +174,9 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
                 value={value}
                 onChange={(e) => choose(field, e.target.value)}
               >
-                <option value="">{field.optional === true ? 'None' : 'Choose…'}</option>
+                <option value="">
+                  {field.optional === true ? t('analysis.panel.none') : t('analysis.panel.choose')}
+                </option>
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -183,13 +189,15 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
                 aria-pressed={isPicking}
                 title={
                   field.kind === 'node'
-                    ? 'Then click a terminal, junction or wire on the canvas'
-                    : 'Then click the part on the canvas'
+                    ? t('analysis.panel.pickNodeHelp')
+                    : t('analysis.panel.pickPartHelp')
                 }
                 onClick={() => (isPicking ? stopPicking() : startPicking(field))}
               >
                 <i className="bi bi-crosshair" aria-hidden="true" />
-                <span className="visually-hidden">Pick {field.label} on the canvas</span>
+                <span className="visually-hidden">
+                  {t('analysis.panel.pick', { label: field.label })}
+                </span>
               </button>
             </div>
             {field.hint !== undefined && <div className="form-text">{field.hint}</div>}
@@ -205,7 +213,7 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
             disabled={circuit === undefined}
             onClick={suggest}
           >
-            <i className="bi bi-magic" aria-hidden="true" /> Suggest from circuit
+            <i className="bi bi-magic" aria-hidden="true" /> {t('analysis.panel.suggest')}
           </button>
           {suggestionNote !== null && <div className="form-text">{suggestionNote}</div>}
         </div>
@@ -213,7 +221,7 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
 
       {circuit === undefined && (
         <div className="alert alert-warning py-1 small" role="status">
-          The drawing has errors (see Problems below). Fix them to run an analysis.
+          {t('analysis.panel.drawingErrors')}
         </div>
       )}
       {error !== null && (
@@ -231,11 +239,11 @@ export function AnalysisPanel({ circuit, document }: AnalysisPanelProps) {
         {status === 'running' ? (
           <>
             <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" />
-            Solving…
+            {t('analysis.panel.solving')}
           </>
         ) : (
           <>
-            <i className="bi bi-play-fill" aria-hidden="true" /> Solve
+            <i className="bi bi-play-fill" aria-hidden="true" /> {t('analysis.panel.solve')}
           </>
         )}
       </button>

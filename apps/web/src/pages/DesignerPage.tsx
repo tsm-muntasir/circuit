@@ -1,6 +1,8 @@
 import { currentDocument } from '@eee/circuit-engine';
 import type { DCSolved, Hit } from '@eee/circuit-engine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '../i18n';
+import type { MessageKey } from '../i18n';
 import { AnalysisPanel } from '../features/analysis/components/AnalysisPanel';
 import '../features/analysis/components/analysis.css';
 import { buildAnnotations } from '../features/analysis/logic/annotations';
@@ -29,13 +31,20 @@ import {
 } from '../features/projects/store/cloudProjectStore';
 
 const LOCAL_STATUS_TEXT = {
-  saved: 'Saved in this browser',
-  saving: 'Saving…',
-  error: 'Not saved',
-} as const;
+  saved: 'designer.status.localSaved',
+  saving: 'designer.status.saving',
+  error: 'designer.status.error',
+} as const satisfies Record<string, MessageKey>;
+
+const TAB_LABEL = {
+  properties: 'designer.page.properties',
+  analysis: 'designer.page.analysis',
+  notes: 'designer.page.notes',
+} as const satisfies Record<string, MessageKey>;
 
 /** Circuit designer: library, canvas, properties, and the problems drawer (docs/06 section 3). */
 export function DesignerPage() {
+  const t = useT();
   const doc = useDesignerStore((s) => currentDocument(s.session));
   const error = useDesignerStore((s) => s.session.error);
   const clearError = useDesignerStore((s) => s.clearError);
@@ -47,12 +56,12 @@ export function DesignerPage() {
   const cloudStatus = useCloudProjectStore((s) => s.status);
   const statusText =
     project.mode === 'cloud'
-      ? CLOUD_STATUS_TEXT[cloudStatus]
+      ? t(CLOUD_STATUS_TEXT[cloudStatus])
       : project.mode === 'loading'
-        ? 'Opening the project…'
+        ? t('designer.status.opening')
         : project.mode === 'unavailable'
-          ? 'Not opened'
-          : (autosave.error ?? LOCAL_STATUS_TEXT[autosave.status]);
+          ? t('designer.status.notOpened')
+          : (autosave.error ?? t(LOCAL_STATUS_TEXT[autosave.status]));
   const canvasArea = useRef<HTMLDivElement>(null);
   const [rightTab, setRightTab] = useState<'properties' | 'analysis' | 'notes'>('properties');
   const cloudProject = useCloudProjectStore((s) => s.project);
@@ -113,7 +122,7 @@ export function DesignerPage() {
 
   return (
     <div className="designer">
-      <h1 className="visually-hidden">Circuit Designer: {doc.meta.name}</h1>
+      <h1 className="visually-hidden">{t('designer.page.title', { name: doc.meta.name })}</h1>
       <div className="designer__toolbar">
         <Toolbar
           statusText={statusText}
@@ -137,8 +146,12 @@ export function DesignerPage() {
         />
         {picking !== null && (
           <div className="canvas__pick-hint alert alert-info py-1 small" role="status">
-            Click {picking.kind === 'node' ? 'a terminal, junction or wire' : 'a part'} to choose:{' '}
-            {picking.label}. Press Esc to cancel.
+            {t('designer.page.pickHint', {
+              what: t(
+                picking.kind === 'node' ? 'designer.page.pickNode' : 'designer.page.pickPart',
+              ),
+              label: picking.label,
+            })}
           </div>
         )}
         {error !== null && (
@@ -150,14 +163,14 @@ export function DesignerPage() {
             <button
               type="button"
               className="btn-close"
-              aria-label="Dismiss message"
+              aria-label={t('designer.page.dismiss')}
               onClick={clearError}
             />
           </div>
         )}
       </div>
       <div className="designer__props">
-        <div className="nav nav-tabs mb-2" role="tablist" aria-label="Side panel">
+        <div className="nav nav-tabs mb-2" role="tablist" aria-label={t('designer.page.sidePanel')}>
           {(cloudProject === null
             ? (['properties', 'analysis'] as const)
             : (['properties', 'analysis', 'notes'] as const)
@@ -170,7 +183,7 @@ export function DesignerPage() {
               className={`nav-link${rightTab === tab ? ' active' : ''}`}
               onClick={() => setRightTab(tab)}
             >
-              {tab === 'properties' ? 'Properties' : tab === 'analysis' ? 'Analysis' : 'Notes'}
+              {t(TAB_LABEL[tab])}
             </button>
           ))}
         </div>

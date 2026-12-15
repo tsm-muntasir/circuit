@@ -2,16 +2,17 @@ import { COMPONENT_DEFS, COMPONENT_TYPES } from '@eee/circuit-engine';
 import type { ComponentCategory, ComponentType } from '@eee/circuit-engine';
 import { useMemo, useState } from 'react';
 import { useT } from '../../../i18n';
+import type { MessageKey } from '../../../i18n';
 import { useFavoritesStore } from '../../favorites/favoritesStore';
 import { FavoriteStar } from '../../favorites/FavoriteStar';
 import { useDesignerStore } from '../store/designerStore';
 import { ComponentSymbol } from './ComponentSymbol';
 
-const CATEGORIES: readonly { key: ComponentCategory; label: string }[] = [
-  { key: 'basic', label: 'Basic' },
-  { key: 'semiconductor', label: 'Semiconductors' },
-  { key: 'ac', label: 'AC' },
-  { key: 'advanced', label: 'Advanced' },
+const CATEGORIES: readonly { key: ComponentCategory; label: MessageKey }[] = [
+  { key: 'basic', label: 'designer.palette.basic' },
+  { key: 'semiconductor', label: 'designer.palette.semiconductor' },
+  { key: 'ac', label: 'designer.palette.ac' },
+  { key: 'advanced', label: 'designer.palette.advanced' },
 ];
 
 /** Component library (docs/06 section 3): searchable, collapsible categories, click or drag to place. */
@@ -29,8 +30,8 @@ export function Palette() {
     const ref = useDesignerStore.getState().placeAtCentre(type);
     setAnnouncement(
       ref === null
-        ? `${COMPONENT_DEFS[type].label} could not be placed.`
-        : `Placed ${ref} in the middle of the view and selected it. Arrow keys move it, R rotates it. Wire it from the Parts tab below the canvas.`,
+        ? t('designer.palette.placeFailed', { name: COMPONENT_DEFS[type].label })
+        : t('designer.palette.placed', { ref }),
     );
   };
   const standard = useDesignerStore((s) => s.session.history.present.settings.symbolStandard);
@@ -50,6 +51,7 @@ export function Palette() {
     const starred = COMPONENT_TYPES.filter((type) => favourites.includes(type) && matches(type));
     const groups = CATEGORIES.map((category) => ({
       ...category,
+      label: t(category.label),
       items: COMPONENT_TYPES.filter(
         (type) => COMPONENT_DEFS[type].category === category.key && matches(type),
       ),
@@ -71,24 +73,24 @@ export function Palette() {
   return (
     <section className="panel palette" aria-labelledby="palette-title">
       <h2 id="palette-title" className="h6 mb-2">
-        Components
+        {t('designer.palette.title')}
       </h2>
       <p className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </p>
       <label className="visually-hidden" htmlFor="palette-search">
-        Search components
+        {t('designer.palette.search')}
       </label>
       <input
         id="palette-search"
         type="search"
         className="form-control form-control-sm mb-2"
-        placeholder="Search components"
+        placeholder={t('designer.palette.search')}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
       {grouped.length === 0 && (
-        <p className="text-secondary small">No component matches "{query}".</p>
+        <p className="text-secondary small">{t('designer.palette.noMatch', { query })}</p>
       )}
       {grouped.map((category) => {
         const open = query.trim() !== '' || !collapsed.has(category.key);
@@ -133,6 +135,7 @@ interface PaletteItemProps {
 }
 
 function PaletteItem({ type, active, standard, onPick, onPlace }: PaletteItemProps) {
+  const t = useT();
   const def = COMPONENT_DEFS[type];
   return (
     <li>
@@ -153,7 +156,7 @@ function PaletteItem({ type, active, standard, onPick, onPlace }: PaletteItemPro
             onPlace();
           }
         }}
-        title={`${def.label}. Press Enter to place it in the middle of the view, or click it and then click the canvas, or drag it onto the canvas.`}
+        title={t('designer.palette.itemHelp', { name: def.label })}
       >
         <svg className="palette__symbol" viewBox="-70 -50 140 100" aria-hidden="true">
           <g className="designer-component">

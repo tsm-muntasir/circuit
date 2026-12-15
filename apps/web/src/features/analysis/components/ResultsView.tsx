@@ -1,4 +1,5 @@
 import type { Circuit, Step } from '@eee/circuit-engine';
+import { useT } from '../../../i18n';
 import { findAnalysis } from '../logic/catalog';
 import type { OutcomeSummary } from '../logic/run';
 import { useAnalysisStore } from '../store/analysisStore';
@@ -19,6 +20,7 @@ interface ResultsViewProps {
 
 /** Everything an analysis produced: verdict, answers, theory, equations, steps and graph. */
 export function ResultsView({ analysisId, summary, circuit, stale }: ResultsViewProps) {
+  const t = useT();
   const setHighlight = useAnalysisStore((s) => s.setHighlight);
   const label = findAnalysis(analysisId)?.label ?? analysisId;
 
@@ -39,7 +41,7 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
 
       {stale && (
         <div className="alert alert-warning py-1 small" role="status">
-          The circuit has changed since this was solved. Run the analysis again.
+          {t('analysis.results.stale')}
         </div>
       )}
 
@@ -47,8 +49,8 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
         <div className="alert alert-danger py-2 small" role="alert">
           <strong>
             {summary.status === 'not_applicable'
-              ? 'This does not apply to the circuit.'
-              : 'This could not be solved.'}
+              ? t('analysis.results.notApplicable')
+              : t('analysis.results.failed')}
           </strong>
           <ul className="mb-0">
             {summary.reasons.map((reason) => (
@@ -66,7 +68,7 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
 
       {summary.answers.length > 0 && (
         <table className="table table-sm small results__answers">
-          <caption className="visually-hidden">Answers</caption>
+          <caption className="visually-hidden">{t('analysis.results.answers')}</caption>
           <tbody>
             {summary.answers.map((row) => (
               <tr key={row.label}>
@@ -90,7 +92,7 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
 
       {summary.theory !== null && (
         <details className="mb-2">
-          <summary className="small fw-semibold">Theory</summary>
+          <summary className="small fw-semibold">{t('analysis.results.theory')}</summary>
           <p className="small mb-1">{summary.theory.summary}</p>
           {summary.theory.formulasLatex.map((f) => (
             <MathBlock key={f} latex={f} />
@@ -100,7 +102,7 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
 
       {summary.equations.length > 0 && (
         <details className="mb-2" open>
-          <summary className="small fw-semibold">Equations</summary>
+          <summary className="small fw-semibold">{t('analysis.results.equations')}</summary>
           <ul className="list-unstyled small mb-0">
             {summary.equations.map((e) => (
               <li key={e.id}>
@@ -113,8 +115,8 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
       )}
 
       {summary.steps.length > 0 && (
-        <section aria-label="Step by step solution">
-          <h4 className="h6">Step by step</h4>
+        <section aria-label={t('analysis.results.stepsLabel')}>
+          <h4 className="h6">{t('analysis.results.steps')}</h4>
           <ol className="steps">
             {summary.steps.map((step) => (
               <li
@@ -130,12 +132,15 @@ export function ResultsView({ analysisId, summary, circuit, stale }: ResultsView
                 ))}
                 {step.circuit !== undefined && (
                   <details className="small">
-                    <summary>Circuit for this step</summary>
+                    <summary>{t('analysis.results.stepCircuit')}</summary>
                     <ul className="list-unstyled mono mb-0">
                       {step.circuit.elements.map((e) => (
-                        <li key={e.id}>{`${e.id}: ${Object.entries(e.nodes)
-                          .map(([t, n]) => `${t}=${n}`)
-                          .join(' ')}`}</li>
+                        <li key={e.id}>
+                          {e.id}:{' '}
+                          {Object.entries(e.nodes)
+                            .map(([terminal, node]) => `${terminal}=${node}`)
+                            .join(' ')}
+                        </li>
                       ))}
                     </ul>
                   </details>

@@ -11,6 +11,7 @@ import {
 import type { Hit, Point, Rect, WireAnchor } from '@eee/circuit-engine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { useT } from '../../../i18n';
 import type { Annotation } from '../../analysis/logic/annotations';
 import { useAnalysisStore } from '../../analysis/store/analysisStore';
 import { useDesignerStore, zoomAround } from '../store/designerStore';
@@ -78,6 +79,7 @@ export function Canvas({ flags = NO_FLAGS, highlight, annotations, onPick }: Can
   const viewport = useDesignerStore((s) => s.viewport);
   const showGrid = useDesignerStore((s) => s.showGrid);
   const picking = useAnalysisStore((s) => s.picking);
+  const t = useT();
   const store = useDesignerStore;
 
   const doc = currentDocument(session);
@@ -384,7 +386,7 @@ export function Canvas({ flags = NO_FLAGS, highlight, annotations, onPick }: Can
       ref={svgRef}
       className="canvas"
       role="application"
-      aria-label="Circuit drawing canvas. Use the parts list to place components. The Parts tab below lists every part and its connections."
+      aria-label={t('designer.canvas.label')}
       tabIndex={0}
       style={{ cursor }}
       onPointerDown={onPointerDown}

@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useT, useTranslator } from '../../../i18n';
 import { decimateSeries } from '../../../utils/decimate';
 import type { SeriesData } from '../logic/run';
 import { compactNumber, timeTick } from './plotFormat';
@@ -28,6 +29,8 @@ export function defaultSignals(data: SeriesData): string[] {
 
 /** Voltages and currents against time. Voltages use the left axis and currents the right. */
 export function TimePlot({ data }: TimePlotProps) {
+  const t = useT();
+  const { number } = useTranslator();
   const baseId = useId();
   const [selected, setSelected] = useState<string[]>(() => defaultSignals(data));
   const shown = data.signals.filter((s) => selected.includes(s.id));
@@ -63,9 +66,9 @@ export function TimePlot({ data }: TimePlotProps) {
 
   return (
     <figure className="plot">
-      <figcaption className="small fw-semibold">Response against time</figcaption>
+      <figcaption className="small fw-semibold">{t('analysis.time.title')}</figcaption>
       <fieldset className="plot__signals small">
-        <legend className="visually-hidden">Signals to plot</legend>
+        <legend className="visually-hidden">{t('analysis.time.signals')}</legend>
         {data.signals.map((signal) => (
           <div className="form-check form-check-inline" key={signal.id}>
             <input
@@ -82,9 +85,9 @@ export function TimePlot({ data }: TimePlotProps) {
         ))}
       </fieldset>
       {shown.length === 0 ? (
-        <p className="small text-secondary">Choose at least one signal to plot.</p>
+        <p className="small text-secondary">{t('analysis.time.none')}</p>
       ) : (
-        <div role="img" aria-label="Voltages and currents against time">
+        <div role="img" aria-label={t('analysis.time.label')}>
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 20, left: 8 }}>
               <CartesianGrid strokeDasharray="3 3" />
@@ -93,13 +96,13 @@ export function TimePlot({ data }: TimePlotProps) {
                 type="number"
                 domain={['dataMin', 'dataMax']}
                 tickFormatter={timeTick}
-                label={{ value: 'Time', position: 'insideBottom', offset: -10 }}
+                label={{ value: t('analysis.time.axis'), position: 'insideBottom', offset: -10 }}
               />
               {hasVoltage && (
                 <YAxis
                   yAxisId="V"
                   tickFormatter={compactNumber}
-                  label={{ value: 'Volts', angle: -90, position: 'insideLeft' }}
+                  label={{ value: t('analysis.time.volts'), angle: -90, position: 'insideLeft' }}
                 />
               )}
               {hasCurrent && (
@@ -107,7 +110,7 @@ export function TimePlot({ data }: TimePlotProps) {
                   yAxisId="A"
                   orientation="right"
                   tickFormatter={compactNumber}
-                  label={{ value: 'Amperes', angle: 90, position: 'insideRight' }}
+                  label={{ value: t('analysis.time.amperes'), angle: 90, position: 'insideRight' }}
                 />
               )}
               <Tooltip
@@ -135,8 +138,10 @@ export function TimePlot({ data }: TimePlotProps) {
       )}
       {decimated && (
         <p className="small text-secondary mb-0">
-          Drawing {indices.length.toLocaleString('en')} of {data.time.length.toLocaleString('en')}{' '}
-          samples: the ones that keep each curve's peaks, troughs and edges.
+          {t('analysis.time.decimated', {
+            shown: number(indices.length),
+            total: number(data.time.length),
+          })}
         </p>
       )}
     </figure>

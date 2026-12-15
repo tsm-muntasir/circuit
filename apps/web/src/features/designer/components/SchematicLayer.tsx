@@ -135,7 +135,8 @@ const PartView = memo(function PartView({
             cy={at.y}
             r={isConnected ? 2 : 4}
           >
-            <title>{`${component.ref}.${terminal}`}</title>
+            {/* The terminal's name, such as R1.A. It is an identifier, not a sentence. */}
+            <title>{[component.ref, terminal].join('.')}</title>
           </circle>
         );
       })}

@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { useT } from '../../../i18n';
 import type { BodeData } from '../logic/run';
 import { compactNumber, frequencyTick } from './plotFormat';
 
@@ -25,8 +26,9 @@ interface PanelProps {
 }
 
 function Panel({ title, dataKey, yLabel, color, data, showAxisLabel }: PanelProps) {
+  const t = useT();
   return (
-    <div role="img" aria-label={`${title} against frequency`}>
+    <div role="img" aria-label={t('analysis.bode.against', { title })}>
       <ResponsiveContainer width="100%" height={showAxisLabel ? 190 : 170}>
         <LineChart
           data={data.points}
@@ -42,7 +44,7 @@ function Panel({ title, dataKey, yLabel, color, data, showAxisLabel }: PanelProp
             tickFormatter={frequencyTick}
             label={
               showAxisLabel
-                ? { value: 'Frequency', position: 'insideBottom', offset: -10 }
+                ? { value: t('analysis.bode.frequency'), position: 'insideBottom', offset: -10 }
                 : undefined
             }
           />
@@ -73,28 +75,29 @@ function Panel({ title, dataKey, yLabel, color, data, showAxisLabel }: PanelProp
 
 /** Gain in decibels and phase in degrees against frequency, on a logarithmic frequency axis. */
 export function BodePlot({ data }: BodePlotProps) {
+  const t = useT();
   return (
     <figure className="plot">
-      <figcaption className="small fw-semibold">Frequency response ({data.unit})</figcaption>
+      <figcaption className="small fw-semibold">
+        {t('analysis.bode.title', { unit: data.unit })}
+      </figcaption>
       <Panel
-        title="Gain"
+        title={t('analysis.bode.gain')}
         dataKey="magnitudeDb"
-        yLabel="Gain (dB)"
+        yLabel={t('analysis.bode.gainDb')}
         color="var(--q-voltage)"
         data={data}
         showAxisLabel={false}
       />
       <Panel
-        title="Phase"
+        title={t('analysis.bode.phase')}
         dataKey="phaseDeg"
-        yLabel="Phase (°)"
+        yLabel={t('analysis.bode.phaseDeg')}
         color="var(--q-current)"
         data={data}
         showAxisLabel
       />
-      {data.cutoffs.length > 0 && (
-        <p className="form-text mb-0">Dashed lines mark the −3 dB frequencies.</p>
-      )}
+      {data.cutoffs.length > 0 && <p className="form-text mb-0">{t('analysis.bode.cutoffs')}</p>}
     </figure>
   );
 }
