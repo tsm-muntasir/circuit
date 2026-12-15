@@ -168,9 +168,9 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText('That hole is already taken.')).toBeVisible();
 
-  // A wire across the resistor shorts it, and the check says so.
+  // A wire across the resistor shorts it, and the check says so. (a14 has the first wire's pin in it, so b14.)
   await page.getByLabel('From hole').fill('a10');
-  await page.getByLabel('To hole').fill('a14');
+  await page.getByLabel('To hole').fill('b14');
   await page.getByRole('button', { name: 'Add wire' }).click();
   await expect(page.getByText(/R1 has leads \(A, B\) in the same strip/)).toBeVisible();
 
