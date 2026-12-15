@@ -1,5 +1,5 @@
 import { CATALOGUE, defaultParams } from '@eee/lab-core';
-import type { Category, ObjectDef } from '@eee/lab-core';
+import type { Category, ObjectDef, ObjectKind } from '@eee/lab-core';
 import { useMemo, useState } from 'react';
 import { useT } from '../../../i18n';
 import { InstrumentArt } from '../bench/art/InstrumentArt';
@@ -124,7 +124,7 @@ export function Tray() {
   );
 }
 
-function refOf(id: string, kind: 'board' | 'part' | 'instrument'): string {
+function refOf(id: string, kind: ObjectKind): string {
   const doc = useBenchStore.getState().history.present;
   const list = kind === 'part' ? doc.parts : kind === 'instrument' ? doc.instruments : [];
   return list.find((o) => o.id === id)?.ref ?? id;
