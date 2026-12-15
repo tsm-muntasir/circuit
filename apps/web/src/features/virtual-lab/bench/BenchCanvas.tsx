@@ -1,23 +1,31 @@
 import {
   PITCH,
+  SNAP,
   TABLE,
   boundsOf,
   defaultParams,
+  dependentsOf,
+  highlightNets,
+  holeAt,
+  holeRadius,
   includesRef,
   objectDef,
   rectFromPoints,
+  resolveNets,
   screenToWorld,
+  seatPoint,
   snapPoint,
-  SNAP,
+  wirePolyline,
 } from '@eee/lab-core';
-import type { ObjectRef, Point } from '@eee/lab-core';
-import { useCallback, useEffect, useRef } from 'react';
+import type { NetHighlight, ObjectRef, Point } from '@eee/lab-core';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { DragEvent, KeyboardEvent, PointerEvent } from 'react';
 import { useT } from '../../../i18n';
 import { useBenchStore } from '../state/benchStore';
 import { InstrumentArt } from './art/InstrumentArt';
 import { PartArt } from './art/PartArt';
 import { BoardView, InstrumentView, PartView, RefLabel } from './ObjectView';
+import { WirePreview, WireView } from './WireView';
 
 /** What a tray item carries while it is dragged to the bench. */
 export const DRAG_TYPE = 'application/x-eee-vlab-object';
@@ -36,6 +44,7 @@ const HANDLED = new Set([
   'R',
   'v',
   'h',
+  'w',
   '+',
   '=',
   '-',
@@ -159,8 +168,39 @@ export function BenchCanvas() {
 
   const { view, mode, selection } = ui;
   const dragging = mode.kind === 'dragging' && mode.moved ? mode : null;
+  // The nets, read from what is seated. Redone only when a board, a part or a wire changes.
+  const nets = useMemo(() => resolveNets(doc), [doc]);
+  const shown = useMemo(() => highlightNets(doc, nets, selection), [doc, nets, selection]);
+  const lines = useMemo(() => doc.wires.map((w) => wirePolyline(doc, w)), [doc]);
+  const occupied = useMemo(() => {
+    const out = new Map<string, string[]>();
+    const add = (boardId: string, hole: string): void => {
+      out.set(boardId, [...(out.get(boardId) ?? []), hole]);
+    };
+    for (const p of doc.parts) {
+      for (const h of Object.values(p.seating?.holes ?? {})) add(p.seating!.boardId, h);
+    }
+    for (const w of doc.wires)
+      for (const s of [w.a, w.b]) if (s.kind === 'hole') add(s.boardId, s.hole);
+    return out;
+  }, [doc]);
+  const highlightsByBoard = useMemo(() => {
+    const out = new Map<string, NetHighlight[]>();
+    for (const h of shown) out.set(h.boardId, [...(out.get(h.boardId) ?? []), h]);
+    return out;
+  }, [shown]);
+  const dependents = useMemo(
+    () => (dragging === null ? [] : dependentsOf(doc, dragging.refs)),
+    [doc, dragging],
+  );
+  const hover =
+    ui.tool === 'wire' || mode.kind === 'endDrag'
+      ? holeAt(doc, ui.pointer ?? ui.cursor, holeRadius(view.zoom))
+      : undefined;
+  const none: readonly string[] = [];
+  const noHighlights: readonly NetHighlight[] = [];
   const offsetFor = (ref: ObjectRef): { dx: number; dy: number } =>
-    dragging !== null && includesRef(dragging.refs, ref)
+    dragging !== null && (includesRef(dragging.refs, ref) || includesRef(dependents, ref))
       ? { dx: dragging.dx, dy: dragging.dy }
       : { dx: 0, dy: 0 };
   const selected = (ref: ObjectRef): boolean => includesRef(selection, ref);
@@ -218,6 +258,9 @@ export function BenchCanvas() {
               key={b.id}
               board={b}
               selected={selected({ kind: 'board', id: b.id })}
+              occupied={occupied.get(b.id) ?? none}
+              highlights={highlightsByBoard.get(b.id) ?? noHighlights}
+              hover={hover?.boardId === b.id ? hover.hole : undefined}
               {...offsetFor({ kind: 'board', id: b.id })}
             />
           ))}
@@ -237,6 +280,34 @@ export function BenchCanvas() {
               {...offsetFor({ kind: 'part', id: p.id })}
             />
           ))}
+          {doc.wires.map((w, i) => {
+            const d = offsetFor({ kind: 'wire', id: w.id });
+            const line = lines[i]!;
+            return (
+              <g
+                key={w.id}
+                transform={d.dx === 0 && d.dy === 0 ? undefined : `translate(${d.dx} ${d.dy})`}
+              >
+                <WireView wire={w} points={line} selected={selected({ kind: 'wire', id: w.id })} />
+              </g>
+            );
+          })}
+          {mode.kind === 'wiring' &&
+            (() => {
+              const start = seatPoint(doc, mode.from);
+              return start === undefined ? null : (
+                <WirePreview points={[start, ...mode.bends, mode.current]} colour={ui.wireColour} />
+              );
+            })()}
+          {mode.kind === 'endDrag' &&
+            (() => {
+              const wire = doc.wires.find((w) => w.id === mode.wireId);
+              const other =
+                wire === undefined ? undefined : seatPoint(doc, mode.end === 'a' ? wire.b : wire.a);
+              return other === undefined ? null : (
+                <WirePreview points={[other, mode.current]} colour={wire!.colour} />
+              );
+            })()}
           {[...doc.instruments, ...doc.parts].map((o) => {
             const def = objectDef(o.type);
             if (def === undefined) return null;

@@ -1,16 +1,17 @@
-import { allRefs, findObject, includesRef, objectDef } from '@eee/lab-core';
-import type { PlacedBoard, PlacedInstrument, PlacedPart } from '@eee/lab-core';
+import { allRefs, findObject, includesRef, objectDef, seatLabel } from '@eee/lab-core';
+import type { PlacedBoard, PlacedInstrument, PlacedPart, Wire } from '@eee/lab-core';
 import { useT } from '../../../i18n';
 import { BOARD_NAME, OBJECT_NAME } from '../names';
 import { useBenchStore } from '../state/benchStore';
+
+/** The unit of the positions shown. A symbol that reads the same in every language. */
+const MM = 'mm';
+const ARROW = '→';
 
 /**
  * Everything on the bench as a list. It is the way to find and choose an object without a pointer, and for a screen
  * reader, which cannot see the drawing.
  */
-/** The unit of the positions shown. A symbol that reads the same in every language. */
-const MM = 'mm';
-
 export function ObjectsPanel() {
   const t = useT();
   const doc = useBenchStore((s) => s.history.present);
@@ -35,15 +36,27 @@ export function ObjectsPanel() {
           <tbody>
             {refs.map((ref) => {
               const object = findObject(doc, ref)!;
-              const isBoard = ref.kind === 'board';
-              const name = isBoard
-                ? BOARD_NAME[(object as PlacedBoard).model] === undefined
-                  ? t('vlab.props.board')
-                  : t(BOARD_NAME[(object as PlacedBoard).model]!)
-                : objectDef((object as PlacedPart | PlacedInstrument).type) === undefined
-                  ? ''
-                  : t(OBJECT_NAME[(object as PlacedPart).type as keyof typeof OBJECT_NAME]);
-              const reference = isBoard ? ref.id : (object as PlacedPart | PlacedInstrument).ref;
+              let reference: string;
+              let name: string;
+              let where: string;
+              if (ref.kind === 'wire') {
+                const wire = object as Wire;
+                reference = wire.id;
+                name = t('vlab.wire.title');
+                where = `${seatLabel(doc, wire.a)} ${ARROW} ${seatLabel(doc, wire.b)}`;
+              } else if (ref.kind === 'board') {
+                const board = object as PlacedBoard;
+                const key = BOARD_NAME[board.model];
+                reference = ref.id;
+                name = key === undefined ? t('vlab.props.board') : t(key);
+                where = `${Math.round(board.x)}, ${Math.round(board.y)} ${MM}`;
+              } else {
+                const placed = object as PlacedPart | PlacedInstrument;
+                const def = objectDef(placed.type);
+                reference = placed.ref;
+                name = def === undefined ? '' : t(OBJECT_NAME[def.type]);
+                where = `${Math.round(placed.x)}, ${Math.round(placed.y)} ${MM}`;
+              }
               const selected = includesRef(selection, ref);
               return (
                 <tr key={`${ref.kind}:${ref.id}`} className={selected ? 'table-active' : undefined}>
@@ -58,9 +71,7 @@ export function ObjectsPanel() {
                     </button>
                   </th>
                   <td>{name}</td>
-                  <td className="mono">
-                    {Math.round(object.x)}, {Math.round(object.y)} {MM}
-                  </td>
+                  <td className="mono">{where}</td>
                 </tr>
               );
             })}

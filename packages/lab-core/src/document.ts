@@ -1,13 +1,27 @@
-import { findBreadboardModel, boardSize } from './breadboard.ts';
+import { findBreadboardModel, boardSize, parseHoleId } from './breadboard.ts';
 import { CATALOGUE, checkParam, defaultParams, objectDef } from './catalogue.ts';
 import type { ObjectDef } from './catalogue.ts';
-import { boundsOf, isRotation, rectContains, turn } from './geometry.ts';
+import { boundsOf, isRotation, rectContains, rotateVector, turn } from './geometry.ts';
 import type { Point, Rect, Rotation } from './geometry.ts';
+import {
+  boardModelOf,
+  distanceToPolyline,
+  holeWorld,
+  isOccupied,
+  occupiedHoles,
+  polylineBounds,
+  polylineLength,
+  seatPoint,
+  seatedPosition,
+  trySeat,
+  wireLengthFor,
+  wirePolyline,
+} from './placement.ts';
 
 /**
- * The bench document: everything that is saved (docs/virtual-lab/04 section 2.1). Positions, rotations and values
- * only. Nothing here says what is connected to what: that is derived from seatings in Phase 3, never from
- * coordinates.
+ * The bench document: everything that is saved (docs/virtual-lab/04 section 2.1). Positions, rotations and values say
+ * where things are drawn. What is connected to what is said only by seatings: the holes a part's leads are in and the
+ * seats of a wire's ends. Nothing here is connected because it is near.
  */
 
 export const BENCH_SCHEMA_VERSION = 1;
@@ -18,6 +32,7 @@ export const TABLE: Rect = { x: -600, y: -350, w: 1200, h: 700 };
 export const MAX_PARTS = 300;
 export const MAX_INSTRUMENTS = 12;
 export const MAX_BOARDS = 4;
+export const MAX_WIRES = 600;
 export const MAX_REF_LENGTH = 16;
 export const MAX_NAME_LENGTH = 120;
 
@@ -31,6 +46,12 @@ export interface PlacedBoard {
   rotation: Rotation;
 }
 
+/** The holes a part's leads are in: lead name to hole of the board. A part has all its leads in holes or none. */
+export interface PartSeating {
+  boardId: string;
+  holes: Record<string, string>;
+}
+
 export interface PlacedPart {
   id: string;
   type: string;
@@ -39,6 +60,8 @@ export interface PlacedPart {
   y: number;
   rotation: Rotation;
   params: Record<string, ParamValue>;
+  /** Absent when the part is not on a breadboard. Documents from before the breadboard had no seatings. */
+  seating?: PartSeating;
 }
 
 /** An instrument keeps its front-panel settings in `panel`. Empty until the instruments get behaviour (Phase 4). */
@@ -58,14 +81,25 @@ export type Seat =
   | { kind: 'terminal'; partId: string; terminal: string }
   | { kind: 'free'; x: number; y: number };
 
-/** Defined now so the document does not change shape in Phase 3. No wires can be made before then. */
+export type WireColour = 'red' | 'black' | 'yellow' | 'green' | 'blue' | 'white';
+export const WIRE_COLOURS: readonly WireColour[] = [
+  'red',
+  'black',
+  'yellow',
+  'green',
+  'blue',
+  'white',
+];
+
 export interface Wire {
   id: string;
   kind: 'mm' | 'mf' | 'ff' | 'banana' | 'alligator';
-  colour: 'red' | 'black' | 'yellow' | 'green' | 'blue' | 'white';
+  colour: WireColour;
+  /** The length of the wire taken from the tray, in millimetres: the smallest standard length that reaches. */
   length: number;
   a: Seat;
   b: Seat;
+  /** Bends, in order from `a` to `b`. Where the wire runs: drawn that way, and it makes no connection. */
   route: Point[];
 }
 
@@ -89,7 +123,7 @@ export interface BenchDocument {
   wires: Wire[];
 }
 
-export type ObjectKind = 'board' | 'part' | 'instrument';
+export type ObjectKind = 'board' | 'part' | 'instrument' | 'wire';
 
 export interface ObjectRef {
   kind: ObjectKind;
@@ -109,7 +143,10 @@ export const DEFAULT_SETTINGS: BenchSettings = {
   instrumentAccuracy: false,
 };
 
-/** A new bench: the table with one full-size breadboard in the middle. `now` and `id` come from the caller. */
+/**
+ * A new bench: the table with one full-size breadboard in the middle. The board's y puts its rows on the half-pitch
+ * grid that things snap to, so a part dropped on the grid lines up with the holes. `now` and `id` come from the caller.
+ */
 export function createBench(id: string, name: string, now: string, seed = 1): BenchDocument {
   return {
     schemaVersion: BENCH_SCHEMA_VERSION,
@@ -117,7 +154,7 @@ export function createBench(id: string, name: string, now: string, seed = 1): Be
     meta: { name, createdAt: now, modifiedAt: now },
     seed,
     settings: { ...DEFAULT_SETTINGS },
-    boards: [{ id: 'b1', model: 'bb-830', x: 0, y: 40, rotation: 0 }],
+    boards: [{ id: 'b1', model: 'bb-830', x: 0, y: 38.1, rotation: 0 }],
     parts: [],
     instruments: [],
     wires: [],
@@ -127,27 +164,33 @@ export function createBench(id: string, name: string, now: string, seed = 1): Be
 // ---------------------------------------------------------------------------------------------------------------
 // Looking things up
 
-export function findObject(
-  doc: BenchDocument,
-  ref: ObjectRef,
-): PlacedBoard | PlacedPart | PlacedInstrument | undefined {
-  const list =
-    ref.kind === 'board' ? doc.boards : ref.kind === 'part' ? doc.parts : doc.instruments;
-  return (list as { id: string }[]).find((o) => o.id === ref.id) as
-    PlacedBoard | PlacedPart | PlacedInstrument | undefined;
+type AnyObject = PlacedBoard | PlacedPart | PlacedInstrument | Wire;
+
+export function findObject(doc: BenchDocument, ref: ObjectRef): AnyObject | undefined {
+  const list: readonly { id: string }[] =
+    ref.kind === 'board'
+      ? doc.boards
+      : ref.kind === 'part'
+        ? doc.parts
+        : ref.kind === 'instrument'
+          ? doc.instruments
+          : doc.wires;
+  return list.find((o) => o.id === ref.id) as AnyObject | undefined;
 }
 
+/** Everything on the bench, bottom first: boards, instruments, parts, then wires, which lie over all of them. */
 export function allRefs(doc: BenchDocument): ObjectRef[] {
   return [
     ...doc.boards.map((b) => ({ kind: 'board' as const, id: b.id })),
     ...doc.instruments.map((i) => ({ kind: 'instrument' as const, id: i.id })),
     ...doc.parts.map((p) => ({ kind: 'part' as const, id: p.id })),
+    ...doc.wires.map((w) => ({ kind: 'wire' as const, id: w.id })),
   ];
 }
 
 export function sizeOf(doc: BenchDocument, ref: ObjectRef): { w: number; h: number } | undefined {
   const o = findObject(doc, ref);
-  if (o === undefined) return undefined;
+  if (o === undefined || ref.kind === 'wire') return undefined;
   if (ref.kind === 'board') {
     const model = findBreadboardModel((o as PlacedBoard).model);
     return model === undefined ? undefined : boardSize(model);
@@ -158,19 +201,63 @@ export function sizeOf(doc: BenchDocument, ref: ObjectRef): { w: number; h: numb
 /** The box an object covers on the bench. */
 export function boundsOfRef(doc: BenchDocument, ref: ObjectRef): Rect | undefined {
   const o = findObject(doc, ref);
+  if (o === undefined) return undefined;
+  if (ref.kind === 'wire') return polylineBounds(wirePolyline(doc, o as Wire));
   const size = sizeOf(doc, ref);
-  if (o === undefined || size === undefined) return undefined;
-  return boundsOf({ x: o.x, y: o.y }, o.rotation, size);
+  if (size === undefined) return undefined;
+  const placed = o as PlacedBoard | PlacedPart | PlacedInstrument;
+  return boundsOf({ x: placed.x, y: placed.y }, placed.rotation, size);
 }
 
-/** Drawing and hit-test order, bottom first: boards, then instruments, then parts (parts sit on the boards). */
 export function stackOrder(doc: BenchDocument): ObjectRef[] {
   return allRefs(doc);
 }
 
-/** The top-most object under a point. */
-export function hitTest(doc: BenchDocument, p: Point): ObjectRef | undefined {
-  const order = stackOrder(doc);
+/** How close, in millimetres, a point must be to a wire's line to hit it. */
+export const WIRE_HIT = 1.4;
+
+/**
+ * What goes with a board when it moves: the parts seated in it and the wires with both ends in it. Used to show them
+ * moving along while the board is dragged. (When the move is made the edit carries them itself.)
+ */
+export function dependentsOf(doc: BenchDocument, refs: readonly ObjectRef[]): ObjectRef[] {
+  const boards = new Set(refs.filter((r) => r.kind === 'board').map((r) => r.id));
+  if (boards.size === 0) return [];
+  const out: ObjectRef[] = [];
+  for (const p of doc.parts) {
+    if (
+      p.seating !== undefined &&
+      boards.has(p.seating.boardId) &&
+      !includesRef(refs, { kind: 'part', id: p.id })
+    ) {
+      out.push({ kind: 'part', id: p.id });
+    }
+  }
+  for (const w of doc.wires) {
+    if (
+      w.a.kind === 'hole' &&
+      w.b.kind === 'hole' &&
+      w.a.boardId === w.b.boardId &&
+      boards.has(w.a.boardId)
+    ) {
+      out.push({ kind: 'wire', id: w.id });
+    }
+  }
+  return out;
+}
+
+/** The top-most object under a point. A wire lies over everything, so it is tried first. */
+export function hitTest(
+  doc: BenchDocument,
+  p: Point,
+  wireTolerance: number = WIRE_HIT,
+): ObjectRef | undefined {
+  for (let i = doc.wires.length - 1; i >= 0; i -= 1) {
+    const w = doc.wires[i]!;
+    if (distanceToPolyline(wirePolyline(doc, w), p) <= wireTolerance)
+      return { kind: 'wire', id: w.id };
+  }
+  const order = allRefs(doc).filter((r) => r.kind !== 'wire');
   for (let i = order.length - 1; i >= 0; i -= 1) {
     const r = boundsOfRef(doc, order[i]!);
     if (r !== undefined && rectContains(r, p)) return order[i];
@@ -206,6 +293,10 @@ export type Edit =
   | { type: 'setParam'; target: ObjectRef; key: string; value: unknown }
   | { type: 'setRef'; target: ObjectRef; ref: string }
   | { type: 'setBoardModel'; id: string; model: string }
+  | { type: 'seatPart'; partId: string; boardId: string; hole: string }
+  | { type: 'addWire'; a: Seat; b: Seat; colour: WireColour; route?: readonly Point[] }
+  | { type: 'moveWireEnd'; id: string; end: 'a' | 'b'; to: Seat }
+  | { type: 'setWireColour'; id: string; colour: WireColour }
   | { type: 'rename'; name: string }
   | { type: 'reset'; id: string; now: string };
 
@@ -216,23 +307,39 @@ export type EditError =
   | 'too-many-parts'
   | 'too-many-instruments'
   | 'too-many-boards'
+  | 'too-many-wires'
   | 'bad-value'
   | 'bad-reference'
   | 'duplicate-reference'
-  | 'unknown-model';
+  | 'unknown-model'
+  | 'bad-seat'
+  | 'hole-occupied'
+  | 'same-hole'
+  | 'wire-too-long'
+  | 'cannot-seat'
+  | 'not-seatable'
+  | 'board-in-use';
+
+/** Something that happened that is not an error but that a person should be told. */
+export interface EditNotice {
+  code: 'not-seated';
+  /** The reference of the part that was put over a board and did not go into the holes. */
+  ref: string;
+}
 
 export interface EditResult {
   doc: BenchDocument;
   /** Objects the edit made, so the caller can select them. */
   created: ObjectRef[];
   error?: EditError;
+  notices?: EditNotice[];
 }
 
 const refuse = (doc: BenchDocument, error: EditError): EditResult => ({ doc, created: [], error });
 
 function nextId(doc: BenchDocument, prefix: string): string {
   let max = 0;
-  const all = [...doc.boards, ...doc.parts, ...doc.instruments].map((o) => o.id);
+  const all = [...doc.boards, ...doc.parts, ...doc.instruments, ...doc.wires].map((o) => o.id);
   for (const id of all) {
     if (id.startsWith(prefix)) {
       const n = Number(id.slice(prefix.length));
@@ -258,23 +365,67 @@ export function clampToTable(p: Point): Point {
   };
 }
 
-function mapObjects(
-  doc: BenchDocument,
-  targets: readonly ObjectRef[],
-  change: (o: { x: number; y: number; rotation: Rotation }) => {
-    x: number;
-    y: number;
-    rotation: Rotation;
-  },
-): BenchDocument {
-  const has = (kind: ObjectKind, id: string): boolean =>
-    targets.some((t) => t.kind === kind && t.id === id);
+const withoutSeating = (p: PlacedPart): PlacedPart => {
+  const { seating: _gone, ...rest } = p;
+  void _gone;
+  return rest;
+};
+
+const replacePart = (doc: BenchDocument, part: PlacedPart): BenchDocument => ({
+  ...doc,
+  parts: doc.parts.map((p) => (p.id === part.id ? part : p)),
+});
+
+/** Put a part where its position says, into holes if its leads are over free holes. Reports a part left half over a board. */
+function reseat(doc: BenchDocument, part: PlacedPart, notices: EditNotice[]): BenchDocument {
+  const result = trySeat(doc, part);
+  if (result.blocked) notices.push({ code: 'not-seated', ref: part.ref });
+  return replacePart(doc, result.part);
+}
+
+/** After a board has moved or turned, every part seated in it follows, with its leads still in the same holes. */
+function followBoards(doc: BenchDocument, moved: ReadonlySet<string>): BenchDocument {
   return {
     ...doc,
-    boards: doc.boards.map((o) => (has('board', o.id) ? { ...o, ...change(o) } : o)),
-    parts: doc.parts.map((o) => (has('part', o.id) ? { ...o, ...change(o) } : o)),
-    instruments: doc.instruments.map((o) => (has('instrument', o.id) ? { ...o, ...change(o) } : o)),
+    parts: doc.parts.map((p) => {
+      if (p.seating === undefined || !moved.has(p.seating.boardId)) return p;
+      const at = seatedPosition(doc, p);
+      return at === undefined ? p : { ...p, x: at.x, y: at.y };
+    }),
   };
+}
+
+/** The hole a wire end sits in, as a key, for every wire on a board. */
+const onBoard = (s: Seat, boardId: string): boolean => s.kind === 'hole' && s.boardId === boardId;
+
+function checkWireSeat(
+  doc: BenchDocument,
+  seat: Seat,
+  used: ReadonlySet<string>,
+): EditError | undefined {
+  switch (seat.kind) {
+    case 'free':
+      return Number.isFinite(seat.x) && Number.isFinite(seat.y) ? undefined : 'bad-seat';
+    case 'hole': {
+      const board = doc.boards.find((b) => b.id === seat.boardId);
+      const model = board === undefined ? undefined : boardModelOf(board);
+      if (model === undefined || parseHoleId(model, seat.hole) === undefined) return 'bad-seat';
+      return isOccupied(used, seat.boardId, seat.hole) ? 'hole-occupied' : undefined;
+    }
+    // Instruments and part terminals take wires from Phase 4.
+    default:
+      return 'bad-seat';
+  }
+}
+
+function sameSeat(a: Seat, b: Seat): boolean {
+  return a.kind === 'hole' && b.kind === 'hole' && a.boardId === b.boardId && a.hole === b.hole;
+}
+
+function sizedWire(doc: BenchDocument, wire: Wire): Wire | undefined {
+  const length = polylineLength(wirePolyline(doc, wire));
+  const standard = wireLengthFor(length);
+  return standard === undefined ? undefined : { ...wire, length: standard };
 }
 
 /**
@@ -282,6 +433,13 @@ function mapObjects(
  * document unchanged with an `error`; it never throws on bad input.
  */
 export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
+  const notices: EditNotice[] = [];
+  const done = (next: BenchDocument, created: ObjectRef[] = []): EditResult => ({
+    doc: next,
+    created,
+    ...(notices.length > 0 && { notices }),
+  });
+
   switch (edit.type) {
     case 'add': {
       const def = objectDef(edit.objectType);
@@ -299,10 +457,8 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
           rotation,
           params: defaultParams(def),
         };
-        return {
-          doc: { ...doc, parts: [...doc.parts, part] },
-          created: [{ kind: 'part', id: part.id }],
-        };
+        const next = reseat({ ...doc, parts: [...doc.parts, part] }, part, notices);
+        return done(next, [{ kind: 'part', id: part.id }]);
       }
       if (doc.instruments.length >= MAX_INSTRUMENTS) return refuse(doc, 'too-many-instruments');
       const instrument: PlacedInstrument = {
@@ -314,11 +470,11 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         rotation,
         panel: {},
       };
-      return {
-        doc: { ...doc, instruments: [...doc.instruments, instrument] },
-        created: [{ kind: 'instrument', id: instrument.id }],
-      };
+      return done({ ...doc, instruments: [...doc.instruments, instrument] }, [
+        { kind: 'instrument', id: instrument.id },
+      ]);
     }
+
     case 'addBoard': {
       if (findBreadboardModel(edit.model) === undefined) return refuse(doc, 'unknown-model');
       if (doc.boards.length >= MAX_BOARDS) return refuse(doc, 'too-many-boards');
@@ -330,76 +486,152 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         y: at.y,
         rotation: 0,
       };
-      return {
-        doc: { ...doc, boards: [...doc.boards, board] },
-        created: [{ kind: 'board', id: board.id }],
-      };
+      return done({ ...doc, boards: [...doc.boards, board] }, [{ kind: 'board', id: board.id }]);
     }
+
     case 'move': {
-      if (edit.targets.some((t) => findObject(doc, t) === undefined))
+      const targets = edit.targets.filter((t) => t.kind !== 'wire');
+      if (targets.some((t) => findObject(doc, t) === undefined))
         return refuse(doc, 'unknown-object');
-      return {
-        doc: mapObjects(doc, edit.targets, (o) => {
-          const at = clampToTable({ x: o.x + edit.dx, y: o.y + edit.dy });
-          return { ...at, rotation: o.rotation };
+      const has = (kind: ObjectKind, id: string): boolean =>
+        targets.some((t) => t.kind === kind && t.id === id);
+      const delta = new Map<string, { dx: number; dy: number }>();
+      const boards = doc.boards.map((b) => {
+        if (!has('board', b.id)) return b;
+        const at = clampToTable({ x: b.x + edit.dx, y: b.y + edit.dy });
+        delta.set(b.id, { dx: at.x - b.x, dy: at.y - b.y });
+        return { ...b, ...at };
+      });
+      let next: BenchDocument = {
+        ...doc,
+        boards,
+        instruments: doc.instruments.map((i) =>
+          has('instrument', i.id)
+            ? { ...i, ...clampToTable({ x: i.x + edit.dx, y: i.y + edit.dy }) }
+            : i,
+        ),
+        parts: doc.parts.map((p) =>
+          has('part', p.id) ? { ...p, ...clampToTable({ x: p.x + edit.dx, y: p.y + edit.dy }) } : p,
+        ),
+        // A wire with both ends in a board that moves takes its bends along.
+        wires: doc.wires.map((w) => {
+          if (w.a.kind !== 'hole' || w.b.kind !== 'hole' || w.a.boardId !== w.b.boardId) return w;
+          const d = delta.get(w.a.boardId);
+          return d === undefined
+            ? w
+            : { ...w, route: w.route.map((r) => ({ x: r.x + d.dx, y: r.y + d.dy })) };
         }),
-        created: [],
       };
+      const moved = new Set(delta.keys());
+      next = followBoards(next, moved);
+      // A part that was moved by itself goes into the holes it is now over, or comes out of the ones it left.
+      for (const p of next.parts) {
+        if (has('part', p.id) && !(p.seating !== undefined && moved.has(p.seating.boardId))) {
+          next = reseat(next, p, notices);
+        }
+      }
+      return done(next);
     }
+
     case 'setPosition': {
-      if (findObject(doc, edit.target) === undefined) return refuse(doc, 'unknown-object');
+      const target = findObject(doc, edit.target);
+      if (target === undefined || edit.target.kind === 'wire') return refuse(doc, 'unknown-object');
       if (!Number.isFinite(edit.x) || !Number.isFinite(edit.y)) return refuse(doc, 'bad-value');
-      return {
-        doc: mapObjects(doc, [edit.target], (o) => ({
-          ...clampToTable({ x: edit.x, y: edit.y }),
-          rotation: o.rotation,
-        })),
-        created: [],
-      };
+      const at = clampToTable({ x: edit.x, y: edit.y });
+      const placed = target as PlacedBoard | PlacedPart | PlacedInstrument;
+      return applyEdit(doc, {
+        type: 'move',
+        targets: [edit.target],
+        dx: at.x - placed.x,
+        dy: at.y - placed.y,
+      });
     }
+
     case 'rotate': {
-      if (edit.targets.some((t) => findObject(doc, t) === undefined))
+      const targets = edit.targets.filter((t) => t.kind !== 'wire');
+      if (targets.some((t) => findObject(doc, t) === undefined))
         return refuse(doc, 'unknown-object');
-      return {
-        doc: mapObjects(doc, edit.targets, (o) => ({
-          x: o.x,
-          y: o.y,
-          rotation: turn(o.rotation, edit.delta),
-        })),
-        created: [],
+      const has = (kind: ObjectKind, id: string): boolean =>
+        targets.some((t) => t.kind === kind && t.id === id);
+      const turned = new Map<string, PlacedBoard>();
+      const boards = doc.boards.map((b) => {
+        if (!has('board', b.id)) return b;
+        const next = { ...b, rotation: turn(b.rotation, edit.delta) };
+        turned.set(b.id, b);
+        return next;
+      });
+      const actual = turn(0, edit.delta);
+      let next: BenchDocument = {
+        ...doc,
+        boards,
+        instruments: doc.instruments.map((i) =>
+          has('instrument', i.id) ? { ...i, rotation: turn(i.rotation, edit.delta) } : i,
+        ),
+        parts: doc.parts.map((p) => {
+          if (p.seating !== undefined && turned.has(p.seating.boardId)) {
+            // Carried round with its board: its leads stay in their holes.
+            return { ...p, rotation: turn(p.rotation, edit.delta) };
+          }
+          return has('part', p.id) ? { ...p, rotation: turn(p.rotation, edit.delta) } : p;
+        }),
+        wires: doc.wires.map((w) => {
+          if (w.a.kind !== 'hole' || w.b.kind !== 'hole' || w.a.boardId !== w.b.boardId) return w;
+          const old = turned.get(w.a.boardId);
+          if (old === undefined) return w;
+          return {
+            ...w,
+            route: w.route.map((r) => {
+              const v = rotateVector({ x: r.x - old.x, y: r.y - old.y }, actual);
+              return { x: old.x + v.x, y: old.y + v.y };
+            }),
+          };
+        }),
       };
+      next = followBoards(next, new Set(turned.keys()));
+      for (const p of next.parts) {
+        if (has('part', p.id) && !(p.seating !== undefined && turned.has(p.seating.boardId))) {
+          next = reseat(next, p, notices);
+        }
+      }
+      return done(next);
     }
+
     case 'delete': {
       const has = (kind: ObjectKind, id: string): boolean =>
         edit.targets.some((t) => t.kind === kind && t.id === id);
-      const gone = new Set(edit.targets.filter((t) => t.kind !== 'board').map((t) => t.id));
-      return {
-        doc: {
-          ...doc,
-          boards: doc.boards.filter((o) => !has('board', o.id)),
-          parts: doc.parts.filter((o) => !has('part', o.id)),
-          instruments: doc.instruments.filter((o) => !has('instrument', o.id)),
-          // Wires seated on something that is deleted go with it (Phase 3 gives wires seats).
-          wires: doc.wires.filter(
-            (w) =>
-              ![w.a, w.b].some(
-                (s) =>
-                  (s.kind === 'terminal' && gone.has(s.partId)) ||
-                  (s.kind === 'jack' && gone.has(s.instrumentId)) ||
-                  (s.kind === 'hole' && has('board', s.boardId)),
-              ),
-          ),
-        },
-        created: [],
+      // A wire whose end was in something that goes is not deleted with it: the end comes out and hangs free.
+      const freed = (s: Seat): Seat => {
+        const gone =
+          (s.kind === 'hole' && has('board', s.boardId)) ||
+          (s.kind === 'terminal' && has('part', s.partId)) ||
+          (s.kind === 'jack' && has('instrument', s.instrumentId));
+        if (!gone) return s;
+        const at = seatPoint(doc, s);
+        return at === undefined ? s : { kind: 'free', x: at.x, y: at.y };
       };
+      return done({
+        ...doc,
+        boards: doc.boards.filter((o) => !has('board', o.id)),
+        parts: doc.parts
+          .filter((o) => !has('part', o.id))
+          .map((p) =>
+            p.seating !== undefined && has('board', p.seating.boardId) ? withoutSeating(p) : p,
+          ),
+        instruments: doc.instruments.filter((o) => !has('instrument', o.id)),
+        wires: doc.wires
+          .filter((w) => !has('wire', w.id))
+          .map((w) => ({ ...w, a: freed(w.a), b: freed(w.b) })),
+      });
     }
+
     case 'duplicate': {
       let working = doc;
       const created: ObjectRef[] = [];
-      for (const target of edit.targets) {
+      for (const target of edit.targets.filter((t) => t.kind !== 'wire')) {
         const source = findObject(working, target);
         if (source === undefined) return refuse(doc, 'unknown-object');
-        const at = { x: source.x + edit.dx, y: source.y + edit.dy };
+        const placed = source as PlacedBoard | PlacedPart | PlacedInstrument;
+        const at = { x: placed.x + edit.dx, y: placed.y + edit.dy };
         let result: EditResult;
         if (target.kind === 'board') {
           result = applyEdit(working, {
@@ -414,7 +646,7 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
             objectType: (source as PlacedPart).type,
             x: at.x,
             y: at.y,
-            rotation: source.rotation,
+            rotation: placed.rotation,
           });
           // Copy the values too.
           const made = result.created[0];
@@ -443,9 +675,11 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         if (result.error !== undefined) return refuse(doc, result.error);
         working = result.doc;
         created.push(...result.created);
+        notices.push(...(result.notices ?? []));
       }
-      return { doc: working, created };
+      return done(working, created);
     }
+
     case 'setParam': {
       if (edit.target.kind !== 'part') return refuse(doc, 'unknown-object');
       const part = doc.parts.find((p) => p.id === edit.target.id);
@@ -453,59 +687,123 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
       const def = objectDef(part.type);
       const value = def === undefined ? undefined : checkParam(def, edit.key, edit.value);
       if (value === undefined) return refuse(doc, 'bad-value');
-      return {
-        doc: {
-          ...doc,
-          parts: doc.parts.map((p) =>
-            p.id === part.id ? { ...p, params: { ...p.params, [edit.key]: value } } : p,
-          ),
-        },
-        created: [],
-      };
+      return done(replacePart(doc, { ...part, params: { ...part.params, [edit.key]: value } }));
     }
+
     case 'setRef': {
       const ref = edit.ref.trim();
       if (ref === '' || ref.length > MAX_REF_LENGTH || /\s/.test(ref))
         return refuse(doc, 'bad-reference');
       const target = findObject(doc, edit.target);
-      if (target === undefined || edit.target.kind === 'board')
+      if (target === undefined || edit.target.kind === 'board' || edit.target.kind === 'wire') {
         return refuse(doc, 'unknown-object');
+      }
       const taken = [...doc.parts, ...doc.instruments].some(
         (o) => o.ref === ref && !(o.id === edit.target.id),
       );
       if (taken) return refuse(doc, 'duplicate-reference');
-      return {
-        doc:
-          edit.target.kind === 'part'
-            ? { ...doc, parts: doc.parts.map((p) => (p.id === edit.target.id ? { ...p, ref } : p)) }
-            : {
-                ...doc,
-                instruments: doc.instruments.map((i) =>
-                  i.id === edit.target.id ? { ...i, ref } : i,
-                ),
-              },
-        created: [],
-      };
+      return done(
+        edit.target.kind === 'part'
+          ? { ...doc, parts: doc.parts.map((p) => (p.id === edit.target.id ? { ...p, ref } : p)) }
+          : {
+              ...doc,
+              instruments: doc.instruments.map((i) =>
+                i.id === edit.target.id ? { ...i, ref } : i,
+              ),
+            },
+      );
     }
+
     case 'setBoardModel': {
-      if (findBreadboardModel(edit.model) === undefined) return refuse(doc, 'unknown-model');
+      const model = findBreadboardModel(edit.model);
+      if (model === undefined) return refuse(doc, 'unknown-model');
       if (!doc.boards.some((b) => b.id === edit.id)) return refuse(doc, 'unknown-object');
-      return {
-        doc: {
-          ...doc,
-          boards: doc.boards.map((b) => (b.id === edit.id ? { ...b, model: edit.model } : b)),
-        },
-        created: [],
-      };
+      // Everything seated in this board must still have its hole in the new model.
+      const holes: string[] = [
+        ...doc.parts.flatMap((p) =>
+          p.seating?.boardId === edit.id ? Object.values(p.seating.holes) : [],
+        ),
+        ...doc.wires.flatMap((w) =>
+          [w.a, w.b].flatMap((s) => (onBoard(s, edit.id) ? [(s as { hole: string }).hole] : [])),
+        ),
+      ];
+      if (holes.some((h) => parseHoleId(model, h) === undefined))
+        return refuse(doc, 'board-in-use');
+      return done({
+        ...doc,
+        boards: doc.boards.map((b) => (b.id === edit.id ? { ...b, model: edit.model } : b)),
+      });
     }
+
+    case 'seatPart': {
+      const part = doc.parts.find((p) => p.id === edit.partId);
+      const board = doc.boards.find((b) => b.id === edit.boardId);
+      if (part === undefined || board === undefined) return refuse(doc, 'unknown-object');
+      const def = objectDef(part.type);
+      const first = def?.terminals[0];
+      if (def === undefined || !def.seatable || first === undefined)
+        return refuse(doc, 'not-seatable');
+      const at = holeWorld(board, edit.hole);
+      if (at === undefined) return refuse(doc, 'bad-seat');
+      const offset = rotateVector(first.at, part.rotation);
+      const moved: PlacedPart = { ...withoutSeating(part), x: at.x - offset.x, y: at.y - offset.y };
+      const result = trySeat(doc, moved);
+      if (!result.seated || result.part.seating?.holes[first.name] !== edit.hole)
+        return refuse(doc, 'cannot-seat');
+      return done(replacePart(doc, result.part));
+    }
+
+    case 'addWire': {
+      if (doc.wires.length >= MAX_WIRES) return refuse(doc, 'too-many-wires');
+      if (edit.a.kind === 'free' && edit.b.kind === 'free') return refuse(doc, 'bad-seat');
+      if (sameSeat(edit.a, edit.b)) return refuse(doc, 'same-hole');
+      const used = occupiedHoles(doc);
+      const bad = checkWireSeat(doc, edit.a, used) ?? checkWireSeat(doc, edit.b, used);
+      if (bad !== undefined) return refuse(doc, bad);
+      const wire = sizedWire(doc, {
+        id: nextId(doc, 'w'),
+        kind: 'mm',
+        colour: edit.colour,
+        length: 0,
+        a: edit.a,
+        b: edit.b,
+        route: edit.route === undefined ? [] : edit.route.map((r) => ({ ...r })),
+      });
+      if (wire === undefined) return refuse(doc, 'wire-too-long');
+      return done({ ...doc, wires: [...doc.wires, wire] }, [{ kind: 'wire', id: wire.id }]);
+    }
+
+    case 'moveWireEnd': {
+      const wire = doc.wires.find((w) => w.id === edit.id);
+      if (wire === undefined) return refuse(doc, 'unknown-object');
+      const other = edit.end === 'a' ? wire.b : wire.a;
+      if (edit.to.kind === 'free' && other.kind === 'free') return refuse(doc, 'bad-seat');
+      if (sameSeat(edit.to, other)) return refuse(doc, 'same-hole');
+      const bad = checkWireSeat(doc, edit.to, occupiedHoles(doc, { wireId: wire.id }));
+      if (bad !== undefined) return refuse(doc, bad);
+      const moved = sizedWire(doc, { ...wire, [edit.end]: edit.to });
+      if (moved === undefined) return refuse(doc, 'wire-too-long');
+      return done({ ...doc, wires: doc.wires.map((w) => (w.id === wire.id ? moved : w)) });
+    }
+
+    case 'setWireColour': {
+      if (!doc.wires.some((w) => w.id === edit.id)) return refuse(doc, 'unknown-object');
+      if (!WIRE_COLOURS.includes(edit.colour)) return refuse(doc, 'bad-value');
+      return done({
+        ...doc,
+        wires: doc.wires.map((w) => (w.id === edit.id ? { ...w, colour: edit.colour } : w)),
+      });
+    }
+
     case 'rename': {
       const name = edit.name.trim();
       if (name === '' || name.length > MAX_NAME_LENGTH) return refuse(doc, 'bad-value');
-      return { doc: { ...doc, meta: { ...doc.meta, name } }, created: [] };
+      return done({ ...doc, meta: { ...doc.meta, name } });
     }
+
     case 'reset': {
       const fresh = createBench(edit.id, doc.meta.name, edit.now, doc.seed);
-      return { doc: { ...fresh, settings: { ...doc.settings } }, created: [] };
+      return done({ ...fresh, settings: { ...doc.settings } });
     }
   }
 }

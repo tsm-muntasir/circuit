@@ -13,6 +13,7 @@ import {
   redo,
   reduce,
   reset,
+  seatLabel,
   undo,
   zoomAround,
 } from '@eee/lab-core';
@@ -94,6 +95,14 @@ export const ERROR_KEY: Record<EditError, MessageKey> = {
   'bad-reference': 'vlab.error.badReference',
   'duplicate-reference': 'vlab.error.duplicateReference',
   'unknown-model': 'vlab.error.unknownModel',
+  'too-many-wires': 'vlab.error.tooManyWires',
+  'bad-seat': 'vlab.error.badSeat',
+  'hole-occupied': 'vlab.error.holeOccupied',
+  'same-hole': 'vlab.error.sameHole',
+  'wire-too-long': 'vlab.error.wireTooLong',
+  'cannot-seat': 'vlab.error.cannotSeat',
+  'not-seatable': 'vlab.error.notSeatable',
+  'board-in-use': 'vlab.error.boardInUse',
 };
 
 export function newId(): string {
@@ -173,13 +182,21 @@ export const useBenchStore = create<BenchState>()((set, get) => {
           ? result.created
           : pruneSelection(result.doc, ui.selection);
       const logged = logFor(edit, result.created, result.doc);
+      const extra: LogEntry[] = [
+        ...(result.notices ?? []).map((n) =>
+          entry('warning', 'vlab.log.notSeated', { ref: n.ref }),
+        ),
+        ...seatingChanges(history.present, result.doc),
+      ];
       set({
         history: next,
         ui: { ...ui, selection },
         localDirty: true,
         ...(get().accountStatus !== 'none' &&
           get().accountStatus !== 'conflict' && { accountStatus: 'pending' as const }),
-        ...(logged !== null && { log: [...get().log, logged].slice(-MAX_LOG) }),
+        ...((logged !== null || extra.length > 0) && {
+          log: [...get().log, ...(logged === null ? [] : [logged]), ...extra].slice(-MAX_LOG),
+        }),
       });
       return undefined;
     },
@@ -281,6 +298,16 @@ function logFor(edit: Edit, created: readonly ObjectRef[], doc: BenchDocument): 
         ? null
         : entry('info', 'vlab.log.added', { name: 'ref' in object ? object.ref : object.id });
     }
+    case 'addWire': {
+      const made = created[0];
+      const wire = made === undefined ? undefined : doc.wires.find((w) => w.id === made.id);
+      return wire === undefined
+        ? null
+        : entry('info', 'vlab.log.wired', {
+            from: seatLabel(doc, wire.a),
+            to: seatLabel(doc, wire.b),
+          });
+    }
     case 'duplicate':
       return entry('info', 'vlab.log.duplicated', { count: created.length });
     case 'delete':
@@ -292,3 +319,36 @@ function logFor(edit: Edit, created: readonly ObjectRef[], doc: BenchDocument): 
 
 export const currentDoc = (s: { history: History<BenchDocument> }): BenchDocument =>
   s.history.present;
+
+/** A line in the log for each part that went into holes or came out of them. */
+function seatingChanges(before: BenchDocument, after: BenchDocument): LogEntry[] {
+  const out: LogEntry[] = [];
+  for (const part of after.parts) {
+    const was = before.parts.find((p) => p.id === part.id)?.seating;
+    const now = part.seating;
+    if (
+      now !== undefined &&
+      (was === undefined ||
+        was.boardId !== now.boardId ||
+        JSON.stringify(was.holes) !== JSON.stringify(now.holes))
+    ) {
+      const first = Object.values(now.holes)[0];
+      out.push(
+        entry('info', 'vlab.log.seated', {
+          ref: part.ref,
+          hole:
+            first === undefined
+              ? ''
+              : seatLabel(after, { kind: 'hole', boardId: now.boardId, hole: first }),
+        }),
+      );
+    } else if (
+      now === undefined &&
+      was !== undefined &&
+      before.parts.some((p) => p.id === part.id)
+    ) {
+      out.push(entry('info', 'vlab.log.unseated', { ref: part.ref }));
+    }
+  }
+  return out;
+}

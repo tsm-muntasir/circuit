@@ -8,8 +8,19 @@ import {
   includesRef,
   objectsInRect,
   sameRef,
+  WIRE_HIT,
 } from './document.ts';
-import type { BenchDocument, Edit, ObjectRef } from './document.ts';
+import type {
+  BenchDocument,
+  Edit,
+  ObjectRef,
+  PlacedBoard,
+  PlacedInstrument,
+  PlacedPart,
+  Seat,
+  WireColour,
+} from './document.ts';
+import { holeAt, seatPoint } from './placement.ts';
 import { panBy, zoomAround } from './view.ts';
 import type { View } from './view.ts';
 
@@ -20,7 +31,7 @@ import type { View } from './view.ts';
  * path is the same machine as the pointer path.
  */
 
-export type Tool = 'select' | 'pan';
+export type Tool = 'select' | 'pan' | 'wire';
 
 export type Mode =
   | { kind: 'idle' }
@@ -35,13 +46,19 @@ export type Mode =
       moved: boolean;
     }
   | { kind: 'panning'; startClient: Point; startView: View }
-  | { kind: 'marquee'; start: Point; current: Point; base: ObjectRef[] };
+  | { kind: 'marquee'; start: Point; current: Point; base: ObjectRef[] }
+  /** A wire being drawn: it starts in a hole, takes the bends clicked on the way, and ends in another hole. */
+  | { kind: 'wiring'; from: Seat; bends: Point[]; current: Point }
+  /** An end of a wire being moved to another hole, or let go of. */
+  | { kind: 'endDrag'; wireId: string; end: 'a' | 'b'; current: Point };
 
 export interface UiState {
   mode: Mode;
   selection: ObjectRef[];
   view: View;
   tool: Tool;
+  /** The colour the next wire is made in. */
+  wireColour: WireColour;
   /** A part picked up from the tray, waiting to be put down. */
   armed: string | null;
   /** The pointer on the bench, for the ghost of an armed part. Null when it is not over the bench. */
@@ -69,6 +86,7 @@ export type UiEvent =
   | { type: 'drop'; objectType: string; world: Point }
   | { type: 'placeAtCursor'; objectType: string }
   | { type: 'setTool'; tool: Tool }
+  | { type: 'setWireColour'; colour: WireColour }
   | { type: 'select'; refs: ObjectRef[]; additive: boolean };
 
 export type UiRequest =
@@ -89,6 +107,14 @@ export const BIG_NUDGE = 5 * PITCH;
 export const DUPLICATE_OFFSET = 4 * PITCH;
 /** A press that moves less than this many pixels is a click, not a drag. */
 export const DRAG_THRESHOLD_PX = 4;
+/** The most bends a wire may be given. */
+export const MAX_BENDS = 20;
+
+/** How close, in millimetres, a click must be to a hole to mean it. It grows when zoomed out, so a hole is never a speck. */
+export const holeRadius = (zoom: number): number => Math.max(PITCH * 0.55, 6 / zoom);
+/** How close to an end of a selected wire a press must be to take hold of it. */
+const handleRadius = (zoom: number): number => Math.max(2, 8 / zoom);
+const wireTolerance = (zoom: number): number => Math.max(WIRE_HIT, 5 / zoom);
 
 export function initialUi(view: View): UiState {
   return {
@@ -96,6 +122,7 @@ export function initialUi(view: View): UiState {
     selection: [],
     view,
     tool: 'select',
+    wireColour: 'red',
     armed: null,
     pointer: null,
     cursor: { x: 0, y: 0 },
@@ -113,7 +140,8 @@ function clampDelta(doc: BenchDocument, refs: readonly ObjectRef[], dx: number, 
   let minDy = -Infinity;
   let maxDy = Infinity;
   for (const ref of refs) {
-    const o = findObject(doc, ref);
+    if (ref.kind === 'wire') continue;
+    const o = findObject(doc, ref) as PlacedBoard | PlacedPart | PlacedInstrument | undefined;
     if (o === undefined) continue;
     minDx = Math.max(minDx, TABLE.x - o.x);
     maxDx = Math.min(maxDx, TABLE.x + TABLE.w - o.x);
@@ -144,6 +172,65 @@ function union(a: readonly ObjectRef[], b: readonly ObjectRef[]): ObjectRef[] {
   return out;
 }
 
+const holeSeat = (h: { boardId: string; hole: string }): Seat => ({
+  kind: 'hole',
+  boardId: h.boardId,
+  hole: h.hole,
+});
+
+/** The ends of a wire that is selected on its own, which can be taken hold of. */
+function selectedWireEnds(
+  ui: UiState,
+  doc: BenchDocument,
+): { wireId: string; end: 'a' | 'b'; at: Point }[] {
+  if (ui.selection.length !== 1 || ui.selection[0]!.kind !== 'wire') return [];
+  const wire = doc.wires.find((w) => w.id === ui.selection[0]!.id);
+  if (wire === undefined) return [];
+  const out: { wireId: string; end: 'a' | 'b'; at: Point }[] = [];
+  for (const end of ['a', 'b'] as const) {
+    const at = seatPoint(doc, wire[end]);
+    if (at !== undefined) out.push({ wireId: wire.id, end, at });
+  }
+  return out;
+}
+
+/**
+ * A click with the wire tool, or Enter at the keyboard cursor: the same step either way. The first click on a hole
+ * starts a wire. Clicks on empty bench add bends. A click on another hole ends the wire there.
+ */
+function wireClick(ui: UiState, doc: BenchDocument, world: Point): Step {
+  const hole = holeAt(doc, world, holeRadius(ui.view.zoom));
+  const mode = ui.mode;
+  if (mode.kind !== 'wiring') {
+    if (hole === undefined) return { ui, requests: [] };
+    return {
+      ui: { ...ui, mode: { kind: 'wiring', from: holeSeat(hole), bends: [], current: hole.point } },
+      requests: [],
+    };
+  }
+  if (hole === undefined) {
+    if (mode.bends.length >= MAX_BENDS) return { ui, requests: [] };
+    const bend = snapPoint(world, SNAP);
+    return {
+      ui: { ...ui, mode: { ...mode, bends: [...mode.bends, bend], current: bend } },
+      requests: [],
+    };
+  }
+  const start = mode.from;
+  if (start.kind === 'hole' && start.boardId === hole.boardId && start.hole === hole.hole) {
+    return { ui, requests: [] };
+  }
+  return {
+    ui: { ...ui, mode: { kind: 'idle' } },
+    requests: [
+      edit(
+        { type: 'addWire', a: start, b: holeSeat(hole), colour: ui.wireColour, route: mode.bends },
+        { select: 'created' },
+      ),
+    ],
+  };
+}
+
 export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?: Size): Step {
   const stay = (next: Partial<UiState>, requests: UiRequest[] = []): Step => ({
     ui: { ...ui, ...next },
@@ -155,7 +242,14 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
       return stay({ tool: event.tool, mode: { kind: 'idle' } });
 
     case 'arm':
-      return stay({ armed: event.objectType, mode: { kind: 'idle' } });
+      return stay({
+        armed: event.objectType,
+        mode: { kind: 'idle' },
+        ...(event.objectType !== null && { tool: 'select' as const }),
+      });
+
+    case 'setWireColour':
+      return stay({ wireColour: event.colour });
 
     case 'select':
       return stay({ selection: event.additive ? union(ui.selection, event.refs) : event.refs });
@@ -192,7 +286,9 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
       if (panning) {
         return stay({ mode: { kind: 'panning', startClient: event.client, startView: ui.view } });
       }
-      if (event.button === 2) return stay({ armed: null, mode: { kind: 'idle' } });
+      if (event.button === 2) {
+        return stay({ armed: null, mode: { kind: 'idle' } });
+      }
       if (event.button !== 0) return stay({});
 
       if (ui.armed !== null) {
@@ -202,7 +298,19 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
         ]);
       }
 
-      const hit = hitTest(doc, event.world);
+      if (ui.tool === 'wire') {
+        const step = wireClick(ui, doc, event.world);
+        return { ...step, ui: { ...step.ui, cursor: snapPoint(event.world, SNAP) } };
+      }
+
+      // The end of a wire that is selected can be taken hold of and moved.
+      for (const h of selectedWireEnds(ui, doc)) {
+        if (distance(h.at, event.world) <= handleRadius(ui.view.zoom)) {
+          return stay({ mode: { kind: 'endDrag', wireId: h.wireId, end: h.end, current: h.at } });
+        }
+      }
+
+      const hit = hitTest(doc, event.world, wireTolerance(ui.view.zoom));
       if (hit !== undefined) {
         const selection = event.shift
           ? toggle(ui.selection, hit)
@@ -211,13 +319,15 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
             : [hit];
         // A shift-click that removed the object from the selection starts no drag.
         if (!includesRef(selection, hit)) return stay({ selection });
+        // A wire is held by its ends: the rest of it does not move, so only the other objects can be dragged.
+        if (selection.every((r) => r.kind === 'wire')) return stay({ selection });
         return stay({
           selection,
           mode: {
             kind: 'dragging',
             start: event.world,
             startClient: event.client,
-            refs: selection,
+            refs: selection.filter((r) => r.kind !== 'wire'),
             dx: 0,
             dy: 0,
             moved: false,
@@ -266,6 +376,11 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
           selection: union(mode.base, objectsInRect(doc, rect)),
         });
       }
+      if (mode.kind === 'wiring' || mode.kind === 'endDrag') {
+        // The end of the wire shows where it would go: into the hole it is over, or where the pointer is.
+        const hole = holeAt(doc, event.world, holeRadius(ui.view.zoom));
+        return stay({ pointer, mode: { ...mode, current: hole?.point ?? pointer } });
+      }
       return stay({ pointer, cursor: pointer });
     }
 
@@ -278,6 +393,16 @@ export function reduce(ui: UiState, event: UiEvent, doc: BenchDocument, canvas?:
             : [];
         return stay({ mode: { kind: 'idle' } }, requests);
       }
+      if (mode.kind === 'endDrag') {
+        const hole = holeAt(doc, event.world, holeRadius(ui.view.zoom));
+        const to: Seat =
+          hole !== undefined ? holeSeat(hole) : { kind: 'free', ...snapPoint(event.world, SNAP) };
+        return stay({ mode: { kind: 'idle' } }, [
+          edit({ type: 'moveWireEnd', id: mode.wireId, end: mode.end, to }),
+        ]);
+      }
+      // A wire being drawn goes on after the click that started it. Only a marquee, a pan or a drag end here.
+      if (mode.kind === 'wiring') return stay({});
       return stay({ mode: { kind: 'idle' } });
     }
 
@@ -328,6 +453,8 @@ function reduceKey(
 
   switch (key) {
     case 'Escape':
+      if (ui.mode.kind === 'wiring' || ui.mode.kind === 'endDrag')
+        return stay({ mode: { kind: 'idle' } });
       if (ui.mode.kind === 'dragging' || ui.mode.kind === 'marquee')
         return stay({ mode: { kind: 'idle' } });
       if (ui.armed !== null) return stay({ armed: null });
@@ -342,9 +469,18 @@ function reduceKey(
         ? stay({}, [edit({ type: 'rotate', targets: ui.selection, delta: event.shift ? -90 : 90 })])
         : stay({});
     case 'v':
-      return stay({ tool: 'select' });
+      return stay({ tool: 'select', mode: { kind: 'idle' } });
     case 'h':
-      return stay({ tool: 'pan' });
+      return stay({ tool: 'pan', mode: { kind: 'idle' } });
+    case 'w': {
+      // Entering the wire tool puts the cursor into the nearest hole, so the arrow keys then walk from hole to hole.
+      const hole = holeAt(doc, ui.cursor, PITCH * 3);
+      return stay({
+        tool: 'wire',
+        mode: { kind: 'idle' },
+        ...(hole !== undefined && { cursor: hole.point }),
+      });
+    }
     case '0':
       return stay({}, [{ kind: 'fit' }]);
     case '+':
@@ -364,7 +500,8 @@ function reduceKey(
           ),
         ]);
       }
-      const hit = hitTest(doc, ui.cursor);
+      if (ui.tool === 'wire') return wireClick(ui, doc, ui.cursor);
+      const hit = hitTest(doc, ui.cursor, wireTolerance(ui.view.zoom));
       if (hit === undefined) return stay({ selection: event.shift ? ui.selection : [] });
       return stay({ selection: event.shift ? toggle(ui.selection, hit) : [hit] });
     }
@@ -372,17 +509,20 @@ function reduceKey(
     case 'ArrowRight':
     case 'ArrowUp':
     case 'ArrowDown': {
-      const step = event.shift ? BIG_NUDGE : NUDGE;
+      // With the wire tool the cursor steps from hole to hole. Otherwise it nudges what is selected, or moves.
+      const wiring = ui.tool === 'wire';
+      const step = wiring ? (event.shift ? 5 * PITCH : PITCH) : event.shift ? BIG_NUDGE : NUDGE;
       const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
       const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
-      if (has) {
+      if (has && !wiring) {
         return stay({}, [
           edit({ type: 'move', targets: ui.selection, dx, dy }, { group: 'nudge' }),
         ]);
       }
+      const from = wiring ? (holeAt(doc, ui.cursor, PITCH * 1.1)?.point ?? ui.cursor) : ui.cursor;
       const cursor = {
-        x: Math.min(TABLE.x + TABLE.w, Math.max(TABLE.x, ui.cursor.x + dx)),
-        y: Math.min(TABLE.y + TABLE.h, Math.max(TABLE.y, ui.cursor.y + dy)),
+        x: Math.min(TABLE.x + TABLE.w, Math.max(TABLE.x, from.x + dx)),
+        y: Math.min(TABLE.y + TABLE.h, Math.max(TABLE.y, from.y + dy)),
       };
       return stay({ cursor, pointer: null });
     }

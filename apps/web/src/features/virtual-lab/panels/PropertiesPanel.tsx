@@ -1,10 +1,26 @@
-import { BREADBOARD_MODELS, findObject, objectDef } from '@eee/lab-core';
-import type { ObjectRef, ParamDef, PlacedBoard, PlacedInstrument, PlacedPart } from '@eee/lab-core';
+import {
+  BREADBOARD_MODELS,
+  WIRE_COLOURS,
+  findBreadboardModel,
+  findObject,
+  holeLabel,
+  objectDef,
+  parseHoleLabel,
+  seatLabel,
+} from '@eee/lab-core';
+import type {
+  ObjectRef,
+  ParamDef,
+  PlacedBoard,
+  PlacedInstrument,
+  PlacedPart,
+  Wire,
+} from '@eee/lab-core';
 import { formatValue, parseValue } from '@eee/circuit-engine';
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../../../i18n';
-import { BOARD_NAME, CHOICE_NAME, OBJECT_NAME, PARAM_NAME } from '../names';
+import { BOARD_NAME, CHOICE_NAME, OBJECT_NAME, PARAM_NAME, WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
 
 /** A number typed in engineering notation (4.7k, 10u), kept as text until the field is left. */
@@ -260,6 +276,53 @@ function ObjectActions() {
   );
 }
 
+/** Whether a part is in a breadboard, and a way to put its first lead into a hole by name, without a pointer. */
+function SeatingFields({ part }: { part: PlacedPart }) {
+  const t = useT();
+  const doc = useBenchStore((s) => s.history.present);
+  const edit = useBenchStore((s) => s.edit);
+  const def = objectDef(part.type);
+  const first = def?.terminals[0];
+  if (def === undefined || !def.seatable || first === undefined) return null;
+  const boardId = part.seating?.boardId ?? doc.boards[0]?.id;
+  const board = doc.boards.find((b) => b.id === boardId);
+  const model = board === undefined ? undefined : findBreadboardModel(board.model);
+  const where =
+    part.seating === undefined || model === undefined
+      ? undefined
+      : Object.entries(part.seating.holes)
+          .map(([lead, hole]) => `${lead} ${holeLabel(model, hole)}`)
+          .join(', ');
+  const current = part.seating?.holes[first.name];
+  return (
+    <div className="mb-2">
+      <p className="small mb-1">
+        {where === undefined ? t('vlab.seat.out') : t('vlab.seat.in', { leads: where })}
+      </p>
+      {model !== undefined && board !== undefined && (
+        <TextField
+          label={t('vlab.seat.field', { lead: first.name })}
+          value={current === undefined ? '' : holeLabel(model, current)}
+          onCommit={(text) => {
+            const parsed = parseHoleLabel(
+              model,
+              text.includes(':') ? text.slice(text.indexOf(':') + 1) : text,
+            );
+            if (parsed === undefined) return t('vlab.seat.notHole');
+            const error = edit({
+              type: 'seatPart',
+              partId: part.id,
+              boardId: board.id,
+              hole: parsed,
+            });
+            return error === undefined ? undefined : t(ERROR_KEY[error]);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function PartProperties({
   object,
   kind,
@@ -293,6 +356,7 @@ function PartProperties({
           <ParamField key={param.key} part={object as PlacedPart} param={param} />
         ))}
       <PositionFields target={target} x={object.x} y={object.y} />
+      {kind === 'part' && <SeatingFields part={object as PlacedPart} />}
       <p className="small text-secondary mb-0">
         {t('vlab.props.rotation', { degrees: object.rotation })}
       </p>
@@ -339,6 +403,56 @@ function BoardProperties({ board }: { board: PlacedBoard }) {
   );
 }
 
+function WireProperties({ wire }: { wire: Wire }) {
+  const t = useT();
+  const doc = useBenchStore((s) => s.history.present);
+  const edit = useBenchStore((s) => s.edit);
+  const send = useBenchStore((s) => s.send);
+  const id = useId();
+  return (
+    <>
+      <h2 id="vlab-props-title" className="h6 mb-1">
+        {t('vlab.wire.title')}
+      </h2>
+      <p className="small mb-2">
+        {t('vlab.wire.ends', { from: seatLabel(doc, wire.a), to: seatLabel(doc, wire.b) })}
+      </p>
+      <div className="mb-2">
+        <label className="form-label small" htmlFor={id}>
+          {t('vlab.wire.colour')}
+        </label>
+        <select
+          id={id}
+          className="form-select form-select-sm"
+          value={wire.colour}
+          onChange={(event) =>
+            edit({
+              type: 'setWireColour',
+              id: wire.id,
+              colour: event.target.value as Wire['colour'],
+            })
+          }
+        >
+          {WIRE_COLOURS.map((colour) => (
+            <option key={colour} value={colour}>
+              {t(WIRE_COLOUR_WORD[colour])}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="small text-secondary mb-2">{t('vlab.wire.length', { cm: wire.length / 10 })}</p>
+      <p className="small text-secondary mb-2">{t('vlab.wire.help')}</p>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline-danger"
+        onClick={() => send({ type: 'key', key: 'Delete', shift: false, ctrl: false })}
+      >
+        <i className="bi bi-trash" aria-hidden="true" /> {t('vlab.props.delete')}
+      </button>
+    </>
+  );
+}
+
 /** Properties of the selection, or of the bench when nothing is selected. */
 export function PropertiesPanel() {
   const t = useT();
@@ -350,7 +464,9 @@ export function PropertiesPanel() {
   if (selection.length === 1) {
     const ref = selection[0]!;
     const object = findObject(doc, ref);
-    if (object !== undefined && ref.kind === 'board')
+    if (object !== undefined && ref.kind === 'wire')
+      body = <WireProperties wire={object as Wire} />;
+    else if (object !== undefined && ref.kind === 'board')
       body = <BoardProperties board={object as PlacedBoard} />;
     else if (object !== undefined)
       body = (

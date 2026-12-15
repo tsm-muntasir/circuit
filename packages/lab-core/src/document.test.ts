@@ -140,14 +140,14 @@ describe('edits', () => {
 
   it('move a group by the same offset', () => {
     let d = fresh();
-    const a = addPart(d, 'resistor', 0, 0);
-    const b = addPart(a.doc, 'led', 30, 10);
+    const a = addPart(d, 'resistor', 0, -200);
+    const b = addPart(a.doc, 'led', 30, -190);
     d = apply(b.doc, { type: 'move', targets: [a.ref, b.ref], dx: 5, dy: -5 });
     assert.deepEqual(
       d.parts.map((p) => [p.x, p.y]),
       [
-        [5, -5],
-        [35, 5],
+        [5, -205],
+        [35, -195],
       ],
     );
   });
@@ -262,8 +262,9 @@ describe('edits', () => {
 describe('finding objects', () => {
   it('hits the top-most object: a part on the board before the board', () => {
     const a = addPart(fresh(), 'resistor', 0, 40);
-    assert.deepEqual(hitTest(a.doc, { x: 0, y: 40 }), a.ref);
-    assert.deepEqual(hitTest(a.doc, { x: 60, y: 40 }), { kind: 'board', id: 'b1' });
+    const part = a.doc.parts[0]!;
+    assert.deepEqual(hitTest(a.doc, { x: part.x, y: part.y }), a.ref);
+    assert.deepEqual(hitTest(a.doc, { x: part.x + 60, y: part.y }), { kind: 'board', id: 'b1' });
     assert.equal(hitTest(a.doc, { x: 500, y: 300 }), undefined);
   });
 

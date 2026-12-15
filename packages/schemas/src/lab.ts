@@ -5,12 +5,14 @@ import {
   MAX_NAME_LENGTH,
   MAX_PARTS,
   MAX_REF_LENGTH,
+  MAX_WIRES,
   TABLE,
   checkParam,
   findBreadboardModel,
   isInstrumentType,
   isPartType,
   objectDef,
+  parseHoleId,
 } from '@eee/lab-core';
 import type { BenchDocument } from '@eee/lab-core';
 import { z } from 'zod';
@@ -21,7 +23,7 @@ import { z } from 'zod';
  * property, ids and references are unique. What the bench means electrically is decided later, from the seatings.
  */
 
-export const MAX_WIRES = 600;
+export { MAX_WIRES };
 export const MAX_DOCUMENT_BYTES = 1_000_000;
 
 const id = z.string().min(1).max(64);
@@ -53,6 +55,10 @@ const wire = z.object({
 });
 
 const board = z.object({ id, model: z.string().max(32), x: coordinate, y: coordinate, rotation });
+const seating = z.object({
+  boardId: id,
+  holes: z.record(z.string().max(16), z.string().max(32)),
+});
 const part = z.object({
   id,
   type: z.string().max(32),
@@ -61,6 +67,7 @@ const part = z.object({
   y: coordinate,
   rotation,
   params,
+  seating: seating.optional(),
 });
 const instrument = z.object({
   id,
@@ -149,6 +156,73 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
     };
     check(doc.parts, 'parts');
     check(doc.instruments, 'instruments');
+
+    // Seatings: what is connected is said here, so it must hold together. Every lead of a part is in a hole of a board
+    // that exists, the hole exists in that board's model, and no hole holds two things.
+    const taken = new Map<string, string>();
+    const claim = (boardId: string, hole: string, who: string, path: (string | number)[]): void => {
+      const key = `${boardId}|${hole}`;
+      if (taken.has(key)) problem(path, 'Two things cannot be in one hole.');
+      taken.set(key, who);
+    };
+    const modelOf = (boardId: string) => {
+      const board = doc.boards.find((b) => b.id === boardId);
+      return board === undefined ? undefined : findBreadboardModel(board.model);
+    };
+    doc.parts.forEach((p, i) => {
+      if (p.seating === undefined) return;
+      const def = objectDef(p.type);
+      const model = modelOf(p.seating.boardId);
+      if (model === undefined) {
+        problem(['parts', i, 'seating', 'boardId'], 'There is no such breadboard.');
+        return;
+      }
+      if (def === undefined || !def.seatable) {
+        problem(['parts', i, 'seating'], 'This part cannot be put into a breadboard.');
+        return;
+      }
+      const names = Object.keys(p.seating.holes).sort().join(',');
+      if (
+        names !==
+        def.terminals
+          .map((t) => t.name)
+          .sort()
+          .join(',')
+      ) {
+        problem(
+          ['parts', i, 'seating', 'holes'],
+          'A part is in a breadboard with all its leads or none.',
+        );
+        return;
+      }
+      for (const [terminal, hole] of Object.entries(p.seating.holes)) {
+        if (parseHoleId(model, hole) === undefined) {
+          problem(['parts', i, 'seating', 'holes', terminal], 'There is no such hole.');
+        } else claim(p.seating.boardId, hole, p.id, ['parts', i, 'seating', 'holes', terminal]);
+      }
+    });
+    doc.wires.forEach((w, i) => {
+      if (w.a.kind === 'free' && w.b.kind === 'free')
+        problem(['wires', i], 'A wire needs one end in something.');
+      if (w.length > 300) problem(['wires', i, 'length'], 'No wire is that long.');
+      for (const end of ['a', 'b'] as const) {
+        const seat = w[end];
+        const path = ['wires', i, end];
+        if (seat.kind === 'hole') {
+          const model = modelOf(seat.boardId);
+          if (model === undefined) problem([...path, 'boardId'], 'There is no such breadboard.');
+          else if (parseHoleId(model, seat.hole) === undefined)
+            problem([...path, 'hole'], 'There is no such hole.');
+          else claim(seat.boardId, seat.hole, w.id, [...path, 'hole']);
+        } else if (seat.kind === 'terminal') {
+          if (!doc.parts.some((p) => p.id === seat.partId))
+            problem([...path, 'partId'], 'There is no such part.');
+        } else if (seat.kind === 'jack') {
+          if (!doc.instruments.some((x) => x.id === seat.instrumentId))
+            problem([...path, 'instrumentId'], 'There is no such instrument.');
+        }
+      }
+    });
   });
 
 // ---------------------------------------------------------------------------------------------------------------

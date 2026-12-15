@@ -1,4 +1,4 @@
-import { CATALOGUE } from '@eee/lab-core';
+import { CATALOGUE, holeWorld, parseSeatLabel } from '@eee/lab-core';
 import type { BenchDocument } from '@eee/lab-core';
 import type { LabSessionDetail, User } from '@eee/schemas';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -479,5 +479,186 @@ describe('the words', () => {
       for (const param of def.params)
         expect(PARAM_NAME[param.key], `${def.type}.${param.key}`).toBeDefined();
     }
+  });
+});
+
+/** The table point of a hole, by its printed name, for a pointer to go to. */
+function holePoint(label: string) {
+  const seat = parseSeatLabel(doc(), label);
+  if (seat === undefined || seat.kind !== 'hole') throw new Error(`no hole ${label}`);
+  const board = doc().boards.find((b) => b.id === seat.boardId)!;
+  return holeWorld(board, seat.hole)!;
+}
+
+describe('the breadboard: parts in holes and jumper wires', () => {
+  function seatResistor(hole = 'e10') {
+    act(() => state().send({ type: 'drop', objectType: 'resistor', world: { x: -300, y: -200 } }));
+    const field = screen.getByLabelText('Hole for lead A');
+    fireEvent.change(field, { target: { value: hole } });
+    fireEvent.blur(field);
+  }
+
+  it('draws a wire with the wire tool: one click in a hole, another in the next', () => {
+    const canvas = renderLab();
+    fireEvent.click(screen.getByRole('button', { name: 'Wire (W)' }));
+    expect(state().ui.tool).toBe('wire');
+    const a = holePoint('a10');
+    const b = holePoint('a20');
+    fireEvent.pointerDown(canvas, pointer(a.x, a.y));
+    fireEvent.pointerUp(canvas, pointer(a.x, a.y));
+    expect(doc().wires).toHaveLength(0);
+    fireEvent.pointerMove(canvas, pointer(b.x, b.y));
+    fireEvent.pointerDown(canvas, pointer(b.x, b.y));
+    fireEvent.pointerUp(canvas, pointer(b.x, b.y));
+    expect(doc().wires).toHaveLength(1);
+    expect(doc().wires[0]).toMatchObject({
+      a: { kind: 'hole', boardId: 'b1' },
+      b: { kind: 'hole', boardId: 'b1' },
+      length: 50,
+    });
+    expect(
+      within(screen.getByRole('log', { name: 'Bench log' })).getByText('Wire from a10 to a20.'),
+    ).toBeInTheDocument();
+  });
+
+  it('turns the wire tool on with W, and chooses the colour of the next wire', () => {
+    const canvas = renderLab();
+    fireEvent.keyDown(canvas, { key: 'w' });
+    expect(state().ui.tool).toBe('wire');
+    fireEvent.click(screen.getByRole('button', { name: 'Blue wire' }));
+    expect(state().ui.wireColour).toBe('blue');
+    const a = holePoint('b3');
+    const b = holePoint('b9');
+    for (const p of [a, b]) {
+      fireEvent.pointerDown(canvas, pointer(p.x, p.y));
+      fireEvent.pointerUp(canvas, pointer(p.x, p.y));
+    }
+    expect(doc().wires[0]!.colour).toBe('blue');
+  });
+
+  it('puts a part into holes from its properties, and says where its leads are', () => {
+    renderLab();
+    seatResistor('e10');
+    expect(doc().parts[0]!.seating?.holes).toEqual({
+      A: expect.any(String),
+      B: expect.any(String),
+    });
+    expect(screen.getByText(/In the breadboard: A e10, B e14/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('log', { name: 'Bench log' })).getByText(/R1 is in the breadboard/),
+    ).toBeInTheDocument();
+  });
+
+  it('refuses a name that is not a hole, and a hole that does not fit', () => {
+    renderLab();
+    seatResistor('e10');
+    const field = screen.getByLabelText('Hole for lead A');
+    fireEvent.change(field, { target: { value: 'zz99' } });
+    fireEvent.blur(field);
+    expect(
+      screen.getByText(/That is not a hole name/, { selector: '.invalid-feedback' }),
+    ).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: 'j63' } });
+    fireEvent.blur(field);
+    expect(document.querySelector('.invalid-feedback')).not.toBeNull();
+    expect(screen.getByText(/In the breadboard: A e10, B e14/)).toBeInTheDocument();
+  });
+
+  it('adds a wire between two holes by their names, and lists the groups that result', () => {
+    renderLab();
+    seatResistor('e10');
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a14' } });
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'T+5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
+    expect(doc().wires).toHaveLength(1);
+    expect(screen.getByText('Wire added from a14 to T+5.')).toBeInTheDocument();
+    const nets = screen.getByRole('heading', { name: 'Connected groups' }).parentElement!;
+    expect(within(nets).getByText(/R1\.B/)).toBeInTheDocument();
+    expect(within(nets).getByText(/1 wire/)).toBeInTheDocument();
+  });
+
+  it('says what is wrong with a wire request, in words', () => {
+    renderLab();
+    seatResistor('e10');
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    const add = () => fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
+    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'nowhere' } });
+    add();
+    expect(screen.getByText('One of those is not a hole name.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a10' } });
+    add();
+    expect(screen.getByText('A wire needs two different holes.')).toBeInTheDocument();
+    // e10 has the lead of the resistor in it.
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'e10' } });
+    add();
+    expect(screen.getByText('That hole is already taken.')).toBeInTheDocument();
+    expect(doc().wires).toHaveLength(0);
+  });
+
+  it('warns when a strip shorts a part, and selects it on request', () => {
+    renderLab();
+    seatResistor('e10');
+    act(() => state().send({ type: 'select', refs: [], additive: false }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    expect(screen.getByText('Nothing is wrong with how things are connected.')).toBeInTheDocument();
+    // A wire from the strip of lead A to the strip of lead B joins the two ends of the resistor.
+    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
+    const finding = screen.getByText(/has leads \(A, B\) in the same strip/);
+    expect(finding).toBeInTheDocument();
+    fireEvent.click(within(finding.closest('li')!).getByRole('button', { name: 'Select' }));
+    expect(state().ui.selection).toEqual([{ kind: 'part', id: doc().parts[0]!.id }]);
+  });
+
+  it('shows the properties of a wire, recolours it, and removes it', () => {
+    renderLab();
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    fireEvent.change(screen.getByLabelText('From hole'), { target: { value: 'a10' } });
+    fireEvent.change(screen.getByLabelText('To hole'), { target: { value: 'a20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add wire' }));
+    expect(screen.getByRole('heading', { name: 'Jumper wire' })).toBeInTheDocument();
+    expect(screen.getByText('From a10 to a20')).toBeInTheDocument();
+    expect(screen.getByText('Length 5 cm')).toBeInTheDocument();
+    fireEvent.change(screen.getAllByLabelText('Colour')[0]!, { target: { value: 'green' } });
+    expect(doc().wires[0]!.colour).toBe('green');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the wire a10 → a20' }));
+    expect(doc().wires).toHaveLength(0);
+  });
+
+  it('lists wires among the objects', () => {
+    renderLab();
+    act(() => {
+      state().edit({
+        type: 'addWire',
+        a: parseSeatLabel(doc(), 'a10')!,
+        b: parseSeatLabel(doc(), 'a20')!,
+        colour: 'red',
+      });
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Objects' }));
+    const list = screen.getByRole('table', { name: 'Objects on the bench' });
+    expect(within(list).getByText('Jumper wire')).toBeInTheDocument();
+  });
+
+  it('logs that a part was taken out of the breadboard when it is moved away', () => {
+    renderLab();
+    seatResistor('e10');
+    act(() => {
+      state().edit({
+        type: 'move',
+        targets: [{ kind: 'part', id: doc().parts[0]!.id }],
+        dx: 0,
+        dy: -300,
+      });
+    });
+    expect(doc().parts[0]!.seating).toBeUndefined();
+    expect(
+      within(screen.getByRole('log', { name: 'Bench log' })).getByText(
+        'R1 was taken out of the breadboard.',
+      ),
+    ).toBeInTheDocument();
   });
 });

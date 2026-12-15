@@ -195,3 +195,68 @@
     height: auto;
   }
 }
+
+/* Breadboard connections (Phase 3). The tints are an extra cue: the Connections tab says the same in words. */
+.vlab-net {
+  stroke: none;
+  opacity: 0.38;
+}
+
+.vlab-net-0 {
+  fill: #ffb703;
+}
+
+.vlab-net-1 {
+  fill: #3fa7ff;
+}
+
+.vlab-net-2 {
+  fill: #5bd16b;
+}
+
+.vlab-net-3 {
+  fill: #e86bd0;
+}
+
+.vlab-lead-dot {
+  fill: #151515;
+  stroke: #d9d9d9;
+  stroke-width: 0.25;
+}
+
+.vlab-hole-hover {
+  fill: none;
+  stroke: var(--vlab-accent);
+  stroke-width: 0.5;
+}
+
+.vlab-wire-pin {
+  fill: #c9c9c9;
+  stroke: #555555;
+  stroke-width: 0.2;
+}
+
+.vlab-wire-free {
+  fill: none;
+  stroke: #ffb703;
+  stroke-width: 0.4;
+}
+
+.vlab-wire-handle {
+  fill: var(--vlab-accent);
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.vlab-swatch {
+  padding: 0.15rem 0.35rem;
+}
+
+.vlab-swatch__chip {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  vertical-align: middle;
+}

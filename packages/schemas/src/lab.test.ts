@@ -125,3 +125,90 @@ describe('requests', () => {
     expect(listLabSessionsQuerySchema.safeParse({ status: 'done' }).success).toBe(false);
   });
 });
+
+describe('seatings and wires in a bench document', () => {
+  const hole = (h: string, boardId = 'b1') => ({ kind: 'hole' as const, boardId, hole: h });
+
+  function seated(): BenchDocument {
+    let doc = bench({ type: 'add', objectType: 'resistor', x: -400, y: -300 });
+    doc = applyEdit(doc, { type: 'seatPart', partId: 'p1', boardId: 'b1', hole: 't/10/c' }).doc;
+    doc = applyEdit(doc, {
+      type: 'addWire',
+      a: hole('t/20/a'),
+      b: hole('rp-top/5'),
+      colour: 'red',
+      route: [{ x: 1, y: 2 }],
+    }).doc;
+    return doc;
+  }
+
+  it('accepts a bench with a part in the holes and a wire, and round-trips it', () => {
+    const doc = seated();
+    expect(doc.parts[0]!.seating).toBeDefined();
+    expect(doc.wires).toHaveLength(1);
+    const parsed = parseBenchDocument(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok && parsed.doc).toEqual(doc);
+  });
+
+  it('still accepts a bench saved before the breadboard had seatings', () => {
+    const old = clone(bench({ type: 'add', objectType: 'resistor', x: 0, y: -200 }));
+    delete (old.parts[0] as { seating?: unknown }).seating;
+    expect(benchDocumentSchema.safeParse(old).success).toBe(true);
+  });
+
+  const broken = (change: (doc: BenchDocument) => void): string => {
+    const doc = clone(seated());
+    change(doc);
+    const r = parseBenchDocument(doc);
+    return r.ok ? '' : r.error;
+  };
+
+  it('refuses a seating in a breadboard that is not there, or in a hole that is not', () => {
+    expect(broken((d) => (d.parts[0]!.seating!.boardId = 'b9'))).toMatch(/no such breadboard/);
+    expect(broken((d) => (d.parts[0]!.seating!.holes['A'] = 't/99/c'))).toMatch(/no such hole/);
+  });
+
+  it('refuses a part that is in a breadboard with some of its leads, or leads it does not have', () => {
+    expect(broken((d) => delete d.parts[0]!.seating!.holes['B'])).toMatch(/all its leads or none/);
+    expect(broken((d) => (d.parts[0]!.seating!.holes['Z'] = 't/1/a'))).toMatch(
+      /all its leads or none/,
+    );
+  });
+
+  it('refuses two things in one hole: two leads, or a lead and a wire', () => {
+    expect(broken((d) => (d.parts[0]!.seating!.holes['B'] = 't/10/c'))).toMatch(/one hole/);
+    expect(broken((d) => (d.wires[0]!.a = hole('t/10/c')))).toMatch(/one hole/);
+  });
+
+  it('refuses a part that cannot go in a breadboard being seated in one', () => {
+    const doc = clone(bench({ type: 'add', objectType: 'battery-9v', x: 0, y: -200 }));
+    (doc.parts[0] as { seating?: unknown }).seating = {
+      boardId: 'b1',
+      holes: { '+': 't/1/a', '-': 't/2/a' },
+    };
+    expect(parseBenchDocument(doc).ok).toBe(false);
+  });
+
+  it('refuses a wire with both ends loose, one too long, or one on a board that is not there', () => {
+    expect(
+      broken((d) => {
+        d.wires[0]!.a = { kind: 'free', x: 0, y: 0 };
+        d.wires[0]!.b = { kind: 'free', x: 5, y: 5 };
+      }),
+    ).toMatch(/one end in something/);
+    expect(broken((d) => (d.wires[0]!.length = 400))).toMatch(/No wire is that long/);
+    expect(broken((d) => (d.wires[0]!.a = hole('t/20/a', 'b9')))).toMatch(/no such breadboard/);
+    expect(
+      broken((d) => (d.wires[0]!.a = { kind: 'terminal', partId: 'p9', terminal: 'A' })),
+    ).toMatch(/no such part/);
+    expect(
+      broken((d) => (d.wires[0]!.a = { kind: 'jack', instrumentId: 'i9', jack: 'POS' })),
+    ).toMatch(/no such instrument/);
+  });
+
+  it('allows a wire with one end loose', () => {
+    const doc = clone(seated());
+    doc.wires[0]!.a = { kind: 'free', x: -20, y: -20 };
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
+  });
+});

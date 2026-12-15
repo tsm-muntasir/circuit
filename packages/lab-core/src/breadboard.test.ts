@@ -5,10 +5,15 @@ import {
   allHoles,
   boardSize,
   findBreadboardModel,
+  holeLabel,
   holePosition,
   nearestHole,
   parseHoleId,
+  parseHoleLabel,
   railHoleId,
+  stripBox,
+  stripHoles,
+  stripOf,
   terminalHoleId,
   tiePoints,
 } from './breadboard.ts';
@@ -177,5 +182,88 @@ describe('nearestHole', () => {
   it('builds ids the same way it parses them', () => {
     assert.equal(terminalHoleId(3, 'g'), 't/3/g');
     assert.equal(railHoleId('rn-bot', 9), 'rn-bot/9');
+  });
+});
+
+describe('strips', () => {
+  const m = model('bb-830');
+  const split = model('bb-830-split');
+
+  it('join a to e of a column and f to j of it, and nothing across the centre gap', () => {
+    for (const row of ['a', 'b', 'c', 'd', 'e']) assert.equal(stripOf(m, `t/12/${row}`), 'L12');
+    for (const row of ['f', 'g', 'h', 'i', 'j']) assert.equal(stripOf(m, `t/12/${row}`), 'R12');
+    assert.notEqual(stripOf(m, 't/12/e'), stripOf(m, 't/12/f'));
+    assert.notEqual(stripOf(m, 't/12/a'), stripOf(m, 't/13/a'));
+  });
+
+  it('join a whole continuous rail, and the two halves of a split rail only separately', () => {
+    assert.equal(stripOf(m, 'rp-top/1'), stripOf(m, 'rp-top/50'));
+    assert.equal(stripOf(split, 'rp-top/1'), stripOf(split, 'rp-top/25'));
+    assert.equal(stripOf(split, 'rp-top/26'), stripOf(split, 'rp-top/50'));
+    assert.notEqual(stripOf(split, 'rp-top/25'), stripOf(split, 'rp-top/26'));
+  });
+
+  it('keep the four rails apart, and each rail apart from the strips', () => {
+    const rails = ['rp-top', 'rn-top', 'rn-bot', 'rp-bot'].map((r) => stripOf(m, `${r}/10`));
+    assert.equal(new Set(rails).size, 4);
+    assert.notEqual(stripOf(m, 'rp-top/10'), stripOf(m, 't/10/a'));
+  });
+
+  it('give no strip for a hole that does not exist', () => {
+    assert.equal(stripOf(m, 't/99/a'), undefined);
+  });
+
+  it('list the holes of a strip, and they are the holes that name that strip', () => {
+    for (const board of BREADBOARD_MODELS) {
+      const seen = new Map<string, string[]>();
+      for (const hole of allHoles(board)) {
+        const key = stripOf(board, hole)!;
+        seen.set(key, [...(seen.get(key) ?? []), hole]);
+      }
+      for (const [key, holes] of seen)
+        assert.deepEqual(stripHoles(board, key), holes, `${board.id} ${key}`);
+    }
+    assert.equal(stripHoles(m, 'L12').length, 5);
+    assert.equal(stripHoles(m, 'rp-top#0').length, 50);
+    assert.equal(stripHoles(split, 'rp-top#1').length, 25);
+  });
+
+  it('count 126 terminal strips on the full board, and as many in all as the model says', () => {
+    const keys = new Set([...allHoles(m)].map((h) => stripOf(m, h)));
+    assert.equal(keys.size, 126 + 4);
+  });
+
+  it('draw a box around each strip that holds its holes', () => {
+    const box = stripBox(m, 'L12')!;
+    for (const hole of stripHoles(m, 'L12')) {
+      const p = holePosition(m, hole)!;
+      assert.ok(p.x > box.x && p.x < box.x + box.w && p.y > box.y && p.y < box.y + box.h);
+    }
+    assert.equal(stripBox(m, 'L999'), undefined);
+  });
+});
+
+describe('hole labels', () => {
+  const m = model('bb-830');
+
+  it('read the way the board is printed, and parse back', () => {
+    assert.equal(holeLabel(m, 't/12/e'), 'e12');
+    assert.equal(holeLabel(m, 'rp-top/23'), 'T+23');
+    assert.equal(holeLabel(m, 'rn-bot/5'), 'B-5');
+    for (const board of BREADBOARD_MODELS) {
+      for (const hole of allHoles(board)) {
+        assert.equal(parseHoleLabel(board, holeLabel(board, hole)), hole, `${board.id} ${hole}`);
+      }
+    }
+  });
+
+  it('accept capitals and spaces, and refuse what is not a hole of this board', () => {
+    assert.equal(parseHoleLabel(m, ' E 12 '), 't/12/e');
+    assert.equal(parseHoleLabel(m, 't+3'), 'rp-top/3');
+    for (const bad of ['', 'k12', 'a0', 'a64', 'T+51', 'x-3', '12a', 'a']) {
+      assert.equal(parseHoleLabel(m, bad), undefined, bad);
+    }
+    assert.equal(parseHoleLabel(model('bb-170'), 'T+1'), undefined);
+    assert.equal(parseHoleLabel(model('bb-170'), 'a18'), undefined);
   });
 });

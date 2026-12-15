@@ -128,6 +128,60 @@ test('a signed-in person saves the bench to the account and finds it again after
   await expect(page.getByText('1 part', { exact: false }).first()).toBeVisible();
 });
 
+test('a series circuit is built in the breadboard from the keyboard, and read back as a connected group', async ({
+  page,
+}) => {
+  await page.goto('/virtual-lab');
+  await expect(canvasOf(page)).toBeVisible();
+
+  // A resistor in row e, columns 10 to 14, and an LED in columns 20 and 21.
+  await page.getByRole('button', { name: 'Resistor', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const resistorHole = page.getByLabel('Hole for lead A');
+  await resistorHole.fill('e10');
+  await resistorHole.press('Enter');
+  await expect(page.getByText('In the breadboard: A e10, B e14')).toBeVisible();
+
+  await page.getByRole('button', { name: 'LED', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const ledHole = page.getByLabel('Hole for lead A');
+  await ledHole.fill('e20');
+  await ledHole.press('Enter');
+  await expect(page.getByText('In the breadboard: A e20, K e21')).toBeVisible();
+
+  // Nothing joins them yet: each part is alone in its own columns.
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await expect(page.getByText('Nothing is wrong with how things are connected.')).toBeVisible();
+  await expect(page.getByText('R1.A', { exact: true })).toBeVisible();
+  await expect(page.getByText('D1.A, D1.K')).toHaveCount(0);
+
+  // A jumper from column 14 to column 20 puts the end of the resistor with the anode of the LED.
+  await page.getByLabel('From hole').fill('a14');
+  await page.getByLabel('To hole').fill('a20');
+  await page.getByRole('button', { name: 'Add wire' }).click();
+  await expect(page.getByText('Wire added from a14 to a20.')).toBeVisible();
+  await expect(page.getByText('D1.A, R1.B')).toBeVisible();
+  await expect(
+    page.getByRole('log', { name: 'Bench log' }).getByText('Wire from a14 to a20.'),
+  ).toBeVisible();
+
+  // A wire that lands on a lead is refused, in words.
+  await page.getByLabel('From hole').fill('a30');
+  await page.getByLabel('To hole').fill('e20');
+  await page.getByRole('button', { name: 'Add wire' }).click();
+  await expect(page.getByText('That hole is already taken.')).toBeVisible();
+
+  // A wire across the resistor shorts it, and the check says so.
+  await page.getByLabel('From hole').fill('a10');
+  await page.getByLabel('To hole').fill('a14');
+  await page.getByRole('button', { name: 'Add wire' }).click();
+  await expect(page.getByText(/R1 has leads \(A, B\) in the same strip/)).toBeVisible();
+
+  // Undo takes the short away again.
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.getByText(/R1 has leads/)).toHaveCount(0);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`${colorScheme} theme`, () => {
     test.use({ colorScheme });
@@ -153,16 +207,27 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .click();
       await expect(page.getByRole('heading', { level: 2, name: 'Resistor' })).toBeVisible();
 
+      const checkAxe = async () => {
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        const summary = results.violations.map(
+          (v) =>
+            `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.map((n) => n.target.join(' ')).join('\n  ')}`,
+        );
+        expect(summary, summary.join('\n')).toEqual([]);
+      };
+      await checkAxe();
+
+      // The same bench with its connections listed: 30 wires, their groups and the wire tool's colours.
+      await page.getByRole('button', { name: 'Wire (W)' }).click();
+      await page.getByRole('tab', { name: 'Connections' }).click();
+      await expect(page.getByRole('heading', { name: 'Connected groups' })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Remove the wire/ })).toHaveCount(30);
+      await checkAxe();
+
       const unexpected = errors.filter((text) => !/401|Unauthorized/i.test(text));
       expect(unexpected, unexpected.join('\n')).toEqual([]);
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-        .analyze();
-      const summary = results.violations.map(
-        (v) =>
-          `${v.id} (${v.impact}): ${v.help}\n  ${v.nodes.map((n) => n.target.join(' ')).join('\n  ')}`,
-      );
-      expect(summary, summary.join('\n')).toEqual([]);
     });
   });
 }

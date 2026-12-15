@@ -1,7 +1,8 @@
 import { findBreadboardModel, boardSize, objectDef } from '@eee/lab-core';
-import type { PlacedBoard, PlacedInstrument, PlacedPart } from '@eee/lab-core';
+import type { NetHighlight, PlacedBoard, PlacedInstrument, PlacedPart } from '@eee/lab-core';
 import { memo } from 'react';
 import { BoardArt } from './art/BoardArt';
+import { BoardOverlay } from './BoardOverlay';
 import { InstrumentArt } from './art/InstrumentArt';
 import { PartArt } from './art/PartArt';
 
@@ -21,7 +22,16 @@ export const BoardView = memo(function BoardView({
   selected,
   dx,
   dy,
-}: { board: PlacedBoard; selected: boolean } & Offset) {
+  occupied,
+  highlights,
+  hover,
+}: {
+  board: PlacedBoard;
+  selected: boolean;
+  occupied: readonly string[];
+  highlights: readonly NetHighlight[];
+  hover?: string | undefined;
+} & Offset) {
   const model = findBreadboardModel(board.model);
   if (model === undefined) return null;
   const size = boardSize(model);
@@ -32,6 +42,7 @@ export const BoardView = memo(function BoardView({
     >
       <g transform={`translate(${-size.w / 2} ${-size.h / 2})`}>
         <BoardArt model={model} />
+        <BoardOverlay model={model} occupied={occupied} highlights={highlights} hover={hover} />
       </g>
       {selected && <Outline w={size.w} h={size.h} />}
     </g>

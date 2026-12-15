@@ -57,6 +57,8 @@ export interface ObjectDef {
   params: readonly ParamDef[];
   /** The phase of the plan that gives this type an electrical model. Until then it is a mock. */
   modelPhase: number;
+  /** Whether its leads can be put into the holes of a breadboard. An instrument or a battery snap cannot. */
+  seatable: boolean;
 }
 
 const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
@@ -91,6 +93,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('A', -2 * PITCH, 0), t('B', 2 * PITCH, 0)],
     params: [number('resistance', 'Ω', 1000, 1e-3, 1e9), number('tolerance', '%', 5, 0, 20)],
     modelPhase: 3,
+    seatable: true,
   },
   {
     type: 'potentiometer',
@@ -101,6 +104,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('A', -PITCH, 5), t('W', 0, 5), t('B', PITCH, 5)],
     params: [number('resistance', 'Ω', 10000, 1, 1e8), number('position', '%', 50, 0, 100)],
     modelPhase: 3,
+    seatable: true,
   },
   {
     type: 'capacitor',
@@ -111,6 +115,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('A', -PITCH / 2, 3.5), t('B', PITCH / 2, 3.5)],
     params: [number('capacitance', 'F', 1e-7, 1e-12, 1e-2)],
     modelPhase: 7,
+    seatable: true,
   },
   {
     type: 'capacitor-electrolytic',
@@ -121,6 +126,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('+', -PITCH / 2, 5.5), t('-', PITCH / 2, 5.5)],
     params: [number('capacitance', 'F', 1e-5, 1e-7, 1), number('voltageRating', 'V', 25, 1, 450)],
     modelPhase: 7,
+    seatable: true,
   },
   {
     type: 'inductor',
@@ -131,6 +137,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('A', -2 * PITCH, 0), t('B', 2 * PITCH, 0)],
     params: [number('inductance', 'H', 1e-3, 1e-9, 10)],
     modelPhase: 7,
+    seatable: true,
   },
   {
     type: 'led',
@@ -148,6 +155,7 @@ const DEFS: readonly ObjectDef[] = [
       },
     ],
     modelPhase: 8,
+    seatable: true,
   },
   {
     type: 'transistor-npn',
@@ -158,6 +166,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('E', -PITCH, 3), t('B', 0, 3), t('C', PITCH, 3)],
     params: [{ key: 'model', kind: 'choice', default: '2N3904', choices: ['2N3904', 'BC547'] }],
     modelPhase: 8,
+    seatable: true,
   },
   {
     type: 'ic-dip8',
@@ -168,6 +177,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: dip(8),
     params: [{ key: 'device', kind: 'choice', default: 'generic', choices: ['generic'] }],
     modelPhase: 8,
+    seatable: true,
   },
   {
     type: 'ic-dip14',
@@ -178,6 +188,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: dip(14),
     params: [{ key: 'device', kind: 'choice', default: 'generic', choices: ['generic'] }],
     modelPhase: 8,
+    seatable: true,
   },
   {
     type: 'switch',
@@ -188,6 +199,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('1', -PITCH, 4), t('2', PITCH, 4)],
     params: [{ key: 'closed', kind: 'boolean', default: false }],
     modelPhase: 5,
+    seatable: true,
   },
   {
     type: 'push-button',
@@ -203,6 +215,7 @@ const DEFS: readonly ObjectDef[] = [
     ],
     params: [],
     modelPhase: 5,
+    seatable: true,
   },
   {
     type: 'battery-9v',
@@ -213,6 +226,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('+', -6.35, -26), t('-', 6.35, -26)],
     params: [number('voltage', 'V', 9, 0, 12)],
     modelPhase: 4,
+    seatable: false,
   },
   {
     type: 'psu',
@@ -223,6 +237,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('POS', 70, 35), t('NEG', 90, 35), t('EARTH', 50, 35)],
     params: [],
     modelPhase: 4,
+    seatable: false,
   },
   {
     type: 'dmm',
@@ -233,6 +248,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('10A', -17, 52), t('MA', 17, 52), t('COM', -17, 76), t('VOHM', 17, 76)],
     params: [],
     modelPhase: 4,
+    seatable: false,
   },
   {
     type: 'scope',
@@ -243,6 +259,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('CH1', 90, 70), t('CH2', 120, 70), t('EXT', 60, 70)],
     params: [],
     modelPhase: 7,
+    seatable: false,
   },
   {
     type: 'fgen',
@@ -253,6 +270,7 @@ const DEFS: readonly ObjectDef[] = [
     terminals: [t('OUT', 90, 38), t('SYNC', 60, 38)],
     params: [],
     modelPhase: 7,
+    seatable: false,
   },
 ];
 

@@ -1,6 +1,8 @@
-import { canRedo, canUndo } from '@eee/lab-core';
+import { WIRE_COLOURS, canRedo, canUndo } from '@eee/lab-core';
 import type { ReactNode } from 'react';
 import { useT } from '../../../i18n';
+import { WIRE_COLOUR_HEX } from '../bench/WireView';
+import { WIRE_COLOUR_LABEL } from '../names';
 import { useBenchStore } from '../state/benchStore';
 
 function ToolButton({
@@ -40,6 +42,7 @@ export function Toolbar({ children }: { children?: ReactNode }) {
   const history = useBenchStore((s) => s.history);
   const tool = useBenchStore((s) => s.ui.tool);
   const selection = useBenchStore((s) => s.ui.selection);
+  const wireColour = useBenchStore((s) => s.ui.wireColour);
   const zoom = useBenchStore((s) => s.ui.view.zoom);
   const send = useBenchStore((s) => s.send);
   const undo = useBenchStore((s) => s.undo);
@@ -60,12 +63,43 @@ export function Toolbar({ children }: { children?: ReactNode }) {
           onClick={() => send({ type: 'setTool', tool: 'select' })}
         />
         <ToolButton
+          label={t('vlab.toolbar.wire')}
+          icon="bezier2"
+          pressed={tool === 'wire'}
+          onClick={() => send({ type: 'setTool', tool: 'wire' })}
+        />
+        <ToolButton
           label={t('vlab.toolbar.pan')}
           icon="arrows-move"
           pressed={tool === 'pan'}
           onClick={() => send({ type: 'setTool', tool: 'pan' })}
         />
       </div>
+      {tool === 'wire' && (
+        <div
+          className="btn-group btn-group-sm"
+          role="group"
+          aria-label={t('vlab.toolbar.wireColour')}
+        >
+          {WIRE_COLOURS.map((colour) => (
+            <button
+              key={colour}
+              type="button"
+              className={`btn btn-sm btn-outline-secondary vlab-swatch${wireColour === colour ? ' active' : ''}`}
+              aria-label={t(WIRE_COLOUR_LABEL[colour])}
+              title={t(WIRE_COLOUR_LABEL[colour])}
+              aria-pressed={wireColour === colour}
+              onClick={() => send({ type: 'setWireColour', colour })}
+            >
+              <span
+                className="vlab-swatch__chip"
+                style={{ background: WIRE_COLOUR_HEX[colour].body }}
+                aria-hidden="true"
+              />
+            </button>
+          ))}
+        </div>
+      )}
       <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.history')}>
         <ToolButton
           label={t('vlab.toolbar.undo')}

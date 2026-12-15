@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/authStore';
 import { BenchCanvas } from '../features/virtual-lab/bench/BenchCanvas';
 import { AccountBar } from '../features/virtual-lab/panels/AccountBar';
 import { ConsolePanel } from '../features/virtual-lab/panels/ConsolePanel';
+import { ConnectionsPanel } from '../features/virtual-lab/panels/ConnectionsPanel';
 import { ObjectsPanel } from '../features/virtual-lab/panels/ObjectsPanel';
 import { PropertiesPanel } from '../features/virtual-lab/panels/PropertiesPanel';
 import { SessionsPanel } from '../features/virtual-lab/panels/SessionsPanel';
@@ -17,7 +18,13 @@ import { useAccountAutosave, useLocalAutosave } from '../features/virtual-lab/st
 import '../features/virtual-lab/virtual-lab.css';
 
 type LeftTab = 'library' | 'benches';
-type BottomTab = 'console' | 'objects';
+type BottomTab = 'console' | 'objects' | 'connections';
+
+const BOTTOM_TAB_LABEL = {
+  console: 'vlab.page.console',
+  objects: 'vlab.page.objects',
+  connections: 'vlab.page.connections',
+} as const;
 
 /**
  * The Virtual Lab bench (docs/virtual-lab/01 section 8). In this release the parts and instruments are mock-ups: they
@@ -139,7 +146,7 @@ export function VirtualLabPage() {
       </div>
       <div className="vlab__bottom panel">
         <div className="nav nav-tabs" role="tablist" aria-label={t('vlab.page.bottomTabs')}>
-          {(['console', 'objects'] as const).map((tab) => (
+          {(['console', 'objects', 'connections'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -150,7 +157,7 @@ export function VirtualLabPage() {
               className={`nav-link${bottomTab === tab ? ' active' : ''}`}
               onClick={() => setBottomTab(tab)}
             >
-              {t(tab === 'console' ? 'vlab.page.console' : 'vlab.page.objects')}
+              {t(BOTTOM_TAB_LABEL[tab])}
             </button>
           ))}
         </div>
@@ -160,7 +167,9 @@ export function VirtualLabPage() {
           aria-labelledby={`vlab-bottom-${bottomTab}`}
           className="pt-2"
         >
-          {bottomTab === 'console' ? <ConsolePanel /> : <ObjectsPanel />}
+          {bottomTab === 'console' && <ConsolePanel />}
+          {bottomTab === 'objects' && <ObjectsPanel />}
+          {bottomTab === 'connections' && <ConnectionsPanel />}
         </div>
       </div>
     </div>

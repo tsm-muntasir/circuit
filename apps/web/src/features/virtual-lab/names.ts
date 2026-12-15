@@ -1,4 +1,4 @@
-import type { Category, ObjectType } from '@eee/lab-core';
+import type { Category, ObjectType, WireColour } from '@eee/lab-core';
 import type { MessageKey } from '../../i18n';
 
 /**
@@ -72,4 +72,23 @@ export const BOARD_NAME: Record<string, MessageKey> = {
   'bb-830-split': 'vlab.board.bb830Split',
   'bb-400': 'vlab.board.bb400',
   'bb-170': 'vlab.board.bb170',
+};
+
+export const WIRE_COLOUR_LABEL: Record<WireColour, MessageKey> = {
+  red: 'vlab.wire.colour.red',
+  black: 'vlab.wire.colour.black',
+  yellow: 'vlab.wire.colour.yellow',
+  green: 'vlab.wire.colour.green',
+  blue: 'vlab.wire.colour.blue',
+  white: 'vlab.wire.colour.white',
+};
+
+/** The colour of a wire as a word, for choosing one in a list. */
+export const WIRE_COLOUR_WORD: Record<WireColour, MessageKey> = {
+  red: 'vlab.choice.red',
+  black: 'vlab.choice.black',
+  yellow: 'vlab.choice.yellow',
+  green: 'vlab.choice.green',
+  blue: 'vlab.choice.blue',
+  white: 'vlab.choice.white',
 };

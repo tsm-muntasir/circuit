@@ -301,3 +301,106 @@ export function nearestHole(
   }
   return best;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Strips and labels (docs/virtual-lab/02 section 3)
+
+/**
+ * The strip a hole belongs to: the conductor all its neighbours in the strip share. Holes a to e of one column are one
+ * strip (`L12`), holes f to j of that column another (`R12`), and the gap between them does not conduct. A rail hole
+ * belongs to the segment of its rail that contains it (`rp-top#0`): a continuous rail is one segment, a split rail two.
+ * Positions are never consulted.
+ */
+export type StripKey = string;
+
+export function stripOf(model: BreadboardModel, hole: HoleId): StripKey | undefined {
+  const parsed = parseHoleId(model, hole);
+  if (parsed === undefined) return undefined;
+  if (parsed.zone === 'terminal') {
+    return `${model.rowsTop.includes(parsed.row) ? 'L' : 'R'}${parsed.column}`;
+  }
+  const rail = model.rails.find((r) => r.id === parsed.rail)!;
+  const segment = rail.segments.findIndex(
+    ([from, to]) => parsed.index >= from && parsed.index <= to,
+  );
+  // A hole outside every segment is not wired to anything: it is a strip of its own.
+  return segment === -1 ? `${rail.id}!${parsed.index}` : `${rail.id}#${segment}`;
+}
+
+/** Every hole of a strip, in order. */
+export function stripHoles(model: BreadboardModel, strip: StripKey): HoleId[] {
+  const terminal = /^([LR])(\d+)$/.exec(strip);
+  if (terminal !== null) {
+    const column = Number(terminal[2]);
+    const rows = terminal[1] === 'L' ? model.rowsTop : model.rowsBottom;
+    return column >= 1 && column <= model.columns
+      ? rows.map((row) => terminalHoleId(column, row))
+      : [];
+  }
+  const rail = /^(.+)#(\d+)$/.exec(strip);
+  if (rail !== null) {
+    const model1 = model.rails.find((r) => r.id === rail[1]);
+    const segment = model1?.segments[Number(rail[2])];
+    if (model1 === undefined || segment === undefined) return [];
+    const holes: HoleId[] = [];
+    for (let index = segment[0]; index <= segment[1]; index += 1)
+      holes.push(railHoleId(model1.id, index));
+    return holes;
+  }
+  const lone = /^(.+)!(\d+)$/.exec(strip);
+  return lone === null ? [] : [railHoleId(lone[1]!, Number(lone[2]))];
+}
+
+/** The box around a strip in the board's frame, for drawing which strip is meant. */
+export function stripBox(
+  model: BreadboardModel,
+  strip: StripKey,
+): { x: number; y: number; w: number; h: number } | undefined {
+  const holes = stripHoles(model, strip);
+  if (holes.length === 0) return undefined;
+  const points = holes.map((h) => holePosition(model, h)!);
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const pad = PITCH * 0.45;
+  const x = Math.min(...xs) - pad;
+  const y = Math.min(...ys) - pad;
+  return { x, y, w: Math.max(...xs) + pad - x, h: Math.max(...ys) + pad - y };
+}
+
+const RAIL_LABEL: Record<string, string> = {
+  'rp-top': 'T+',
+  'rn-top': 'T-',
+  'rp-bot': 'B+',
+  'rn-bot': 'B-',
+};
+
+/**
+ * The name a person reads and types for a hole: row and column for the strips (`e12`), and the printed mark of the
+ * rail with the hole's number for the rails (`T+23` is the 23rd hole of the top positive rail).
+ */
+export function holeLabel(model: BreadboardModel, hole: HoleId): string {
+  const parsed = parseHoleId(model, hole);
+  if (parsed === undefined) return hole;
+  if (parsed.zone === 'terminal') return `${parsed.row}${parsed.column}`;
+  return `${RAIL_LABEL[parsed.rail] ?? parsed.rail}${parsed.index}`;
+}
+
+/** The inverse of `holeLabel`. Case does not matter, and spaces are ignored. */
+export function parseHoleLabel(model: BreadboardModel, text: string): HoleId | undefined {
+  const clean = text.replace(/\s+/g, '').toLowerCase();
+  const terminal = /^([a-j])(\d{1,3})$/.exec(clean);
+  if (terminal !== null) {
+    const id = terminalHoleId(Number(terminal[2]), terminal[1]!);
+    return parseHoleId(model, id) === undefined ? undefined : id;
+  }
+  const rail = /^([tb])([+-])(\d{1,3})$/.exec(clean);
+  if (rail !== null) {
+    const key = Object.entries(RAIL_LABEL).find(
+      ([, label]) => label.toLowerCase() === `${rail[1]}${rail[2]}`,
+    )?.[0];
+    if (key === undefined) return undefined;
+    const id = railHoleId(key, Number(rail[3]));
+    return parseHoleId(model, id) === undefined ? undefined : id;
+  }
+  return undefined;
+}

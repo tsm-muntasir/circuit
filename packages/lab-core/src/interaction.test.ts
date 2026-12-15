@@ -1,10 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyEdit, createBench, hitTest, TABLE } from './document.ts';
+import { applyEdit, createBench, dependentsOf, hitTest, TABLE } from './document.ts';
 import type { BenchDocument, ObjectRef } from './document.ts';
 import { PITCH } from './geometry.ts';
 import type { Point } from './geometry.ts';
-import { NUDGE, SNAP, initialUi, pruneSelection, reduce } from './interaction.ts';
+import {
+  MAX_BENDS,
+  NUDGE,
+  SNAP,
+  holeRadius,
+  initialUi,
+  pruneSelection,
+  reduce,
+} from './interaction.ts';
+import { holeWorld, wirePolyline } from './placement.ts';
 import type { UiEvent, UiRequest, UiState } from './interaction.ts';
 import { screenToWorld } from './view.ts';
 
@@ -136,10 +145,11 @@ describe('putting parts down', () => {
 describe('selecting', () => {
   it('a click selects the top-most object, an empty click clears', () => {
     const b = new Bench();
-    const r = b.place('resistor', { x: 0, y: 40 });
+    const r = b.place('resistor', { x: 0, y: -200 });
+    const at = { x: b.doc.parts[0]!.x, y: b.doc.parts[0]!.y };
     b.ui = { ...b.ui, selection: [] };
-    b.down({ x: 0, y: 40 });
-    b.up({ x: 0, y: 40 });
+    b.down(at);
+    b.up(at);
     assert.deepEqual(b.ui.selection, [r]);
     b.down({ x: 500, y: 300 });
     b.up({ x: 500, y: 300 });
@@ -370,5 +380,237 @@ describe('after edits', () => {
     const b = new Bench();
     const r = b.place('resistor', { x: 0, y: -200 });
     assert.deepEqual(pruneSelection(createBench('x', 'y', NOW), [r]), []);
+  });
+});
+
+describe('drawing wires', () => {
+  const holeAtLabel = (b: Bench, hole: string) => holeWorld(b.doc.boards[0]!, hole)!;
+  const click = (b: Bench, p: Point, extra: Record<string, unknown> = {}): void => {
+    b.down(p, extra);
+    b.up(p);
+  };
+
+  it('the wire tool: a click on one hole and a click on another make a wire, in the chosen colour', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    b.send({ type: 'setWireColour', colour: 'blue' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    assert.equal(b.ui.mode.kind, 'wiring');
+    assert.equal(b.doc.wires.length, 0);
+    click(b, holeAtLabel(b, 't/30/e'));
+    assert.equal(b.doc.wires.length, 1);
+    assert.deepEqual(
+      [b.doc.wires[0]!.a, b.doc.wires[0]!.b, b.doc.wires[0]!.colour],
+      [
+        { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+        { kind: 'hole', boardId: 'b1', hole: 't/30/e' },
+        'blue',
+      ],
+    );
+    assert.deepEqual(b.ui.selection, [{ kind: 'wire', id: 'w1' }]);
+    assert.equal(b.ui.mode.kind, 'idle');
+    assert.equal(b.ui.tool, 'wire', 'the tool stays, for the next wire');
+  });
+
+  it('clicks on empty bench between the holes are bends of the wire', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    click(b, { x: -30, y: 0 });
+    click(b, { x: 20, y: 0 });
+    click(b, holeAtLabel(b, 't/40/a'));
+    assert.equal(b.doc.wires[0]!.route.length, 2);
+    assert.equal(wirePolyline(b.doc, b.doc.wires[0]!).length, 4);
+  });
+
+  it('does nothing for a click on empty bench with no wire begun, or on the hole it began in', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, { x: 400, y: 300 });
+    assert.equal(b.ui.mode.kind, 'idle');
+    const start = holeAtLabel(b, 't/10/a');
+    click(b, start);
+    click(b, start);
+    assert.equal(b.ui.mode.kind, 'wiring');
+    assert.equal(b.doc.wires.length, 0);
+  });
+
+  it('keeps count of the bends, and stops at the limit', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    for (let i = 0; i < MAX_BENDS + 5; i += 1) click(b, { x: -200 + i * 3, y: -100 });
+    assert.equal(b.ui.mode.kind === 'wiring' && b.ui.mode.bends.length, MAX_BENDS);
+  });
+
+  it('Escape and a right click put the wire down unfinished, and make none', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    b.key('Escape');
+    assert.equal(b.ui.mode.kind, 'idle');
+    click(b, holeAtLabel(b, 't/10/a'));
+    b.down({ x: 0, y: 0 }, { button: 2 });
+    assert.equal(b.ui.mode.kind, 'idle');
+    assert.equal(b.doc.wires.length, 0);
+  });
+
+  it('shows the end of the wire in the hole it is over, and where the pointer is when over none', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    const target = holeAtLabel(b, 't/22/c');
+    b.move({ x: target.x + 0.4, y: target.y - 0.3 });
+    assert.deepEqual(b.ui.mode.kind === 'wiring' && b.ui.mode.current, target);
+    b.move({ x: 300, y: 250 });
+    assert.ok(
+      b.ui.mode.kind === 'wiring' &&
+        b.ui.mode.current.x === 300 + (300 % SNAP > SNAP / 2 ? SNAP - (300 % SNAP) : -(300 % SNAP)),
+    );
+  });
+
+  it('is refused, and the reason is in the log of edits, when the hole is already taken', () => {
+    const b = new Bench();
+    b.doc = applyEdit(b.doc, {
+      type: 'addWire',
+      a: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+      b: { kind: 'hole', boardId: 'b1', hole: 't/20/a' },
+      colour: 'red',
+    }).doc;
+    b.send({ type: 'setTool', tool: 'wire' });
+    click(b, holeAtLabel(b, 't/10/a'));
+    click(b, holeAtLabel(b, 't/40/a'));
+    assert.equal(b.doc.wires.length, 1, 'the second wire was refused by the edit');
+  });
+
+  it('is done from the keyboard the same way: W, Enter on a hole, the arrows from hole to hole, Enter again', () => {
+    const b = new Bench();
+    const first = holeAtLabel(b, 't/10/a');
+    b.ui = { ...b.ui, cursor: { x: first.x + 0.6, y: first.y - 0.6 } };
+    b.key('w');
+    assert.equal(b.ui.tool, 'wire');
+    assert.deepEqual(b.ui.cursor, first, 'the cursor goes into the nearest hole');
+    b.key('Enter');
+    assert.equal(b.ui.mode.kind, 'wiring');
+    for (let i = 0; i < 5; i += 1) b.key('ArrowRight');
+    b.key('ArrowDown');
+    b.key('ArrowDown');
+    b.key('Enter');
+    assert.equal(b.doc.wires.length, 1);
+    assert.deepEqual(b.doc.wires[0]!.b, { kind: 'hole', boardId: 'b1', hole: 't/15/c' });
+  });
+
+  it('with the wire tool the arrows do not move a selected part, and Shift takes bigger steps', () => {
+    const b = new Bench();
+    b.place('resistor', { x: 0, y: -200 });
+    const x = b.doc.parts[0]!.x;
+    b.send({ type: 'setTool', tool: 'wire' });
+    b.key('ArrowRight');
+    assert.equal(b.doc.parts[0]!.x, x);
+    const cursor = b.ui.cursor.x;
+    b.key('ArrowRight', true);
+    assert.ok(b.ui.cursor.x - cursor > 10);
+  });
+
+  it('picking a part from the library leaves the wire tool', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    b.send({ type: 'arm', objectType: 'led' });
+    assert.equal(b.ui.tool, 'select');
+  });
+});
+
+describe('selecting and changing wires', () => {
+  function wired(): Bench {
+    const b = new Bench();
+    b.doc = applyEdit(b.doc, {
+      type: 'addWire',
+      a: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+      b: { kind: 'hole', boardId: 'b1', hole: 't/30/a' },
+      colour: 'green',
+    }).doc;
+    return b;
+  }
+  const middle = (b: Bench) => {
+    const line = wirePolyline(b.doc, b.doc.wires[0]!);
+    return line[Math.floor(line.length / 2)]!;
+  };
+
+  it('a click on a wire selects it, over the board under it, and Delete removes it', () => {
+    const b = wired();
+    b.down(middle(b));
+    b.up(middle(b));
+    assert.deepEqual(b.ui.selection, [{ kind: 'wire', id: 'w1' }]);
+    assert.equal(b.ui.mode.kind, 'idle', 'a wire alone is not dragged: it is held by its ends');
+    b.key('Delete');
+    assert.equal(b.doc.wires.length, 0);
+  });
+
+  it('dragging a selected wire by an end moves that end to the hole it is released over', () => {
+    const b = wired();
+    b.ui = { ...b.ui, selection: [{ kind: 'wire', id: 'w1' }] };
+    const end = holeWorld(b.doc.boards[0]!, 't/30/a')!;
+    const target = holeWorld(b.doc.boards[0]!, 't/45/c')!;
+    b.down(end);
+    assert.equal(b.ui.mode.kind, 'endDrag');
+    b.move(target);
+    b.up(target);
+    assert.deepEqual(b.doc.wires[0]!.b, { kind: 'hole', boardId: 'b1', hole: 't/45/c' });
+    assert.deepEqual(b.doc.wires[0]!.a, { kind: 'hole', boardId: 'b1', hole: 't/10/a' });
+  });
+
+  it('released over no hole, the end comes out and hangs free', () => {
+    const b = wired();
+    b.ui = { ...b.ui, selection: [{ kind: 'wire', id: 'w1' }] };
+    const end = holeWorld(b.doc.boards[0]!, 't/10/a')!;
+    b.down(end);
+    b.move({ x: -60, y: -10 });
+    b.up({ x: -60, y: -10 });
+    assert.equal(b.doc.wires[0]!.a.kind, 'free');
+  });
+
+  it('Escape in the middle of moving an end leaves the wire as it was', () => {
+    const b = wired();
+    b.ui = { ...b.ui, selection: [{ kind: 'wire', id: 'w1' }] };
+    b.down(holeWorld(b.doc.boards[0]!, 't/10/a')!);
+    b.move({ x: -300, y: -150 });
+    b.key('Escape');
+    b.up({ x: -300, y: -150 });
+    assert.equal(b.doc.wires[0]!.a.kind, 'hole');
+  });
+
+  it('a wire in a selection with other things is carried by them, not dragged by itself', () => {
+    const b = wired();
+    b.key('a', false, true);
+    assert.equal(b.ui.selection.length, 2);
+    b.down({ x: 0, y: 40 });
+    assert.equal(
+      b.ui.mode.kind === 'dragging' && b.ui.mode.refs.every((r) => r.kind !== 'wire'),
+      true,
+    );
+  });
+
+  it('what moves with a board is the parts seated in it and the wires with both ends in it', () => {
+    const b = wired();
+    b.place('resistor', { x: 0, y: -200 });
+    b.doc = applyEdit(b.doc, { type: 'seatPart', partId: 'p1', boardId: 'b1', hole: 't/50/c' }).doc;
+    const deps = dependentsOf(b.doc, [{ kind: 'board', id: 'b1' }]);
+    assert.deepEqual(deps, [
+      { kind: 'part', id: 'p1' },
+      { kind: 'wire', id: 'w1' },
+    ]);
+    assert.deepEqual(dependentsOf(b.doc, [{ kind: 'part', id: 'p1' }]), []);
+    assert.deepEqual(
+      dependentsOf(b.doc, [
+        { kind: 'board', id: 'b1' },
+        { kind: 'part', id: 'p1' },
+      ]),
+      [{ kind: 'wire', id: 'w1' }],
+    );
+  });
+
+  it('a hole is easier to hit when the view is zoomed out', () => {
+    assert.ok(holeRadius(0.3) > holeRadius(5));
+    assert.ok(holeRadius(100) >= 1.3);
   });
 });
