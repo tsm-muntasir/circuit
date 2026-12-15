@@ -243,6 +243,10 @@ importers:
         version: 24.19.5
 
   packages/lab-core:
+    dependencies:
+      '@eee/circuit-engine':
+        specifier: workspace:*
+        version: link:../circuit-engine
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
