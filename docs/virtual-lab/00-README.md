@@ -1,6 +1,6 @@
 # Virtual Lab: Phase 1 Specification
 
-Status: **proposed, awaiting approval.** No application code has been written for this module. Phase 2 starts only after the decisions in section 5 are answered.
+Status: **approved. Phase 2 is built** (see `07-progress.md`). Decisions D1 to D10 were taken as recommended, and deployment stays excluded.
 
 This folder is the Phase 1 deliverable for the Virtual Lab module of EEE Circuit Studio. It follows the Phase 1 list in the master prompt (section 25). Read this file first, then the others in order.
 

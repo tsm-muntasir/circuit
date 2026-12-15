@@ -272,6 +272,21 @@ Lesson content itself is served as static files from the web bundle (`packages/c
 | GET    | `/ready`   | public | Database reachable     |
 | GET    | `/version` | public | App and engine version |
 
+## 3.9 Virtual Lab sessions (as built, Phase 2 of the Virtual Lab)
+
+Saved benches of the Virtual Lab (`docs/virtual-lab/05-software-architecture.md` section 4). All routes need a signed-in user and answer another user's session as a missing one (404). They are absent when `VIRTUAL_LAB=false`.
+
+| Method | Path                         | Purpose                                                                                                                                                                                                                                |
+| ------ | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/lab/sessions`              | List own sessions, newest save first, without their documents. Query: `status`, `experimentSlug`, `page`, `pageSize`.                                                                                                                  |
+| POST   | `/lab/sessions`              | Create from `{ name?, experimentSlug?, mode?, document? }`. An empty bench when no document is given. 201 with the session and an `ETag`.                                                                                              |
+| GET    | `/lab/sessions/:id`          | Open: the summary and the whole `document`.                                                                                                                                                                                            |
+| PUT    | `/lab/sessions/:id/document` | Autosave `{ document }`. `If-Match: "<revision>"` is required (428 without, 400 when it is not a number). 409 `REVISION_CONFLICT` with `currentRevision` when the session was saved since. 422 when the document is not a valid bench. |
+| PATCH  | `/lab/sessions/:id`          | Rename or change the mode.                                                                                                                                                                                                             |
+| DELETE | `/lab/sessions/:id`          | Delete for good. 204.                                                                                                                                                                                                                  |
+
+Limits: `MAX_LAB_SESSIONS_PER_USER` (200, 409 `LAB_SESSION_LIMIT`), a document of at most 1,000,000 characters, 300 parts, 12 instruments, 4 breadboards, 600 wires. A user's sessions are part of `GET /users/me/export` as `labSessions`.
+
 ## 4. Server-side analysis limits
 
 | Limit                        | Default | On exceeding                                          |
