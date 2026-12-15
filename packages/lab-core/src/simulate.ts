@@ -215,9 +215,14 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
   }
   if (overloaded.length > 0) {
     overloaded.sort((a, b) => b.ratio - a.ratio || a.instrumentId.localeCompare(b.instrumentId));
-    const { ratio: _ratio, ...event } = overloaded[0]!;
-    s.state.blown.add(fuseKey(event.instrumentId, event.fuse));
-    s.damage.push(event);
+    const first = overloaded[0]!;
+    s.state.blown.add(fuseKey(first.instrumentId, first.fuse));
+    s.damage.push({
+      instrumentId: first.instrumentId,
+      fuse: first.fuse,
+      current: first.current,
+      rating: first.rating,
+    });
     s.state.limiting.clear();
     s.held.clear();
     return true;
