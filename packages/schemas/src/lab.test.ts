@@ -301,3 +301,36 @@ describe('bench document: instruments and their leads', () => {
     expect(benchDocumentSchema.safeParse(lead).success).toBe(false);
   });
 });
+
+describe('bench document: the experiment it belongs to', () => {
+  const started = (): BenchDocument =>
+    bench(
+      { type: 'setExperiment', slug: 'ohms-law' },
+      {
+        type: 'record',
+        observation: { task: 'v1', value: 3, text: '3.00', unit: 'V', instrument: 'DMM1' },
+      },
+      { type: 'setAnswer', id: 'q1', text: 'It is linear.' },
+      { type: 'setConclusion', text: 'V = IR holds.' },
+    );
+
+  it('accepts the state of an experiment and round-trips it, and a bench without one', () => {
+    const doc = started();
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
+    const parsed = parseBenchDocument(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok && parsed.doc).toEqual(doc);
+    expect(benchDocumentSchema.safeParse(bench()).success).toBe(true);
+  });
+
+  it('refuses a task read twice, a reading that is not a number, and a conclusion that is too long', () => {
+    const twice = clone(started());
+    twice.experiment!.records.push({ ...twice.experiment!.records[0]! });
+    expect(benchDocumentSchema.safeParse(twice).success).toBe(false);
+    const nan = clone(started());
+    (nan.experiment!.records[0] as { value: unknown }).value = 'three';
+    expect(benchDocumentSchema.safeParse(nan).success).toBe(false);
+    const long = clone(started());
+    long.experiment!.conclusion = 'x'.repeat(4001);
+    expect(benchDocumentSchema.safeParse(long).success).toBe(false);
+  });
+});

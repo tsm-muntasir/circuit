@@ -1,8 +1,12 @@
 import {
   BENCH_SCHEMA_VERSION,
+  MAX_ANSWERS,
+  MAX_ANSWER_LENGTH,
   MAX_BOARDS,
+  MAX_CONCLUSION_LENGTH,
   MAX_INSTRUMENTS,
   MAX_NAME_LENGTH,
+  MAX_OBSERVATIONS,
   MAX_PARTS,
   MAX_REF_LENGTH,
   MAX_WIRES,
@@ -81,6 +85,21 @@ const instrument = z.object({
   panel: params,
 });
 
+const observation = z.object({
+  task: id,
+  value: z.number().finite(),
+  text: z.string().max(40),
+  unit: z.string().max(8),
+  instrument: reference,
+});
+
+const experiment = z.object({
+  slug: z.string().min(1).max(80),
+  records: z.array(observation).max(MAX_OBSERVATIONS),
+  answers: z.record(id, z.string().max(MAX_ANSWER_LENGTH)),
+  conclusion: z.string().max(MAX_CONCLUSION_LENGTH),
+});
+
 const settings = z.object({
   mode: z.enum(['learning', 'assessment']),
   toleranceMode: z.enum(['nominal', 'sampled']),
@@ -105,6 +124,7 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
     parts: z.array(part).max(MAX_PARTS),
     instruments: z.array(instrument).max(MAX_INSTRUMENTS),
     wires: z.array(wire).max(MAX_WIRES),
+    experiment: experiment.optional(),
   })
   .superRefine((doc, ctx) => {
     const problem = (path: (string | number)[], message: string): void => {
@@ -122,6 +142,17 @@ export const benchDocumentSchema: z.ZodType<BenchDocument> = z
         if (ids.has(o.id)) problem([name, i, 'id'], 'Every object needs its own id.');
         ids.add(o.id);
       });
+    }
+
+    if (doc.experiment !== undefined) {
+      const seen = new Set<string>();
+      doc.experiment.records.forEach((r, i) => {
+        if (seen.has(r.task))
+          problem(['experiment', 'records', i, 'task'], 'A task has one reading.');
+        seen.add(r.task);
+      });
+      if (Object.keys(doc.experiment.answers).length > MAX_ANSWERS)
+        problem(['experiment', 'answers'], 'Too many answers.');
     }
 
     doc.boards.forEach((b, i) => {

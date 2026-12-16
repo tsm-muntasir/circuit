@@ -17,6 +17,7 @@
     "@eee/circuit-engine": "workspace:*",
     "@eee/content": "workspace:*",
     "@eee/lab-core": "workspace:*",
+    "@eee/lab-experiments": "workspace:*",
     "@eee/schemas": "workspace:*",
     "@fontsource-variable/inter": "^5.2.0",
     "@fontsource-variable/jetbrains-mono": "^5.2.0",

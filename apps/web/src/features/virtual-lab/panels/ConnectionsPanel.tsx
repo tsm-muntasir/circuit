@@ -24,7 +24,7 @@ import { WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
 import { DMM_MODE_NAME } from './InstrumentPanel';
 
-const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
+export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   PART_SHORTED_BY_STRIP: 'vlab.finding.shorted',
   WIRE_END_FREE: 'vlab.finding.wireFree',
   PROBE_OPEN: 'vlab.finding.probeOpen',
@@ -48,7 +48,7 @@ const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
 };
 
 /** What to do about it, for the findings that come with a remedy. */
-const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> = {
+export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> = {
   AMMETER_IN_PARALLEL: 'vlab.finding.ammeterInParallel.fix',
   VOLTMETER_IN_SERIES: 'vlab.finding.voltmeterInSeries.fix',
   METER_JACK_MISMATCH: 'vlab.finding.jackMismatch.fix',
@@ -66,7 +66,7 @@ const amount = (value: unknown, unit: string): string =>
   formatValue(Number(value), unit, { digits: 3 });
 
 /** The numbers of a finding as people write them: units and prefixes, and the words of the setting. */
-function describe(
+export function describeFinding(
   t: ReturnType<typeof useT>,
   doc: BenchDocument,
   finding: Finding | SimFinding,
@@ -206,7 +206,7 @@ function FindingLine({ doc, finding }: { doc: BenchDocument; finding: Finding | 
       <span className="visually-hidden">
         {t(finding.severity === 'warning' ? 'vlab.console.warning' : 'vlab.console.note')}:{' '}
       </span>
-      {t(FINDING_KEY[finding.code], describe(t, doc, finding))}
+      {t(FINDING_KEY[finding.code], describeFinding(t, doc, finding))}
       {fix !== undefined && <> {t(fix)}</>}{' '}
       {finding.objects.length > 0 && (
         <button

@@ -112,6 +112,32 @@ export interface BenchSettings {
   instrumentAccuracy: boolean;
 }
 
+/** One reading written into the observation table: what the display showed, and the value behind it. */
+export interface Observation {
+  task: string;
+  /** The value as the display showed it, in volts, amperes or ohms. */
+  value: number;
+  /** The digits and unit as they were on the display. */
+  text: string;
+  unit: string;
+  /** The reference of the instrument it was read from. */
+  instrument: string;
+}
+
+/** What the student has done in the experiment the bench belongs to. */
+export interface ExperimentState {
+  slug: string;
+  records: Observation[];
+  /** The answers to the questions, by question id. */
+  answers: Record<string, string>;
+  conclusion: string;
+}
+
+export const MAX_OBSERVATIONS = 200;
+export const MAX_ANSWERS = 50;
+export const MAX_ANSWER_LENGTH = 2000;
+export const MAX_CONCLUSION_LENGTH = 4000;
+
 export interface BenchDocument {
   schemaVersion: typeof BENCH_SCHEMA_VERSION;
   id: string;
@@ -122,6 +148,8 @@ export interface BenchDocument {
   parts: PlacedPart[];
   instruments: PlacedInstrument[];
   wires: Wire[];
+  /** Present when the bench was started from an experiment. */
+  experiment?: ExperimentState;
 }
 
 export type ObjectKind = 'board' | 'part' | 'instrument' | 'wire';
@@ -303,6 +331,11 @@ export type Edit =
       key: 'toleranceMode' | 'contactResistance' | 'instrumentAccuracy' | 'damage';
       value: unknown;
     }
+  | { type: 'setExperiment'; slug: string | null }
+  | { type: 'record'; observation: Observation }
+  | { type: 'clearRecord'; task: string }
+  | { type: 'setAnswer'; id: string; text: string }
+  | { type: 'setConclusion'; text: string }
   | { type: 'rename'; name: string }
   | { type: 'reset'; id: string; now: string };
 
@@ -894,6 +927,78 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
       if ((key === 'instrumentAccuracy' || key === 'damage') && typeof value === 'boolean')
         return done({ ...doc, settings: { ...doc.settings, [key]: value } });
       return refuse(doc, 'bad-value');
+    }
+
+    case 'setExperiment': {
+      if (edit.slug === null) {
+        const next: BenchDocument = { ...doc, meta: { ...doc.meta } };
+        delete next.experiment;
+        delete next.meta.experiment;
+        return done(next);
+      }
+      if (edit.slug === '' || edit.slug.length > 80) return refuse(doc, 'bad-value');
+      return done({
+        ...doc,
+        meta: { ...doc.meta, experiment: edit.slug },
+        experiment: { slug: edit.slug, records: [], answers: {}, conclusion: '' },
+      });
+    }
+
+    case 'record': {
+      const o = edit.observation;
+      if (
+        doc.experiment === undefined ||
+        o.task === '' ||
+        o.task.length > 64 ||
+        !Number.isFinite(o.value) ||
+        o.text.length > 40 ||
+        o.unit.length > 8 ||
+        o.instrument.length > MAX_REF_LENGTH
+      )
+        return refuse(doc, 'bad-value');
+      const others = doc.experiment.records.filter((r) => r.task !== o.task);
+      if (others.length >= MAX_OBSERVATIONS) return refuse(doc, 'bad-value');
+      // Recording again replaces the reading: the table has one value for each task.
+      return done({
+        ...doc,
+        experiment: { ...doc.experiment, records: [...others, { ...o }] },
+      });
+    }
+
+    case 'clearRecord': {
+      if (doc.experiment === undefined) return refuse(doc, 'bad-value');
+      return done({
+        ...doc,
+        experiment: {
+          ...doc.experiment,
+          records: doc.experiment.records.filter((r) => r.task !== edit.task),
+        },
+      });
+    }
+
+    case 'setAnswer': {
+      if (
+        doc.experiment === undefined ||
+        edit.id === '' ||
+        edit.id.length > 64 ||
+        edit.text.length > MAX_ANSWER_LENGTH ||
+        (!(edit.id in doc.experiment.answers) &&
+          Object.keys(doc.experiment.answers).length >= MAX_ANSWERS)
+      )
+        return refuse(doc, 'bad-value');
+      return done({
+        ...doc,
+        experiment: {
+          ...doc.experiment,
+          answers: { ...doc.experiment.answers, [edit.id]: edit.text },
+        },
+      });
+    }
+
+    case 'setConclusion': {
+      if (doc.experiment === undefined || edit.text.length > MAX_CONCLUSION_LENGTH)
+        return refuse(doc, 'bad-value');
+      return done({ ...doc, experiment: { ...doc.experiment, conclusion: edit.text } });
     }
 
     case 'rename': {

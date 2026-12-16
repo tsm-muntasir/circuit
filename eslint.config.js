@@ -107,6 +107,27 @@ export default tseslint.config(
     },
   },
   {
+    files: ['packages/lab-experiments/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', 'fs', 'path', 'os', 'crypto', 'express', 'react', 'react-*'],
+              message: 'lab-experiments must stay pure: no Node, DOM or framework imports.',
+            },
+            {
+              group: ['@eee/*', '!@eee/circuit-engine', '!@eee/lab-core'],
+              message: 'lab-experiments imports only the circuit engine and lab-core.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['packages/content/src/**/*.ts'],
     ignores: ['**/*.test.ts'],
     rules: {

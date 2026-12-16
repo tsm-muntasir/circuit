@@ -15,6 +15,8 @@ import {
   CalculatorPage,
   CalculatorsPage,
   DesignerPage,
+  ExperimentPage,
+  ExperimentsPage,
   LearningPage,
   LessonPage,
   PracticePage,
@@ -32,6 +34,12 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="/designer" element={<DesignerPage />} />
         {VIRTUAL_LAB_ENABLED && <Route path="/virtual-lab" element={<VirtualLabPage />} />}
+        {VIRTUAL_LAB_ENABLED && (
+          <Route path="/virtual-lab/experiments" element={<ExperimentsPage />} />
+        )}
+        {VIRTUAL_LAB_ENABLED && (
+          <Route path="/virtual-lab/experiments/:slug" element={<ExperimentPage />} />
+        )}
         <Route path="/solver" element={<SolverPage />} />
         <Route path="/simulation" element={<SimulationLabPage />} />
         <Route path="/learning" element={<LearningPage />} />

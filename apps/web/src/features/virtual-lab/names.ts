@@ -1,4 +1,5 @@
 import type { Category, ObjectType, WireColour } from '@eee/lab-core';
+import type { Experiment } from '@eee/lab-experiments';
 import type { MessageKey } from '../../i18n';
 
 /**
@@ -100,4 +101,13 @@ export const WIRE_COLOUR_WORD: Record<WireColour, MessageKey> = {
   green: 'vlab.choice.green',
   blue: 'vlab.choice.blue',
   white: 'vlab.choice.white',
+};
+
+/** The names of the groups that experiments are listed in. */
+export const EXPERIMENT_GROUP_NAME: Record<Experiment['group'], MessageKey> = {
+  basic: 'vlab.exp.group.basic',
+  theorems: 'vlab.exp.group.theorems',
+  ac: 'vlab.exp.group.ac',
+  electronics: 'vlab.exp.group.electronics',
+  digital: 'vlab.exp.group.digital',
 };

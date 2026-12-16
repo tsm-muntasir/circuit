@@ -430,3 +430,88 @@ describe('leads from the instruments', () => {
     );
   });
 });
+
+describe('the experiment a bench belongs to', () => {
+  const obs = (task: string, value = 1.5) => ({
+    task,
+    value,
+    text: '1.50',
+    unit: 'V',
+    instrument: 'DMM1',
+  });
+
+  it('starts empty, keeps one reading for each task, and can be cleared and set to nothing', () => {
+    let doc = apply(fresh(), { type: 'setExperiment', slug: 'ohms-law' });
+    assert.deepEqual(doc.experiment, {
+      slug: 'ohms-law',
+      records: [],
+      answers: {},
+      conclusion: '',
+    });
+    assert.equal(doc.meta.experiment, 'ohms-law');
+    doc = apply(doc, { type: 'record', observation: obs('v1', 1) });
+    doc = apply(doc, { type: 'record', observation: obs('v2', 2) });
+    doc = apply(doc, { type: 'record', observation: obs('v1', 3) });
+    assert.deepEqual(
+      doc.experiment!.records.map((r) => [r.task, r.value]),
+      [
+        ['v2', 2],
+        ['v1', 3],
+      ],
+    );
+    doc = apply(doc, { type: 'clearRecord', task: 'v2' });
+    assert.equal(doc.experiment!.records.length, 1);
+    doc = apply(doc, { type: 'setAnswer', id: 'q1', text: 'Because it is.' });
+    doc = apply(doc, { type: 'setConclusion', text: 'V = IR.' });
+    assert.equal(doc.experiment!.answers['q1'], 'Because it is.');
+    assert.equal(doc.experiment!.conclusion, 'V = IR.');
+    doc = apply(doc, { type: 'setExperiment', slug: null });
+    assert.equal(doc.experiment, undefined);
+    assert.equal(doc.meta.experiment, undefined);
+  });
+
+  it('refuses what is not a reading, or an answer with no experiment to belong to', () => {
+    const none = fresh();
+    for (const edit of [
+      { type: 'record', observation: obs('v1') },
+      { type: 'clearRecord', task: 'v1' },
+      { type: 'setAnswer', id: 'q', text: 'x' },
+      { type: 'setConclusion', text: 'x' },
+    ] as const)
+      assert.equal(applyEdit(none, edit).error, 'bad-value', edit.type);
+    const doc = apply(fresh(), { type: 'setExperiment', slug: 'x' });
+    assert.equal(
+      applyEdit(doc, { type: 'record', observation: obs('v', Infinity) }).error,
+      'bad-value',
+    );
+    assert.equal(
+      applyEdit(doc, { type: 'record', observation: { ...obs('v'), text: 'x'.repeat(41) } }).error,
+      'bad-value',
+    );
+    assert.equal(applyEdit(doc, { type: 'record', observation: obs('') }).error, 'bad-value');
+    assert.equal(
+      applyEdit(doc, { type: 'setAnswer', id: 'q', text: 'x'.repeat(2001) }).error,
+      'bad-value',
+    );
+    assert.equal(
+      applyEdit(doc, { type: 'setConclusion', text: 'x'.repeat(4001) }).error,
+      'bad-value',
+    );
+    assert.equal(applyEdit(doc, { type: 'setExperiment', slug: '' }).error, 'bad-value');
+  });
+
+  it('holds at most 200 readings and 50 answers', () => {
+    let doc = apply(fresh(), { type: 'setExperiment', slug: 'x' });
+    for (let i = 0; i < 200; i += 1)
+      doc = apply(doc, { type: 'record', observation: obs(`t${i}`) });
+    assert.equal(
+      applyEdit(doc, { type: 'record', observation: obs('one-more') }).error,
+      'bad-value',
+    );
+    // Recording an old task again is a replacement, not one more.
+    assert.equal(applyEdit(doc, { type: 'record', observation: obs('t5', 9) }).error, undefined);
+    for (let i = 0; i < 50; i += 1) doc = apply(doc, { type: 'setAnswer', id: `q${i}`, text: 'a' });
+    assert.equal(applyEdit(doc, { type: 'setAnswer', id: 'extra', text: 'a' }).error, 'bad-value');
+    assert.equal(applyEdit(doc, { type: 'setAnswer', id: 'q3', text: 'b' }).error, undefined);
+  });
+});

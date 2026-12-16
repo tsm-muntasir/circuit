@@ -6,6 +6,9 @@ import { useAuthStore } from '../stores/authStore';
 import { BenchCanvas } from '../features/virtual-lab/bench/BenchCanvas';
 import { AccountBar } from '../features/virtual-lab/panels/AccountBar';
 import { ConsolePanel } from '../features/virtual-lab/panels/ConsolePanel';
+import { ExperimentPanel } from '../features/virtual-lab/experiments/ExperimentPanel';
+import { ObservationsPanel } from '../features/virtual-lab/experiments/ObservationsPanel';
+import { ReportPanel } from '../features/virtual-lab/experiments/ReportPanel';
 import { ConnectionsPanel } from '../features/virtual-lab/panels/ConnectionsPanel';
 import { ObjectsPanel } from '../features/virtual-lab/panels/ObjectsPanel';
 import { PropertiesPanel } from '../features/virtual-lab/panels/PropertiesPanel';
@@ -14,16 +17,25 @@ import { Toolbar } from '../features/virtual-lab/panels/Toolbar';
 import { Tray } from '../features/virtual-lab/panels/Tray';
 import { loadLocalBench } from '../features/virtual-lab/state/persistence';
 import { useBenchStore } from '../features/virtual-lab/state/benchStore';
+import { useExperimentStore } from '../features/virtual-lab/state/experimentStore';
 import { useAccountAutosave, useLocalAutosave } from '../features/virtual-lab/state/sync';
 import '../features/virtual-lab/virtual-lab.css';
 
-type LeftTab = 'library' | 'benches';
-type BottomTab = 'console' | 'objects' | 'connections';
+type LeftTab = 'experiment' | 'library' | 'benches';
+type BottomTab = 'console' | 'objects' | 'connections' | 'observations' | 'report';
 
 const BOTTOM_TAB_LABEL = {
   console: 'vlab.page.console',
   objects: 'vlab.page.objects',
   connections: 'vlab.page.connections',
+  observations: 'vlab.page.observations',
+  report: 'vlab.page.report',
+} as const;
+
+const LEFT_TAB_LABEL = {
+  experiment: 'vlab.page.experiment',
+  library: 'vlab.page.library',
+  benches: 'vlab.page.benches',
 } as const;
 
 /**
@@ -37,8 +49,26 @@ export function VirtualLabPage() {
   const authStatus = useAuthStore((s) => s.status);
   const name = useBenchStore((s) => s.history.present.meta.name);
   const openId = useBenchStore((s) => s.session?.id ?? null);
-  const [leftTab, setLeftTab] = useState<LeftTab>('library');
-  const [bottomTab, setBottomTab] = useState<BottomTab>('console');
+  const slug = useBenchStore((s) => s.history.present.experiment?.slug ?? null);
+  const experiment = useExperimentStore((s) => s.experiment);
+  const active = slug !== null && experiment !== null;
+  const [chosenLeft, setLeftTab] = useState<LeftTab>('library');
+  const [chosenBottom, setBottomTab] = useState<BottomTab>('console');
+  // The tabs that belong to an experiment are there while the bench belongs to one. When one starts, its steps open.
+  const leftTabs: readonly LeftTab[] = active
+    ? ['experiment', 'library', 'benches']
+    : ['library', 'benches'];
+  const bottomTabs: readonly BottomTab[] = active
+    ? ['console', 'objects', 'connections', 'observations', 'report']
+    : ['console', 'objects', 'connections'];
+  const leftTab = leftTabs.includes(chosenLeft) ? chosenLeft : 'library';
+  const bottomTab = bottomTabs.includes(chosenBottom) ? chosenBottom : 'console';
+  useEffect(() => {
+    if (slug !== null) {
+      setLeftTab('experiment');
+      setBottomTab('console');
+    }
+  }, [slug]);
   const [problem, setProblem] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
 
@@ -97,8 +127,11 @@ export function VirtualLabPage() {
         </Toolbar>
       </div>
       <div className="vlab__left panel">
+        <p className="small mb-2">
+          <Link to="/virtual-lab/experiments">{t('vlab.page.experiments')}</Link>
+        </p>
         <div className="nav nav-tabs mb-2" role="tablist" aria-label={t('vlab.page.leftTabs')}>
-          {(['library', 'benches'] as const).map((tab) => (
+          {leftTabs.map((tab) => (
             <button
               key={tab}
               type="button"
@@ -109,7 +142,7 @@ export function VirtualLabPage() {
               className={`nav-link${leftTab === tab ? ' active' : ''}`}
               onClick={() => setLeftTab(tab)}
             >
-              {t(tab === 'library' ? 'vlab.page.library' : 'vlab.page.benches')}
+              {t(LEFT_TAB_LABEL[tab])}
             </button>
           ))}
         </div>
@@ -118,7 +151,9 @@ export function VirtualLabPage() {
           role="tabpanel"
           aria-labelledby={`vlab-left-${leftTab}`}
         >
-          {leftTab === 'library' ? <Tray /> : <SessionsPanel />}
+          {leftTab === 'experiment' && <ExperimentPanel />}
+          {leftTab === 'library' && <Tray />}
+          {leftTab === 'benches' && <SessionsPanel />}
         </div>
       </div>
       <div className="vlab__canvas">
@@ -146,7 +181,7 @@ export function VirtualLabPage() {
       </div>
       <div className="vlab__bottom panel">
         <div className="nav nav-tabs" role="tablist" aria-label={t('vlab.page.bottomTabs')}>
-          {(['console', 'objects', 'connections'] as const).map((tab) => (
+          {bottomTabs.map((tab) => (
             <button
               key={tab}
               type="button"
@@ -170,6 +205,8 @@ export function VirtualLabPage() {
           {bottomTab === 'console' && <ConsolePanel />}
           {bottomTab === 'objects' && <ObjectsPanel />}
           {bottomTab === 'connections' && <ConnectionsPanel />}
+          {bottomTab === 'observations' && <ObservationsPanel />}
+          {bottomTab === 'report' && <ReportPanel />}
         </div>
       </div>
     </div>

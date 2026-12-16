@@ -1,0 +1,106 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { EXPERIMENTS } from '@eee/lab-experiments';
+import { playStep } from './support/experimentDriver';
+
+/**
+ * Every experiment, built and measured through the page with its scripted solution, one control at a time, to the end:
+ * every step ticked, every reading recorded and inside its tolerance, the table full, and the report made.
+ */
+
+test.setTimeout(120_000);
+
+test('the list of experiments passes axe in both themes, and each one is a link', async ({
+  page,
+}) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/virtual-lab/experiments');
+    await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
+    for (const e of EXPERIMENTS)
+      await expect(page.getByRole('link', { name: e.title })).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`),
+    ).toEqual([]);
+  }
+});
+
+test('the page of an experiment passes axe in both themes', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/virtual-lab/experiments/series-kvl');
+    await expect(page.getByRole('img', { name: /Circuit diagram of/ })).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`),
+    ).toEqual([]);
+  }
+});
+
+for (const experiment of EXPERIMENTS) {
+  test(`${experiment.title}: built and measured through the page, and reported`, async ({
+    page,
+  }) => {
+    await page.goto(`/virtual-lab/experiments/${experiment.slug}`);
+    await page.getByRole('button', { name: 'Start the experiment' }).click();
+    await expect(page.getByRole('tab', { name: 'Experiment', selected: true })).toBeVisible();
+    await expect(page.getByText('Not finished yet.')).toBeVisible();
+
+    for (const step of experiment.solution) await playStep(page, experiment, step);
+
+    // Every step ticked and every reading taken, and the circuit joined as the reference says.
+    await expect(page.getByText('Every step is done and every reading is taken.')).toBeVisible();
+    await expect(page.getByText('The circuit joins up as the experiment says.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'To do:' })).toHaveCount(0);
+
+    // The observation table is filled in, and no reading is marked as outside its tolerance.
+    await page.getByRole('tab', { name: 'Observations' }).click();
+    for (const spec of experiment.tables) {
+      const table = page.getByRole('table', { name: spec.title });
+      await expect(table).toBeVisible();
+      for (const row of spec.rows)
+        await expect(
+          table.getByRole('row', {
+            name: new RegExp(`^${row.label.replace(/[()+.*?^$|\\[\]]/g, '\\$&')}`),
+          }),
+        ).toBeVisible();
+    }
+    await expect(page.getByText('Outside the tolerance of the reading.')).toHaveCount(0);
+
+    // The report is made from it, with the diagram.
+    await page.getByRole('tab', { name: 'Report' }).click();
+    const frame = page.frameLocator('iframe[title="Preview of the report"]');
+    await expect(frame.getByRole('heading', { level: 1 })).toContainText(experiment.title);
+    await expect(frame.locator('svg')).toBeVisible();
+    for (const task of experiment.tasks)
+      await expect(frame.getByText(task.label).first()).toBeVisible();
+    await expect(frame.getByText('not recorded')).toHaveCount(0);
+  });
+}
+
+test('the bench of an experiment passes axe in both themes, with the experiment panel and the report open', async ({
+  page,
+}) => {
+  const experiment = EXPERIMENTS[0]!;
+  await page.goto(`/virtual-lab/experiments/${experiment.slug}`);
+  await page.getByRole('button', { name: 'Start the experiment' }).click();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const tab of ['Observations', 'Report', 'Console']) {
+      await page.getByRole('tab', { name: tab }).click();
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(
+        results.violations.map(
+          (v) => `${tab} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`,
+        ),
+      ).toEqual([]);
+    }
+  }
+});

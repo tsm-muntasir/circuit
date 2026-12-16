@@ -321,6 +321,11 @@ function logFor(edit: Edit, created: readonly ObjectRef[], doc: BenchDocument): 
             to: seatLabel(doc, wire.b),
           });
     }
+    case 'record':
+      return entry('info', 'vlab.log.recorded', {
+        text: edit.observation.text,
+        instrument: edit.observation.instrument,
+      });
     case 'duplicate':
       return entry('info', 'vlab.log.duplicated', { count: created.length });
     case 'delete':

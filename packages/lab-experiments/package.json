@@ -1,0 +1,22 @@
+{
+  "name": "@eee/lab-experiments",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The Virtual Lab's experiments as data: the circuit each one builds, the steps, the measurements, the observation table and the questions, and the pure functions that follow a student's bench against them. No DOM, no framework.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@eee/circuit-engine": "workspace:*",
+    "@eee/lab-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  }
+}

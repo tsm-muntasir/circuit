@@ -43,6 +43,12 @@ export const DesignerPage = lazyPage(() =>
 export const VirtualLabPage = lazyPage(() =>
   import('../pages/VirtualLabPage').then((m) => m.VirtualLabPage),
 );
+export const ExperimentsPage = lazyPage(() =>
+  import('../features/virtual-lab/experiments/ExperimentsPage').then((m) => m.ExperimentsPage),
+);
+export const ExperimentPage = lazyPage(() =>
+  import('../features/virtual-lab/experiments/ExperimentPage').then((m) => m.ExperimentPage),
+);
 export const SimulationLabPage = lazyPage(() =>
   import('../features/lab/components/SimulationLabPage').then((m) => m.SimulationLabPage),
 );
@@ -74,6 +80,8 @@ export const SettingsPage = lazyPage(() =>
 const ALL: readonly LazyPage[] = [
   DesignerPage,
   VirtualLabPage,
+  ExperimentsPage,
+  ExperimentPage,
   SimulationLabPage,
   SolverPage,
   LearningPage,

@@ -1,0 +1,174 @@
+import { jackVertex, parseSeatLabel, terminalVertex } from '@eee/lab-core';
+import type { ObjectRef } from '@eee/lab-core';
+import type { Context } from './checks.ts';
+import { referenceOf, solveReference } from './reference.ts';
+import type { Experiment } from './types.ts';
+
+/**
+ * A student's circuit against the reference, by the identity of terminals and not by where anything sits on the board
+ * (docs/virtual-lab/04 section 9): `R1.B` is joined to `R2.A` or it is not, in any layout. A student who builds the
+ * right circuit in a different layout is right.
+ */
+
+export type ComparisonCode = 'MISSING_CONNECTION' | 'UNEXPECTED_CONNECTION' | 'OPEN_CIRCUIT';
+
+export interface ComparisonFinding {
+  code: ComparisonCode;
+  severity: 'warning';
+  objects: ObjectRef[];
+  /** The two terminals it is about, or the supply for an open circuit. */
+  params: Record<string, string>;
+}
+
+/** The name of a reference terminal on the bench: `V1.P` is the `POS` socket of `PSU1`. */
+export function benchName(experiment: Experiment, id: string): string {
+  const dot = id.lastIndexOf('.');
+  const element = id.slice(0, dot);
+  const terminal = id.slice(dot + 1);
+  const instrument = experiment.bench[element];
+  if (instrument === undefined) return id;
+  return `${instrument}.${terminal === 'P' ? 'POS' : terminal === 'N' ? 'NEG' : terminal}`;
+}
+
+class Sets {
+  private readonly parent = new Map<string, string>();
+  find(x: string): string {
+    if (!this.parent.has(x)) this.parent.set(x, x);
+    let root = x;
+    while (this.parent.get(root) !== root) root = this.parent.get(root)!;
+    this.parent.set(x, root);
+    return root;
+  }
+  union(a: string, b: string): void {
+    this.parent.set(this.find(a), this.find(b));
+  }
+}
+
+export function compareWithReference(experiment: Experiment, ctx: Context): ComparisonFinding[] {
+  if (experiment.compare === false) return [];
+  const { doc, res } = ctx;
+  const reference = referenceOf(experiment);
+
+  // The bench's nets. A multimeter on a current range is a conductor between its socket and COM, which is what the
+  // reference means by an ideal ammeter, so its two sides are one net here.
+  const nets = new Sets();
+  for (const instrument of doc.instruments) {
+    if (instrument.type !== 'dmm') continue;
+    const com = res.netOf.get(jackVertex(instrument.id, 'COM'));
+    for (const jack of ['MA', '10A']) {
+      const net = res.netOf.get(jackVertex(instrument.id, jack));
+      if (net !== undefined && com !== undefined) nets.union(net, com);
+    }
+  }
+
+  // Every terminal of a part or instrument that is on the bench. One that nothing is joined to has a net of its own.
+  const present: {
+    id: string;
+    node: string;
+    bench: string;
+    net: string;
+    /** Whether anything is joined to it. */
+    wired: boolean;
+    object: ObjectRef;
+  }[] = [];
+  for (const [id, node] of reference.node) {
+    const name = benchName(experiment, id);
+    const seat = parseSeatLabel(doc, name);
+    if (seat === undefined) continue;
+    let vertex: string;
+    let object: ObjectRef;
+    if (seat.kind === 'terminal') {
+      vertex = terminalVertex(seat.partId, seat.terminal);
+      object = { kind: 'part', id: seat.partId };
+    } else if (seat.kind === 'jack') {
+      vertex = jackVertex(seat.instrumentId, seat.jack);
+      object = { kind: 'instrument', id: seat.instrumentId };
+    } else continue;
+    const net = res.netOf.get(vertex);
+    present.push({
+      id,
+      node,
+      bench: name,
+      net: net === undefined ? `alone:${vertex}` : nets.find(net),
+      wired: net !== undefined,
+      object,
+    });
+  }
+
+  const out: ComparisonFinding[] = [];
+  const seen = new Set<string>();
+
+  // Terminals the reference joins, that are not on one net. Nothing is said until something is joined to one of them:
+  // a bench that has only been set out is not wrong yet.
+  const byNode = new Map<string, typeof present>();
+  for (const t of present) byNode.set(t.node, [...(byNode.get(t.node) ?? []), t]);
+  for (const [, group] of [...byNode].sort((a, b) =>
+    a[0].localeCompare(b[0], undefined, { numeric: true }),
+  )) {
+    const first = group.find((t) => t.wired);
+    if (first === undefined) continue;
+    const apart = group.find((t) => t.net !== first.net);
+    if (apart !== undefined) {
+      const key = [first.bench, apart.bench].sort().join('|');
+      if (!seen.has(`m:${key}`)) {
+        seen.add(`m:${key}`);
+        out.push({
+          code: 'MISSING_CONNECTION',
+          severity: 'warning',
+          objects: [first.object, apart.object],
+          params: { a: first.bench, b: apart.bench },
+        });
+      }
+    }
+  }
+
+  // Terminals the reference keeps apart, that are on one net.
+  const byNet = new Map<string, typeof present>();
+  for (const t of present) byNet.set(t.net, [...(byNet.get(t.net) ?? []), t]);
+  for (const group of byNet.values()) {
+    if (!group[0]!.wired) continue;
+    const first = group[0]!;
+    const other = group.find((t) => t.node !== first.node);
+    if (other !== undefined) {
+      const key = [first.bench, other.bench].sort().join('|');
+      if (!seen.has(`u:${key}`)) {
+        seen.add(`u:${key}`);
+        out.push({
+          code: 'UNEXPECTED_CONNECTION',
+          severity: 'warning',
+          objects: [first.object, other.object],
+          params: { a: first.bench, b: other.bench },
+        });
+      }
+    }
+  }
+
+  // A circuit that is all there, joined as it should be, with its supply on and no current in it, has a break the
+  // joins do not show: a part that is not in its holes the way the leads suggest, or a switch that is open.
+  if (out.length === 0) {
+    const solved = solveReference(experiment);
+    for (const element of reference.circuit.elements) {
+      if (element.type !== 'dc_voltage' || experiment.bench[element.id] === undefined) continue;
+      const wanted = Math.abs(solved.elements[element.id]?.current ?? 0);
+      const instrument = doc.instruments.find((i) => i.ref === experiment.bench[element.id]);
+      const display = instrument === undefined ? undefined : ctx.solution().displays[instrument.id];
+      const complete =
+        present.length >= [...reference.node.keys()].filter((id) => !/^G/.test(id)).length;
+      if (
+        wanted > 1e-9 &&
+        complete &&
+        display?.kind === 'psu' &&
+        display.mode === 'CV' &&
+        Math.abs(display.amps) < wanted * 1e-3
+      ) {
+        out.push({
+          code: 'OPEN_CIRCUIT',
+          severity: 'warning',
+          objects: instrument === undefined ? [] : [{ kind: 'instrument', id: instrument.id }],
+          params: { supply: instrument!.ref },
+        });
+      }
+    }
+  }
+  return out;
+}
