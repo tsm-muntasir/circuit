@@ -86,7 +86,9 @@ test('the bench of an experiment passes axe in both themes, with the experiment 
   await page.goto(`/virtual-lab/experiments/${experiment.slug}`);
   await page.getByRole('button', { name: 'Start the experiment' }).click();
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    // Tabs fade between colours. Axe is asked when they have stopped.
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.waitForTimeout(400);
     for (const tab of ['Observations', 'Report', 'Console']) {
       await page.getByRole('tab', { name: tab }).click();
       const results = await new AxeBuilder({ page })
