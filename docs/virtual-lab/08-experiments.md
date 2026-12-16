@@ -1,0 +1,68 @@
+# 08. Writing an experiment
+
+An experiment is a file in `packages/lab-experiments/src/experiments/` and a line in `registry.ts`. No application code changes. The contract test (`contract.test.ts`) runs every listed experiment through its own scripted solution, so an experiment that cannot be finished fails CI.
+
+## What a file holds
+
+| Part        | What it is                                                                                                                                                                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `diagram`   | The circuit, drawn with the `Sketch` helper (the commands of the schematic editor). **It is the reference.** The ideal circuit that expected values are solved from is this drawing, compiled by the engine. |
+| `bench`     | Which reference parts are instruments on the bench: `{ V1: 'PSU1' }` says the source `V1` of the drawing is the supply `PSU1`.                                                                               |
+| `start`     | The instruments and parts that are on the table when the experiment begins, as steps.                                                                                                                        |
+| `steps`     | The guided procedure. Each has `text`, `why`, an optional `hint`, and a `done` check on the bench.                                                                                                           |
+| `tasks`     | The readings. Each says which meter, where its probes go, an `expected` expression, and a tolerance.                                                                                                         |
+| `tables`    | The observation tables: cells that are a reading, an expected value, an error, a formula or text.                                                                                                            |
+| `questions` | Questions for the report, each with what a good answer says.                                                                                                                                                 |
+| `solution`  | A scripted solution. The same steps that a person takes, in the vocabulary of the bench.                                                                                                                     |
+
+## Names
+
+Everything is named as it is printed on the bench: `R1.A` is a lead of a part, `PSU1.POS` and `DMM1.VΩ` are sockets of instruments, `e12` is a hole. Parts are drawn in the order of their reference (the `Sketch` refuses `r3` drawn before `r2`).
+
+## Checks (`done`, `requires`)
+
+`partPlaced`, `partValue`, `instrumentPlaced`, `joined`, `notJoined`, `meterMode`, `meterJack`, `setting`, `outputEnabled`, `recorded`, and `all` to combine them. They ask the bench and nothing else. Nets are read from what is seated, as the Connections tab reads them, so any layout that joins the right terminals is right.
+
+A check is true of the bench **as it is now**. A step that a later step undoes (a supply switched off for the last reading) is no longer done at the end. Do not put it in a check that has to hold at the end.
+
+## Tasks
+
+```ts
+{
+  id: 'v3',
+  label: 'Voltage across R1 with the supply at 3 V',
+  instrument: 'DMM1',
+  measure: { kind: 'voltage', plus: 'R1.A', minus: 'R1.B' }, // or current { from, to }, resistance { a, b }
+  expected: "v('R1.A','R1.B')",   // over the reference
+  with: { V1: 3 },                // set elements of the reference for this reading
+  unit: 'V',
+  tolerance: { relative: 0.01 },  // and/or absolute
+  setup: 'Set the supply to 3 V.',
+  requires: [{ kind: 'setting', instrument: 'PSU1', key: 'voltage', within: [2.99, 3.01] }],
+}
+```
+
+A reading can be recorded only when the meter is on the right function, its probes are on the task's points (either way round: the sign is not compared), the `requires` hold, and the display shows a number. The reading that is stored is the one on the display, rounded as it is.
+
+The tolerance is a statement about the experiment. Loading of the circuit by the meter is a real effect, so a task that is meant to show it (the 1 MΩ divider) has a tolerance wide enough to hold it.
+
+## The expression language
+
+Numbers, `+ - * / ^`, brackets, a minus sign, and calls. It has a hand-written parser and no `eval`.
+
+| In `expected`                                   | In a table formula                                        |
+| ----------------------------------------------- | --------------------------------------------------------- |
+| `v('R1.A','R1.B')`: voltage, first above second | the other cells of the row, by column id                  |
+| `i('R1')`: current into the first terminal      | `t('v1')`: a recorded reading                             |
+| `r('R1')`: the resistance of a resistor         | `e('v1')`: the expected value of a task                   |
+| `abs`, `sqrt`, `min`, `max`                     | `part('R1','resistance')`: a value of a part on the bench |
+
+A formula cell stays empty until what it needs has been recorded.
+
+## The scripted solution
+
+`part`, `seat`, `instrument`, `set`, `lead`, `unlead`, `record`, `setting`. The contract test applies it to the start and requires: every step done, every task recorded and inside its tolerance, no finding against the circuit, the result verified by the engine, no warning in the Connections tab, and the tables full. The browser test plays the same steps through the controls of the page.
+
+## What the page says about a circuit
+
+By terminal identity, against the reference: `MISSING_CONNECTION` (two terminals the reference joins are not joined, once something is), `UNEXPECTED_CONNECTION` (two it keeps apart are), and `OPEN_CIRCUIT` (everything is joined, the supply is on and nothing flows). A meter on a current range counts as a wire between its socket and COM. `compare: false` turns this off for an experiment that is not a circuit to be joined up.

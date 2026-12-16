@@ -233,6 +233,62 @@ Still not built from `03`: the AC functions and the diode test (they wait for Ph
 - About one island in a hundred of the random benches does not verify, because they mix 0.01 Ω with megohms or 0.05 Ω contacts with kilohms. Their numbers are marked, and are right to a few digits.
 - The first report said a worker was to cancel a long solve. Solves here take under a millisecond, so the cancel is a safeguard for much bigger benches than the ones built so far, and untested on a real long solve.
 
-### Phase 6 starts with
+## Phase 6: the first experiments. Built, CI green (`verify` and `docker`).
 
-The experiments: the reference netlist and expected values for each, the observation table filled from readings, the reports, and the mistake rules that compare a student's circuit with the reference.
+### What was built
+
+| Part                   | Where                                                                                     | What it does                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eee/lab-experiments` | `packages/lab-experiments` (new package)                                                  | An experiment is data: the circuit as a drawing, its steps, its readings, its tables, its questions and a scripted solution. Pure functions follow a bench against it. Guide: `08-experiments.md`.                                                                                                            |
+| Seven experiments      | `src/experiments/*.ts`                                                                    | Ohm's law; resistor colour code and the ohmmeter; resistors in series and Kirchhoff's voltage law; resistors in parallel; voltage dividers and the loading of a meter; Kirchhoff's current law at a node; the Wheatstone bridge.                                                                              |
+| Expected values        | `reference.ts`                                                                            | The drawing is compiled by the engine into the ideal circuit and solved, with the elements a reading sets (the supply at 3 V) overridden. Expected values are solved from it by expressions such as `v('R1.A','R1.B')`.                                                                                       |
+| Expression language    | `expr.ts`                                                                                 | Hand-written parser and evaluator. Numbers, operators, calls. No `eval`, and nothing is reachable but the names it is given.                                                                                                                                                                                  |
+| Following the bench    | `checks.ts`, `progress.ts`, `compare.ts`                                                  | Which steps are done, which readings can be taken (right function, probes on the task's points either way round, the supply set, a number on the display), and the circuit against the reference by terminal identity: `MISSING_CONNECTION`, `UNEXPECTED_CONNECTION`, `OPEN_CIRCUIT`. Layout does not matter. |
+| Observation tables     | `table.ts`                                                                                | Filled from the readings and the reference. A cell is empty until what it needs is recorded. A reading outside the tolerance of its task is marked in words as well as colour.                                                                                                                                |
+| Reports                | `report.ts`, `ReportPanel`                                                                | An HTML page with a print style: student, objective, circuit diagram, procedure, results against expected with the error, the tables, what was wrong with the circuit, the answers and the conclusion. Previewed on the page, printed from the preview, and saved as a file. Everything typed is escaped.     |
+| The bench              | `lab-core` `document.ts`, `schemas` `lab.ts`                                              | A bench can belong to an experiment: its readings, answers and conclusion are in the bench document, so they are saved and restored with it. Older benches are still valid.                                                                                                                                   |
+| The pages              | `ExperimentsPage`, `ExperimentPage`, `ExperimentPanel`, `ObservationsPanel`, `DiagramSvg` | A list by group, a page for each experiment, a Start button that sets the bench up, and beside the bench the steps (ticked as they are done), the readings with a Record button each, and the checks against the circuit. Two more tabs under the bench: Observations and Report.                             |
+
+### Acceptance criteria for Phase 6
+
+| Criterion                                     | Result                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each experiment passes its contract test      | Met for all seven. The contract is generic (`contract.test.ts`, 70 tests in the package): the reference solves and verifies, everything it names exists, the start has nothing done, the scripted solution finishes it with every reading inside its tolerance, no finding against the circuit and nothing but verified results.                                                                                    |
+| A build-and-measure test through the browser  | Met for all seven, on Chromium, Firefox and WebKit: the experiment is started, its solution is played through the controls of the page (Objects list, properties, Connections tab, Record buttons), and the test checks that every step is ticked, the circuit joins up as the reference says, the tables are full, no reading is marked outside its tolerance, and the report shows the diagram and every reading. |
+| The observation table fills from the readings | Met. Tested in the package (formulas, empty cells, errors) and in the page.                                                                                                                                                                                                                                                                                                                                         |
+| Reports as HTML                               | Met: preview, print, file. PDF is Phase 9 as planned.                                                                                                                                                                                                                                                                                                                                                               |
+| Results against closed forms                  | Met. The ohm's law readings are those of 1 kΩ with the 1 Ω shunt and the 10 mΩ supply; the 1 MΩ divider gives 4.76 V from 10 V × (1 MΩ ∥ 10 MΩ) / (1 MΩ + 1 MΩ ∥ 10 MΩ); the bridge reads 0 balanced and the difference of the two dividers when not.                                                                                                                                                               |
+
+### Tests, at this commit
+
+| Package           | Tests                                                   |
+| ----------------- | ------------------------------------------------------- |
+| `lab-experiments` | 70 (98% of lines, 91% of branches, 93% of functions)    |
+| `lab-core`        | 260 (99% of lines, 94% of branches)                     |
+| `schemas`         | 73                                                      |
+| `api`             | 324 (unchanged)                                         |
+| `web`             | 530                                                     |
+| browser           | 207 passed on Chromium, Firefox and WebKit, with mobile |
+
+### Where this differs from the specification, and why
+
+1. **The seven experiments are my choice.** The specification fixes the number, not the list. With a DC bench the ones that can be done well are the ones above. Thevenin was left out: measuring the resistance seen from the terminals needs the supply replaced by a wire in the middle of the experiment, which changes the circuit that the reference describes. It fits when a reference can change with the step.
+2. **Experiments and reports are not served by the API and have no tables.** `GET /lab/experiments`, `LabReport`, `LabProgress` and `LabMeasurement` are not built. The experiments are in the web bundle, since they are code-reviewed data, and the readings, answers and conclusion are in the bench document, which already has an API, a table, an export and a delete. The tables are for instructors reading what students did (Phase 9).
+3. **An experiment is checked by hand-written validation and the contract test, not Zod.** The experiment is TypeScript with functions in it (the diagram is built by calls), which a schema cannot describe. The contract test does what the schema was for.
+4. **The diagram is drawn by a small component of its own** from the same drawing that is solved, with presentation attributes, so that the same picture is right on the page in both themes and, as markup, in a report that carries no stylesheet of ours.
+5. **The report preview is a sandboxed frame.** It allows no scripts. It is the same HTML that is downloaded.
+6. **Readings are recorded as the display shows them.** A student can record a reading only where the task asks for it, but a reading that is far from the expected value is recorded and marked, not refused: a wrong reading is part of what a report has to say.
+
+### Known limits
+
+- Only learning mode: steps, hints and findings are shown at once. Assessment mode (nothing shown until submission) and marks are Phase 9.
+- The text of the experiments is in English, in the files. It is content, not interface, and is not in the message catalogue. Who writes it and in which languages is still an open question.
+- The questions have a model answer in the data. It is not shown to the student anywhere yet.
+- `NO_GROUND` is not built (the experiments here always use the supply's own negative post).
+- `OPEN_CIRCUIT` is a finding of one kind: everything joined as it should be, the supply on and no current. A circuit open at a switch or a loose part is seen only that way.
+- The experiment panel on a narrow screen was not checked: the plan is that narrow screens show the experiment, the table and the report, and not the bench.
+- AC and nonlinear experiments wait for Phases 7 and 8.
+
+### Phase 7 starts with
+
+The function generator and the oscilloscope, the waveform sources of the engine with the backward-Euler restart, AT-S1 to AT-S4, RLC and phasor readings, and the transient solve with its time grid.
