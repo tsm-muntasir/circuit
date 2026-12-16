@@ -38,6 +38,8 @@ const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   FUSE_BLOWN: 'vlab.finding.fuseBlown',
   PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit',
   PSU_OUTPUT_BOUNDARY: 'vlab.finding.boundary',
+  PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped',
+  SHORT_CIRCUIT: 'vlab.finding.short',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded',
   PART_NOT_MODELLED: 'vlab.finding.notModelled',
   SOLVE_FAILED: 'vlab.finding.solveFailed',
@@ -53,6 +55,8 @@ const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> = {
   ENERGISED_RESISTANCE_MEASUREMENT: 'vlab.finding.energised.fix',
   FUSE_BLOWN: 'vlab.finding.fuseBlown.fix',
   PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit.fix',
+  PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped.fix',
+  SHORT_CIRCUIT: 'vlab.finding.short.fix',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded.fix',
   SOLVE_FAILED: 'vlab.finding.solveFailed.fix',
   PROBE_OPEN: 'vlab.finding.probeOpen.fix',
@@ -92,6 +96,14 @@ function describe(
       break;
     case 'FUSE_BLOWN':
       p['rating'] = amount(p['rating'], 'A');
+      break;
+    case 'PSU_PROTECTION_TRIPPED':
+      p['limit'] = amount(p['limit'], 'A');
+      break;
+    case 'SHORT_CIRCUIT':
+      p['ohms'] = amount(p['ohms'], 'Ω');
+      p['volts'] = amount(p['volts'], 'V');
+      p['amps'] = amount(p['amps'], 'A');
       break;
     case 'PSU_CURRENT_LIMIT':
       p['limit'] = amount(p['limit'], 'A');
@@ -166,6 +178,9 @@ function NetLine({
         {net.wires.length > 0 && ` · ${t('vlab.nets.wires', { count: net.wires.length })}`}
         {net.earth && ` · ${t('vlab.nets.earth')}`}
       </span>
+      {solution?.unverifiedNets.includes(net.id) === true && (
+        <span className="text-warning-emphasis"> · {t('vlab.nets.unverified')}</span>
+      )}
       {volts !== undefined && (
         <span className="mono">
           {' · '}

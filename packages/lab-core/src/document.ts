@@ -298,6 +298,11 @@ export type Edit =
   | { type: 'addWire'; a: Seat; b: Seat; colour: WireColour; route?: readonly Point[] }
   | { type: 'moveWireEnd'; id: string; end: 'a' | 'b'; to: Seat }
   | { type: 'setWireColour'; id: string; colour: WireColour }
+  | {
+      type: 'setSetting';
+      key: 'toleranceMode' | 'contactResistance' | 'instrumentAccuracy' | 'damage';
+      value: unknown;
+    }
   | { type: 'rename'; name: string }
   | { type: 'reset'; id: string; now: string };
 
@@ -872,6 +877,23 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         ...doc,
         wires: doc.wires.map((w) => (w.id === edit.id ? { ...w, colour: edit.colour } : w)),
       });
+    }
+
+    case 'setSetting': {
+      const { key, value } = edit;
+      if (key === 'toleranceMode' && (value === 'nominal' || value === 'sampled'))
+        return done({ ...doc, settings: { ...doc.settings, toleranceMode: value } });
+      if (
+        key === 'contactResistance' &&
+        typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 10
+      )
+        return done({ ...doc, settings: { ...doc.settings, contactResistance: value } });
+      if ((key === 'instrumentAccuracy' || key === 'damage') && typeof value === 'boolean')
+        return done({ ...doc, settings: { ...doc.settings, [key]: value } });
+      return refuse(doc, 'bad-value');
     }
 
     case 'rename': {

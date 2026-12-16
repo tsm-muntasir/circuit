@@ -15,7 +15,6 @@ import {
   reduce,
   reset,
   seatLabel,
-  simulate,
   undo,
   withDamage,
   zoomAround,
@@ -33,6 +32,7 @@ import type {
   View,
 } from '@eee/lab-core';
 import { create } from 'zustand';
+import { Cancelled, createSolver } from './solverClient';
 import type { MessageKey, Params } from '../../../i18n';
 
 /**
@@ -73,6 +73,8 @@ interface BenchState {
   started: boolean;
   /** What the instruments show and what is wrong, from the engine. Redone when something electrical changes. */
   solution: BenchSolution | null;
+  /** Whether a newer solution is being worked out, so what is shown may be of the bench a moment ago. */
+  solving: boolean;
 
   send: (event: UiEvent) => void;
   edit: (edit: Edit, options?: { group?: string; select?: boolean }) => EditError | undefined;
@@ -147,6 +149,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
     localDirty: false,
     started: false,
     solution: null,
+    solving: false,
 
     send: (event) => {
       const { ui, history, canvas } = get();
@@ -362,32 +365,55 @@ function seatingChanges(before: BenchDocument, after: BenchDocument): LogEntry[]
 
 /**
  * Keeps the solution of the bench up to date. It is redone only when something electrical changed (a seating, a
- * value, a setting, a fuse), not when things only moved. A fuse that opened while the bench settled is written into
- * the bench as it stands, without a step of its own in the history: undoing the edit that caused it takes the damage
- * back with it, and redoing the edit causes it again, the same way.
+ * value, a setting, a fuse), not when things only moved, and a bench that was solved before (undo, redo) is not solved
+ * again. In a browser the solving is done by a worker, and the latest request wins: the answer to an older one is
+ * thrown away. Where there is no worker the answer comes at once.
+ *
+ * What opened or tripped while the bench settled is written into the bench as it stands, without a step of its own in
+ * the history: undoing the edit that caused it takes the damage back with it, and redoing the edit causes it again,
+ * the same way.
  */
+export const solver = createSolver();
+const solutions = new Map<string, BenchSolution>();
+const SOLUTIONS_KEPT = 40;
 let solvedKey: string | null = null;
-useBenchStore.subscribe((state, previous) => {
-  // Most updates are the pointer moving: the bench itself is the same object, and there is nothing to do.
-  if (state.history.present === previous.history.present && state.solution !== null) return;
+let generation = 0;
+
+function remember(key: string, solution: BenchSolution): void {
+  solutions.delete(key);
+  solutions.set(key, solution);
+  if (solutions.size > SOLUTIONS_KEPT) solutions.delete(solutions.keys().next().value!);
+}
+
+/** Takes a solution for the bench with this key, if the bench is still the one it was made for. */
+function adopt(key: string, solution: BenchSolution): void {
+  const state = useBenchStore.getState();
   const doc = state.history.present;
-  const key = electricalKey(doc);
-  if (key === solvedKey && state.solution !== null) return;
-  const solution = simulate(doc);
-  const damaged = withDamage(doc, solution.damage);
+  if (electricalKey(doc) !== key) return;
+  remember(key, solution);
+  const damaged = withDamage(doc, solution.damage, solution.trips);
   if (damaged === doc) {
     solvedKey = key;
-    useBenchStore.setState({ solution });
+    useBenchStore.setState({ solution, solving: false });
     return;
   }
+  const kept = { ...solution, damage: [], trips: [] };
   solvedKey = electricalKey(damaged);
+  remember(solvedKey, kept);
   const instruments = new Map(doc.instruments.map((i) => [i.id, i.ref]));
   useBenchStore.setState({
     history: { ...state.history, present: damaged },
-    solution: { ...solution, damage: [] },
+    solution: kept,
+    solving: false,
     localDirty: true,
     log: [
       ...state.log,
+      ...solution.trips.map((t) =>
+        entry('warning', 'vlab.log.tripped', {
+          ref: instruments.get(t.instrumentId) ?? t.instrumentId,
+          limit: t.current,
+        }),
+      ),
       ...solution.damage.map((d) =>
         entry('warning', 'vlab.log.fuseBlown', {
           ref: instruments.get(d.instrumentId) ?? d.instrumentId,
@@ -400,6 +426,39 @@ useBenchStore.subscribe((state, previous) => {
     ...(state.accountStatus !== 'none' &&
       state.accountStatus !== 'conflict' && { accountStatus: 'pending' as const }),
   });
+}
+
+useBenchStore.subscribe((state, previous) => {
+  // Most updates are the pointer moving: the bench itself is the same object, and there is nothing to do.
+  if (state.history.present === previous.history.present && state.solution !== null) return;
+  const doc = state.history.present;
+  const key = electricalKey(doc);
+  if (key === solvedKey && state.solution !== null) return;
+  solvedKey = key;
+  const known = solutions.get(key);
+  if (known !== undefined) {
+    adopt(key, known);
+    return;
+  }
+  if (!solver.async) {
+    adopt(key, solver.solveNow(doc));
+    return;
+  }
+  generation += 1;
+  const mine = generation;
+  useBenchStore.setState({ solving: true });
+  solver
+    .request(doc)
+    .then((solution) => {
+      if (mine === generation) adopt(key, solution);
+    })
+    .catch((error: unknown) => {
+      // An overtaken request is not a failure. Anything else is solved here, so the bench is never left without numbers.
+      if (error instanceof Cancelled || mine !== generation) return;
+      adopt(key, solver.solveNow(doc));
+    });
 });
-useBenchStore.setState({ solution: simulate(useBenchStore.getState().history.present) });
-solvedKey = electricalKey(useBenchStore.getState().history.present);
+adopt(
+  electricalKey(useBenchStore.getState().history.present),
+  solver.solveNow(useBenchStore.getState().history.present),
+);

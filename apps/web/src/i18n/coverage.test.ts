@@ -53,6 +53,7 @@ export const MIGRATED = [
   'features/virtual-lab/bench/ObjectView.tsx',
   'features/virtual-lab/bench/WireView.tsx',
   'features/virtual-lab/panels/AccountBar.tsx',
+  'features/virtual-lab/panels/BenchSettings.tsx',
   'features/virtual-lab/panels/fields.tsx',
   'features/virtual-lab/panels/ConnectionsPanel.tsx',
   'features/virtual-lab/panels/ConsolePanel.tsx',

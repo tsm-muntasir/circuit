@@ -255,6 +255,8 @@ const DEFS: readonly ObjectDef[] = [
     params: [
       { key: 'power', kind: 'boolean', default: false },
       { key: 'output', kind: 'boolean', default: false },
+      { key: 'protect', kind: 'boolean', default: false },
+      { key: 'tripped', kind: 'boolean', default: false },
       number('voltage', 'V', 5, 0, PSU_SPEC.maxVoltage),
       number('currentLimit', 'A', 1, 0, PSU_SPEC.maxCurrent),
     ],

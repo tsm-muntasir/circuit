@@ -4,6 +4,7 @@ import { resolveNets } from './connectivity.ts';
 import type { NetResolution } from './connectivity.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
 import {
+  DMM_ACCURACY,
   DMM_MODEL,
   PSU_MODEL,
   autoRange,
@@ -35,6 +36,8 @@ export type SimFindingCode =
   | 'FUSE_BLOWN'
   | 'PSU_CURRENT_LIMIT'
   | 'PSU_OUTPUT_BOUNDARY'
+  | 'PSU_PROTECTION_TRIPPED'
+  | 'SHORT_CIRCUIT'
   | 'RANGE_EXCEEDED'
   | 'PART_NOT_MODELLED'
   | 'SOLVE_FAILED'
@@ -62,6 +65,8 @@ export interface PsuDisplay {
   preset: boolean;
   voltsText: string;
   ampsText: string;
+  /** The overcurrent trip has switched the output off, and the display says PROT. */
+  tripped: boolean;
   unverified: boolean;
   failed: boolean;
 }
@@ -91,6 +96,8 @@ export interface DmmDisplay {
   testVolts?: number;
   testCurrent?: number;
   beep: boolean;
+  /** The bench is set to show the worst the stated accuracy allows, and the shown value has it added. */
+  accuracyApplied: boolean;
   fuseMa: 'ok' | 'blown';
   fuseA: 'ok' | 'blown';
   unverified: boolean;
@@ -106,9 +113,17 @@ export interface DamageEvent {
   rating: number;
 }
 
+export interface TripEvent {
+  instrumentId: string;
+  /** The current limit it tripped at. */
+  current: number;
+}
+
 export interface BenchSolution {
   displays: Record<string, InstrumentDisplay>;
   findings: SimFinding[];
+  /** The supplies that tripped while settling. */
+  trips: TripEvent[];
   /** The fuses that opened while settling, in the order they opened. */
   damage: DamageEvent[];
   /** Every fuse that is open at the end, including those the file already had open. */
@@ -120,6 +135,8 @@ export interface BenchSolution {
   verified: boolean;
   /** The potential of each net (`n1`, ...) relative to the reference of its island, for the nets that solved. */
   netVoltage: Record<string, number>;
+  /** The nets whose island did not pass the engine's checks, or could not be solved: their numbers carry the marker. */
+  unverifiedNets: string[];
   /** The nets that are the reference of their island, and how each was chosen. */
   references: Record<string, 'earth' | 'supply' | 'first'>;
 }
@@ -138,10 +155,16 @@ const objectOf = (instrument: PlacedInstrument): ObjectRef => ({
 });
 
 interface Settling {
-  state: { blown: Set<string>; limiting: Set<string>; range: Map<string, number> };
+  state: {
+    blown: Set<string>;
+    limiting: Set<string>;
+    tripped: Set<string>;
+    range: Map<string, number>;
+  };
   /** Supplies that sit on the edge between the two modes, held in constant-voltage mode. */
   held: Set<string>;
   damage: DamageEvent[];
+  trips: TripEvent[];
 }
 
 const asState = (s: Settling['state']): SimState => s;
@@ -178,6 +201,14 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
         !s.held.has(instrument.id) &&
         element.current > panel.currentLimit * (1 + PSU_MODEL.limitTolerance) + EPS
       ) {
+        if (panel.protect) {
+          // With the overcurrent trip on, the output goes off instead of limiting, and everything is solved again.
+          s.state.tripped.add(instrument.id);
+          s.trips.push({ instrumentId: instrument.id, current: panel.currentLimit });
+          s.state.limiting.clear();
+          s.held.clear();
+          return true;
+        }
         s.state.limiting.add(instrument.id);
         return true;
       }
@@ -194,7 +225,7 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
   // 2. A fuse opens when the current left after the supplies have limited is over its rating. The most overloaded one goes first, so that the order does
   //    not depend on anything but the bench. Everything is solved again from constant-voltage mode afterwards.
   const overloaded: (DamageEvent & { ratio: number })[] = [];
-  for (const instrument of doc.instruments) {
+  for (const instrument of doc.settings.damage ? doc.instruments : []) {
     const wiring = compiled.meters.get(instrument.id);
     if (wiring === undefined) continue;
     for (const [fuse, element, node, rating] of [
@@ -284,6 +315,7 @@ function dmmDisplay(
   solved: Solved,
   state: SimState,
   verifiedNodes: (node: string) => boolean,
+  accuracy: boolean,
 ): DmmDisplay {
   const panel = dmmPanel(instrument);
   const ranges = rangesOf(panel.mode);
@@ -300,6 +332,7 @@ function dmmDisplay(
     fullScale: range?.fullScale ?? 0,
     auto: panel.range === 'auto',
     beep: false,
+    accuracyApplied: accuracy,
     fuseMa: state.blown.has(fuseKey(instrument.id, 'fuseMa')) ? 'blown' : 'ok',
     fuseA: state.blown.has(fuseKey(instrument.id, 'fuseA')) ? 'blown' : 'ok',
     unverified: !verifiedNodes(wiring.vohm) || !verifiedNodes(wiring.com),
@@ -327,9 +360,15 @@ function dmmDisplay(
   ): DmmDisplay => {
     const used = ranges[at] ?? range;
     const placed = { rangeIndex: at, fullScale: used.fullScale };
-    if (Math.abs(value) > used.fullScale * (1 + 1e-9))
+    // "Apply the stated accuracy" adds the worst the display may be off by, in the direction that makes the number
+    // larger. The same bench always shows the same error, and the solved value is kept as it is.
+    const offset = accuracy
+      ? (value < 0 ? -1 : 1) *
+        ((DMM_ACCURACY.percent / 100) * Math.abs(value) + DMM_ACCURACY.counts * used.step)
+      : 0;
+    if (Math.abs(value + offset) > used.fullScale * (1 + 1e-9))
       return overload({ value, ...placed, ...extra });
-    const shown = roundToStep(value, used.step);
+    const shown = roundToStep(value + offset, used.step);
     const text = formatReading(shown, used.step, unit, scale);
     return {
       ...base,
@@ -397,6 +436,7 @@ function psuDisplay(
   compiled: Compiled,
   solved: Solved,
   verified: boolean,
+  tripped: boolean,
 ): PsuDisplay {
   const panel = psuPanel(instrument);
   const wiring = compiled.supplies.get(instrument.id)!;
@@ -411,10 +451,12 @@ function psuDisplay(
     preset: false,
     voltsText: '',
     ampsText: '',
+    tripped,
     unverified: false,
     failed: false,
   };
   if (!panel.power) return blank;
+  if (tripped) return { ...blank, voltsText: 'PROT', ampsText: '' };
   const text = (volts: number, amps: number): Pick<PsuDisplay, 'voltsText' | 'ampsText'> => ({
     voltsText: volts.toFixed(2),
     ampsText: amps.toFixed(3),
@@ -473,27 +515,58 @@ function other(compiled: Compiled, node: string, except: string): Set<string> {
   return owners;
 }
 
-export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
+/** A bench with contact resistances keeps each lead and its strip apart, so its nets are not those of the picture. */
+function solvingNets(doc: BenchDocument, res: NetResolution): NetResolution {
+  return doc.settings.contactResistance > 0 ? resolveNets(doc, { separateLeads: true }) : res;
+}
+
+/** Below this much resistance across its output a source is in a short circuit. */
+export const SHORT_CIRCUIT_OHMS = 1;
+
+/** The bench settled, with what the pass that settled it was made of. `simulate` reads the displays from it. */
+export interface Settled {
+  /** The nets the bench was solved on: those of the picture, or with a node for each lead when contacts have resistance. */
+  nets: NetResolution;
+  compiled: Compiled;
+  solved: Solved;
+  /** The first solution, before any instrument changed the circuit. */
+  first: { compiled: Compiled; solved: Solved; state: SimState };
+  state: SimState;
+  held: ReadonlySet<string>;
+  damage: DamageEvent[];
+  trips: TripEvent[];
+  passes: number;
+  settled: boolean;
+}
+
+/** Solves the bench, and solves it again whenever an instrument changes the circuit, until nothing more changes. */
+export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets(doc)): Settled {
+  const nets = solvingNets(doc, res);
   const s: Settling = {
-    state: { blown: new Set(), limiting: new Set(), range: new Map() },
+    state: { blown: new Set(), limiting: new Set(), tripped: new Set(), range: new Map() },
     held: new Set(),
     damage: [],
+    trips: [],
   };
   for (const instrument of doc.instruments) {
-    if (instrument.type !== 'dmm') continue;
-    const panel = dmmPanel(instrument);
-    if (panel.fuseMa === 'blown') s.state.blown.add(fuseKey(instrument.id, 'fuseMa'));
-    if (panel.fuseA === 'blown') s.state.blown.add(fuseKey(instrument.id, 'fuseA'));
+    if (instrument.type === 'dmm') {
+      const panel = dmmPanel(instrument);
+      if (panel.fuseMa === 'blown') s.state.blown.add(fuseKey(instrument.id, 'fuseMa'));
+      if (panel.fuseA === 'blown') s.state.blown.add(fuseKey(instrument.id, 'fuseA'));
+    }
+    if (instrument.type === 'psu' && psuPanel(instrument).tripped)
+      s.state.tripped.add(instrument.id);
   }
 
-  let compiled = compile(doc, res, asState(s.state));
-  let solved = solveCompiled(compiled, res);
+  let compiled = compile(doc, nets, asState(s.state));
+  let solved = solveCompiled(compiled, nets);
   const first = {
     compiled,
     solved,
     state: {
       blown: new Set(s.state.blown),
       limiting: new Set<string>(),
+      tripped: new Set(s.state.tripped),
       range: new Map<string, number>(),
     },
   };
@@ -505,11 +578,26 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
       break;
     }
     passes += 1;
-    compiled = compile(doc, res, asState(s.state));
-    solved = solveCompiled(compiled, res);
+    compiled = compile(doc, nets, asState(s.state));
+    solved = solveCompiled(compiled, nets);
   }
+  return {
+    nets,
+    compiled,
+    solved,
+    first,
+    state: asState(s.state),
+    held: s.held,
+    damage: s.damage,
+    trips: s.trips,
+    passes,
+    settled,
+  };
+}
 
-  const state = asState(s.state);
+export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
+  const { nets, compiled, solved, first, state, held, damage, trips, passes, settled } =
+    settleBench(doc, res);
   const findings: SimFinding[] = [];
   const displays: Record<string, InstrumentDisplay> = {};
   const verifiedAt = (node: string): boolean => {
@@ -522,10 +610,19 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
   for (const instrument of doc.instruments) {
     if (instrument.type === 'psu') {
       const wiring = compiled.supplies.get(instrument.id)!;
-      const display = psuDisplay(instrument, compiled, solved, verifiedAt(wiring.pos));
+      const panel = psuPanel(instrument);
+      const tripped = state.tripped.has(instrument.id);
+      const display = psuDisplay(instrument, compiled, solved, verifiedAt(wiring.pos), tripped);
       displays[instrument.id] = display;
+      if (tripped) {
+        findings.push({
+          code: 'PSU_PROTECTION_TRIPPED',
+          severity: 'warning',
+          objects: [objectOf(instrument)],
+          params: { ref: instrument.ref, limit: panel.currentLimit },
+        });
+      }
       if (display.mode === 'CC' && !display.failed) {
-        const panel = psuPanel(instrument);
         findings.push({
           code: 'PSU_CURRENT_LIMIT',
           severity: 'warning',
@@ -538,7 +635,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
           },
         });
       }
-      if (s.held.has(instrument.id)) {
+      if (held.has(instrument.id)) {
         findings.push({
           code: 'PSU_OUTPUT_BOUNDARY',
           severity: 'warning',
@@ -546,12 +643,38 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
           params: { ref: instrument.ref },
         });
       }
+      if (!display.failed && wiring.active && (wiring.shorted || shortAcross(display))) {
+        findings.push(
+          shortFinding(instrument.ref, objectOf(instrument), display.volts, display.amps),
+        );
+      }
     }
     if (instrument.type === 'dmm') {
       const wiring = compiled.meters.get(instrument.id)!;
-      const display = dmmDisplay(instrument, wiring, solved, state, verifiedAt);
+      const display = dmmDisplay(
+        instrument,
+        wiring,
+        solved,
+        state,
+        verifiedAt,
+        doc.settings.instrumentAccuracy,
+      );
       displays[instrument.id] = display;
-      findings.push(...meterFindings(instrument, wiring, display, compiled, first, doc, res));
+      findings.push(...meterFindings(instrument, wiring, display, compiled, first, doc, nets));
+    }
+  }
+
+  // A battery with next to nothing across it is in a short circuit as well.
+  for (const [partId, battery] of compiled.batteries) {
+    const island = islandFor(solved, battery.plus);
+    const current = island?.elements.get(`${battery.ref}.Rint`)?.current;
+    const volts = between(solved, battery.plus, battery.minus);
+    if (current === undefined || volts === undefined) continue;
+    if (
+      battery.plus === battery.minus ||
+      (Math.abs(current) > EPS && Math.abs(volts / current) < SHORT_CIRCUIT_OHMS)
+    ) {
+      findings.push(shortFinding(battery.ref, { kind: 'part', id: partId }, volts, current));
     }
   }
 
@@ -581,7 +704,17 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     });
   }
 
+  // The nets of the picture (`n1`, ...) and the nodes that were solved are the same thing, except when contacts have a
+  // resistance: then each lead has a node of its own, and a net is read at its strip.
+  const nodeOfNet = new Map<string, string>();
+  for (const net of res.nets) {
+    const vertex = net.vertices.find((v) => v.startsWith('strip:')) ?? net.vertices[0]!;
+    const node = nets.netOf.get(vertex);
+    if (node !== undefined) nodeOfNet.set(net.id, node);
+  }
+
   let verified = true;
+  const badNodes = new Set<string>();
   const netVoltage: Record<string, number> = {};
   const references: BenchSolution['references'] = {};
   solved.islands.forEach((island, i) => {
@@ -595,6 +728,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     }
     if (island.result.status === 'failed') {
       verified = false;
+      island.nodes.forEach((n) => badNodes.add(n));
       findings.push({
         code: 'SOLVE_FAILED',
         severity: 'warning',
@@ -605,6 +739,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     }
     if (!island.result.verification.verified) {
       verified = false;
+      island.nodes.forEach((n) => badNodes.add(n));
       findings.push({
         code: 'SOLVE_UNVERIFIED',
         severity: 'warning',
@@ -618,12 +753,16 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
         },
       });
     }
-    for (const [node, volts] of island.voltage) if (/^n\d+$/.test(node)) netVoltage[node] = volts;
-    if (/^n\d+$/.test(island.reference)) references[island.reference] = island.referenceBy;
+    for (const [id, node] of nodeOfNet) {
+      const volts = island.voltage.get(node);
+      if (volts !== undefined) netVoltage[id] = volts;
+      if (node === island.reference) references[id] = island.referenceBy;
+    }
   });
   if (!settled) {
     findings.push({ code: 'NOT_SETTLED', severity: 'warning', objects: [], params: { passes } });
   }
+  const unverifiedNets = [...nodeOfNet].filter(([, node]) => badNodes.has(node)).map(([id]) => id);
 
   const blown = [...state.blown]
     .map((k) => k.split(':') as [string, 'fuseMa' | 'fuseA'])
@@ -632,15 +771,33 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
   return {
     displays,
     findings,
-    damage: s.damage,
+    trips,
+    damage,
     blown,
     passes,
     settled,
     verified,
     netVoltage,
+    unverifiedNets,
     references,
   };
 }
+
+/** A supply that is giving current into less than the short circuit resistance. */
+const shortAcross = (display: PsuDisplay): boolean =>
+  Math.abs(display.amps) > EPS && Math.abs(display.volts / display.amps) < SHORT_CIRCUIT_OHMS;
+
+const shortFinding = (ref: string, object: ObjectRef, volts: number, amps: number): SimFinding => ({
+  code: 'SHORT_CIRCUIT',
+  severity: 'warning',
+  objects: [object],
+  params: {
+    ref,
+    ohms: Math.abs(amps) > EPS ? Math.abs(volts / amps) : 0,
+    volts: Math.abs(volts),
+    amps: Math.abs(amps),
+  },
+});
 
 function meterFindings(
   instrument: PlacedInstrument,
@@ -755,6 +912,13 @@ function meterFindings(
  */
 export function electricalKey(doc: BenchDocument): string {
   return JSON.stringify([
+    doc.seed,
+    [
+      doc.settings.toleranceMode,
+      doc.settings.contactResistance,
+      doc.settings.instrumentAccuracy,
+      doc.settings.damage,
+    ],
     doc.boards.map((b) => [b.id, b.model]),
     doc.parts.map((p) => [p.id, p.type, p.ref, p.params, p.seating ?? null]),
     doc.instruments.map((i) => [i.id, i.type, i.ref, i.panel]),
@@ -763,18 +927,29 @@ export function electricalKey(doc: BenchDocument): string {
 }
 
 /**
- * The bench with the fuses that opened while it settled written into the panels of the meters, so that the damage is
- * part of what is saved. The same document when nothing was damaged.
+ * The bench with what was damaged while it settled written into the panels, so that it is part of what is saved: the
+ * fuses that opened, and the supplies whose trip switched their output off. The same document when there is none.
  */
-export function withDamage(doc: BenchDocument, damage: readonly DamageEvent[]): BenchDocument {
-  if (damage.length === 0) return doc;
+export function withDamage(
+  doc: BenchDocument,
+  damage: readonly DamageEvent[],
+  trips: readonly TripEvent[] = [],
+): BenchDocument {
+  if (damage.length === 0 && trips.length === 0) return doc;
   return {
     ...doc,
     instruments: doc.instruments.map((i) => {
-      const hit = damage.filter((d) => d.instrumentId === i.id);
-      return hit.length === 0
-        ? i
-        : { ...i, panel: { ...i.panel, ...Object.fromEntries(hit.map((d) => [d.fuse, 'blown'])) } };
+      const fuses = damage.filter((d) => d.instrumentId === i.id);
+      const tripped = trips.some((t) => t.instrumentId === i.id);
+      if (fuses.length === 0 && !tripped) return i;
+      return {
+        ...i,
+        panel: {
+          ...i.panel,
+          ...Object.fromEntries(fuses.map((d) => [d.fuse, 'blown'])),
+          ...(tripped && { tripped: true, output: false }),
+        },
+      };
     }),
   };
 }

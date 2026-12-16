@@ -58,6 +58,8 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   voltage: 'vlab.param.voltage',
   power: 'vlab.param.power',
   output: 'vlab.param.output',
+  protect: 'vlab.param.protect',
+  tripped: 'vlab.param.tripped',
   currentLimit: 'vlab.param.currentLimit',
   mode: 'vlab.param.mode',
   range: 'vlab.param.range',

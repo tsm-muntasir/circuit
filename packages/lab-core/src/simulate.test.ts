@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { applyEdit, createBench } from './document.ts';
 import type { BenchDocument, Edit, Seat } from './document.ts';
 import type { DmmDisplay, PsuDisplay } from './simulate.ts';
+import { toleranceFactor } from './netlist.ts';
 import { electricalKey, simulate, withDamage } from './simulate.ts';
 import { netOfHole, resolveNets } from './connectivity.ts';
 import { parseSeatLabel } from './labels.ts';
@@ -754,5 +755,199 @@ describe('what the saved bench keeps of the damage', () => {
     assert.equal(electricalKey(moved), key);
     b.set('instrument', dmm, 'mode', 'ohm');
     assert.notEqual(electricalKey(b.doc), key);
+  });
+});
+
+describe('the overcurrent trip of the supply', () => {
+  function shorted(protect: boolean) {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5, currentLimit: 0.5, protect });
+    b.part('resistor', 'e1', { resistance: 0.5 });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
+    return { b, psu };
+  }
+
+  it('without the trip the supply limits; with it the output goes off and the display says PROT', () => {
+    const limiting = shorted(false);
+    assert.equal(psuOf(limiting.b.run(), limiting.psu).mode, 'CC');
+    const { b, psu } = shorted(true);
+    const s = b.run();
+    const d = psuOf(s, psu);
+    assert.equal(d.tripped, true);
+    assert.equal(d.mode, 'off');
+    assert.equal(d.voltsText, 'PROT');
+    assert.equal(s.trips.length, 1);
+    assert.equal(s.trips[0]!.current, 0.5);
+    assert.ok(codes(s).includes('PSU_PROTECTION_TRIPPED'));
+    assert.ok(!codes(s).includes('PSU_CURRENT_LIMIT'));
+  });
+
+  it('is written into the bench, and pressing the output again trips it again while the cause is there', () => {
+    const { b, psu } = shorted(true);
+    const first = b.run();
+    b.doc = withDamage(b.doc, first.damage, first.trips);
+    const panel = b.doc.instruments.find((i) => i.id === psu)!.panel;
+    assert.equal(panel['tripped'], true);
+    assert.equal(panel['output'], false);
+    const again = b.run();
+    assert.equal(again.trips.length, 0);
+    assert.equal(psuOf(again, psu).voltsText, 'PROT');
+    b.set('instrument', psu, 'tripped', false);
+    b.set('instrument', psu, 'output', true);
+    assert.equal(b.run().trips.length, 1);
+  });
+
+  it('does not trip below the limit', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5, currentLimit: 0.5, protect: true });
+    b.part('resistor', 'e1', { resistance: 100 });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
+    const s = b.run();
+    assert.equal(s.trips.length, 0);
+    assert.equal(psuOf(s, psu).mode, 'CV');
+  });
+});
+
+describe('short circuits', () => {
+  it('a supply with less than an ohm across it, and a battery with its terminals joined, are named', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5, currentLimit: 3 });
+    b.part('resistor', 'e1', { resistance: 0.5 });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
+    assert.ok(codes(b.run()).includes('SHORT_CIRCUIT'));
+    const joined = new Bench();
+    const p = joined.psu();
+    joined.lead(p, 'POS', 'a1');
+    joined.lead(p, 'NEG', 'b1');
+    assert.ok(codes(joined.run()).includes('SHORT_CIRCUIT'));
+    const normal = new Bench();
+    const q = normal.psu();
+    normal.part('resistor', 'e1', { resistance: 100 });
+    normal.lead(q, 'POS', 'a1');
+    normal.lead(q, 'NEG', 'a5');
+    assert.ok(!codes(normal.run()).includes('SHORT_CIRCUIT'));
+  });
+
+  it('a battery across a wire', () => {
+    const b = new Bench();
+    b.doc = apply(b.doc, { type: 'add', objectType: 'battery-9v', x: -500, y: -300 });
+    const battery = b.doc.parts[0]!.id;
+    for (const [terminal, to] of [
+      ['+', 'a1'],
+      ['-', 'b1'],
+    ] as const)
+      b.doc = apply(b.doc, {
+        type: 'addWire',
+        a: { kind: 'terminal', partId: battery, terminal },
+        b: b.hole(to),
+        colour: 'red',
+      });
+    const s = b.run();
+    const found = s.findings.find((f) => f.code === 'SHORT_CIRCUIT');
+    assert.ok(found);
+    assert.equal(found.objects[0]!.kind, 'part');
+  });
+});
+
+describe('the settings of the bench', () => {
+  const set = (
+    b: Bench,
+    key: 'toleranceMode' | 'contactResistance' | 'instrumentAccuracy' | 'damage',
+    value: unknown,
+  ) => {
+    b.doc = apply(b.doc, { type: 'setSetting', key, value });
+  };
+
+  it('stated accuracy adds the worst the display may be off by, the same every time, and keeps the solved value', () => {
+    const { b, dmm } = divider();
+    const exact = dmmOf(b.run(), dmm);
+    set(b, 'instrumentAccuracy', true);
+    const worst = dmmOf(b.run(), dmm);
+    assert.equal(worst.accuracyApplied, true);
+    near(worst.value!, exact.value!, 1e-12);
+    // 4.7619 + 0.5 % of it + 2 counts of 10 mV.
+    near(worst.shown!, 4.7619 * 1.005 + 0.02, 1e-3);
+    assert.equal(worst.text, '4.81');
+    assert.deepEqual(dmmOf(b.run(), dmm), worst);
+  });
+
+  it('with damage off a fuse does not open, and the meter shows OL for a current over its range', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5, currentLimit: 0.5 });
+    const dmm = b.dmm({ mode: 'madc' });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(dmm, 'MA', 'b1');
+    b.lead(psu, 'NEG', 'a5');
+    b.lead(dmm, 'COM', 'b5');
+    set(b, 'damage', false);
+    const s = b.run();
+    assert.equal(s.damage.length, 0);
+    assert.ok(!codes(s).includes('FUSE_BLOWN'));
+    assert.equal(dmmOf(s, dmm).state, 'overload');
+  });
+
+  it('sampled tolerances give each part a value inside its tolerance, the same on every run', () => {
+    const run = (seed: number) => {
+      const b = new Bench();
+      b.doc = { ...b.doc, seed };
+      b.part('resistor', 'e1', { resistance: 1000, tolerance: 5 });
+      const dmm = b.dmm({ mode: 'ohm' });
+      b.lead(dmm, 'VOHM', 'a1');
+      b.lead(dmm, 'COM', 'a5');
+      set(b, 'toleranceMode', 'sampled');
+      return dmmOf(b.run(), dmm).value!;
+    };
+    const one = run(1);
+    assert.ok(one >= 950 - 1e-9 && one <= 1050 + 1e-9, `${one}`);
+    assert.notEqual(one, 1000);
+    assert.equal(run(1), one);
+    assert.notEqual(run(2), one);
+    for (let seed = 0; seed < 200; seed += 1) {
+      const factor = toleranceFactor(seed, 'p1', 5);
+      assert.ok(factor >= 0.95 && factor <= 1.05);
+    }
+  });
+
+  it('a contact resistance puts that much in each lead of a part in a hole', () => {
+    const b = new Bench();
+    b.part('resistor', 'e1', { resistance: 1000 });
+    const dmm = b.dmm({ mode: 'ohm' });
+    b.lead(dmm, 'VOHM', 'a1');
+    b.lead(dmm, 'COM', 'a5');
+    assert.equal(dmmOf(b.run(), dmm).shown, 1000);
+    set(b, 'contactResistance', 5);
+    const s = b.run();
+    assert.equal(dmmOf(s, dmm).shown, 1010);
+    assert.equal(s.verified, true);
+    // The picture's nets are still the ones that are reported.
+    assert.ok(Object.keys(s.netVoltage).length > 0);
+  });
+
+  it('refuses a setting that is not one, or a value it cannot have', () => {
+    const doc = createBench('d', 'T', NOW);
+    for (const edit of [
+      { type: 'setSetting', key: 'toleranceMode', value: 'wild' },
+      { type: 'setSetting', key: 'contactResistance', value: -1 },
+      { type: 'setSetting', key: 'contactResistance', value: 11 },
+      { type: 'setSetting', key: 'instrumentAccuracy', value: 'yes' },
+      { type: 'setSetting', key: 'damage', value: 1 },
+    ] as const)
+      assert.equal(applyEdit(doc, edit).error, 'bad-value', JSON.stringify(edit));
+  });
+});
+
+describe('the marker on numbers that did not verify', () => {
+  it('names the nets of an island that could not be solved, and none otherwise', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 5 });
+    b.part('inductor', 'e1', {});
+    b.part('inductor', 'd1', {});
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
+    assert.ok(b.run().unverifiedNets.length > 0);
+    assert.deepEqual(divider().b.run().unverifiedNets, []);
   });
 });

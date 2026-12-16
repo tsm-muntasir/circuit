@@ -942,6 +942,34 @@ export const en = {
     "Part of the circuit (group {island}) did not pass the solver's own checks ({failed}). Take its numbers as approximate.",
   'vlab.finding.notSettled':
     'The bench did not settle after {passes} attempts, so the numbers may be out of date.',
+
+  // Virtual Lab: protection, settings and short circuits
+  'vlab.param.protect': 'Overcurrent trip',
+  'vlab.param.tripped': 'Tripped',
+  'vlab.psu.protect': 'Overcurrent trip',
+  'vlab.psu.tripped':
+    'PROT: the overcurrent trip has switched the output off. Press Output to try again.',
+  'vlab.dmm.accuracy':
+    'Stated accuracy: ±(0.5 % of the reading + 2 counts). The display is the solved value.',
+  'vlab.dmm.accuracyApplied':
+    'The worst of the stated accuracy, ±(0.5 % + 2 counts), is added to the display.',
+  'vlab.log.tripped': 'The overcurrent trip of {ref} switched its output off at {limit} A.',
+  'vlab.nets.unverified': 'not verified',
+  'vlab.settings.title': 'Bench settings',
+  'vlab.settings.damage': 'Fuses can open',
+  'vlab.settings.accuracy': 'Show the worst the stated accuracy allows',
+  'vlab.settings.tolerance': 'Values of parts',
+  'vlab.settings.nominal': 'As marked',
+  'vlab.settings.sampled': 'Inside their tolerance (fixed by the seed of the bench)',
+  'vlab.settings.contact': 'Resistance of each contact in a hole',
+  'vlab.finding.tripped':
+    'The overcurrent trip of {ref} opened its output at its limit of {limit}.',
+  'vlab.finding.tripped.fix':
+    'Find what is drawing so much current. Then press Output on the supply.',
+  'vlab.finding.short':
+    '{ref} has only {ohms} across its output, so it is in a short circuit and is delivering {amps} at {volts}.',
+  'vlab.finding.short.fix':
+    'Remove the lead or the part that joins its two terminals, or put a load between them.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

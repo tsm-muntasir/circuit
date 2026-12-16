@@ -16,9 +16,22 @@ const MARK = '#cfd5dc';
 const LCD = '#a8b79a';
 const LCD_INK = '#2d3a2b';
 
-function Jack({ x, y, colour, label }: { x: number; y: number; colour: string; label: string }) {
+function Jack({
+  x,
+  y,
+  colour,
+  label,
+  name,
+}: {
+  x: number;
+  y: number;
+  colour: string;
+  label: string;
+  /** The name of the socket in the file, which a test can find it by. */
+  name: string;
+}) {
   return (
-    <g>
+    <g data-jack={name}>
       <circle cx={x} cy={y} r={4.2} fill={BEZEL} stroke="#777" strokeWidth={0.4} />
       <circle cx={x} cy={y} r={2.6} fill={colour} />
       <circle cx={x} cy={y} r={1} fill={BEZEL} />
@@ -117,6 +130,15 @@ function Segments({
   );
 }
 
+/** The mark on a display whose number did not pass the solver's own checks (docs/virtual-lab/04 section 8.1). */
+function Unverified({ x, y }: { x: number; y: number }) {
+  return (
+    <text x={x} y={y} fontSize={6} fontWeight="bold" fill="#e5534b" fontFamily="sans-serif">
+      !
+    </text>
+  );
+}
+
 function PowerSupply({ display }: { display?: PsuDisplay | undefined }) {
   const def = objectDef('psu')!;
   const lit = display?.powered === true;
@@ -143,6 +165,7 @@ function PowerSupply({ display }: { display?: PsuDisplay | undefined }) {
         text={display === undefined ? '-.---' : display.ampsText}
         dim={dim || display?.preset === true}
       />
+      {display?.unverified === true && <Unverified x={-98} y={-28} />}
       <text x={-104} y={-6} fontSize={4} fill={MARK} fontFamily="sans-serif">
         V
       </text>
@@ -178,9 +201,9 @@ function PowerSupply({ display }: { display?: PsuDisplay | undefined }) {
       <text x={13} y={25} fontSize={3} textAnchor="middle" fill={MARK} fontFamily="sans-serif">
         CC
       </text>
-      <Jack x={t('EARTH').x} y={t('EARTH').y} colour="#3f8f4f" label="GND" />
-      <Jack x={t('POS').x} y={t('POS').y} colour="#c0392b" label="+" />
-      <Jack x={t('NEG').x} y={t('NEG').y} colour="#202020" label="−" />
+      <Jack name="EARTH" x={t('EARTH').x} y={t('EARTH').y} colour="#3f8f4f" label="GND" />
+      <Jack name="POS" x={t('POS').x} y={t('POS').y} colour="#c0392b" label="+" />
+      <Jack name="NEG" x={t('NEG').x} y={t('NEG').y} colour="#202020" label="−" />
     </Frame>
   );
 }
@@ -236,6 +259,7 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
           •))
         </text>
       )}
+      {display?.unverified === true && <Unverified x={26} y={-47} />}
       {(display?.fuseMa === 'blown' || display?.fuseA === 'blown') && (
         <text x={-30} y={-60} fontSize={4} fill="#8a1c14" fontFamily="monospace">
           FUSE
@@ -274,10 +298,10 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
           </text>
         );
       })}
-      <Jack x={t('COM').x} y={t('COM').y} colour="#222" label="COM" />
-      <Jack x={t('VOHM').x} y={t('VOHM').y} colour="#c0392b" label="VΩ" />
-      <Jack x={t('MA').x} y={t('MA').y} colour="#c0392b" label="mA" />
-      <Jack x={t('10A').x} y={t('10A').y} colour="#c0392b" label="10A" />
+      <Jack name="COM" x={t('COM').x} y={t('COM').y} colour="#222" label="COM" />
+      <Jack name="VOHM" x={t('VOHM').x} y={t('VOHM').y} colour="#c0392b" label="VΩ" />
+      <Jack name="MA" x={t('MA').x} y={t('MA').y} colour="#c0392b" label="mA" />
+      <Jack name="10A" x={t('10A').x} y={t('10A').y} colour="#c0392b" label="10A" />
     </g>
   );
 }
@@ -334,9 +358,9 @@ function Oscilloscope() {
       <Knob x={120} y={-44} r={9} />
       <Knob x={52} y={-12} r={7} />
       <Knob x={86} y={-12} r={7} />
-      <Jack x={t('EXT').x} y={t('EXT').y} colour="#9aa0a8" label="EXT" />
-      <Jack x={t('CH1').x} y={t('CH1').y} colour="#e6d62a" label="CH1" />
-      <Jack x={t('CH2').x} y={t('CH2').y} colour="#35c0e6" label="CH2" />
+      <Jack name="EXT" x={t('EXT').x} y={t('EXT').y} colour="#9aa0a8" label="EXT" />
+      <Jack name="CH1" x={t('CH1').x} y={t('CH1').y} colour="#e6d62a" label="CH1" />
+      <Jack name="CH2" x={t('CH2').x} y={t('CH2').y} colour="#35c0e6" label="CH2" />
     </Frame>
   );
 }
@@ -374,8 +398,8 @@ function FunctionGenerator() {
       <Knob x={-70} y={30} r={9} />
       <Knob x={-30} y={30} r={7} />
       <Knob x={0} y={30} r={7} />
-      <Jack x={t('SYNC').x} y={t('SYNC').y} colour="#9aa0a8" label="SYNC" />
-      <Jack x={t('OUT').x} y={t('OUT').y} colour="#e6d62a" label="OUT" />
+      <Jack name="SYNC" x={t('SYNC').x} y={t('SYNC').y} colour="#9aa0a8" label="SYNC" />
+      <Jack name="OUT" x={t('OUT').x} y={t('OUT').y} colour="#e6d62a" label="OUT" />
     </Frame>
   );
 }

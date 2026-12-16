@@ -1,5 +1,5 @@
 import { CATALOGUE, holeWorld, parseSeatLabel, seatPoint, wirePolyline } from '@eee/lab-core';
-import type { BenchDocument, Edit } from '@eee/lab-core';
+import type { BenchDocument, DmmDisplay, Edit } from '@eee/lab-core';
 import type { LabSessionDetail, User } from '@eee/schemas';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -912,6 +912,95 @@ describe('the instruments', () => {
   });
 });
 
+describe('protection, settings and short circuits', () => {
+  const pick = (ref: string) => {
+    const target = doc().instruments.find((i) => i.ref === ref)!;
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: [{ kind: 'instrument', id: target.id }],
+        additive: false,
+      }),
+    );
+  };
+
+  it('the overcurrent trip switches the output off, says PROT, and pressing Output tries again', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('PSU1', 'currentLimit', 0.5);
+      setPanel('PSU1', 'protect', true);
+      resistor('e1', 1);
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+    });
+    expect(doc().instruments[0]!.panel).toMatchObject({ tripped: true, output: false });
+    pick('PSU1');
+    expect(
+      screen.getByText(/PROT: the overcurrent trip has switched the output off/),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('log', { name: 'Bench log' })).getByText(
+        'The overcurrent trip of PSU1 switched its output off at 0.5 A.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Output off' }));
+    // The cause is still there, so it trips again.
+    expect(doc().instruments[0]!.panel).toMatchObject({ tripped: true, output: false });
+    expect(state().log.filter((l) => l.key === 'vlab.log.tripped')).toHaveLength(2);
+  });
+
+  it('a short circuit is named in the Connections tab with its numbers', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'b1');
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
+    expect(screen.getByText(/PSU1 has only .* across its output/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Remove the lead or the part that joins its two terminals/),
+    ).toBeInTheDocument();
+  });
+
+  it('the settings of the bench are on the properties when nothing is selected', () => {
+    renderLab();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Fuses can open' }));
+    expect(doc().settings.damage).toBe(false);
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Show the worst the stated accuracy allows' }),
+    );
+    expect(doc().settings.instrumentAccuracy).toBe(true);
+    fireEvent.change(screen.getByLabelText('Values of parts'), { target: { value: 'sampled' } });
+    expect(doc().settings.toleranceMode).toBe('sampled');
+    const contact = screen.getByLabelText(/^Resistance of each contact/);
+    fireEvent.change(contact, { target: { value: '5' } });
+    fireEvent.blur(contact);
+    expect(doc().settings.contactResistance).toBe(5);
+    fireEvent.change(contact, { target: { value: '50' } });
+    fireEvent.blur(contact);
+    expect(
+      screen.getByText('That value is not allowed here.', { selector: '.invalid-feedback' }),
+    ).toBeInTheDocument();
+  });
+
+  it('with the stated accuracy applied the meter shows its worst case, and says so', () => {
+    renderLab();
+    act(() => {
+      divider();
+      put({ type: 'setSetting', key: 'instrumentAccuracy', value: true });
+    });
+    pick('DMM1');
+    expect(screen.getByText('4.81 V')).toBeInTheDocument();
+    expect(screen.getByText(/The worst of the stated accuracy/)).toBeInTheDocument();
+  });
+});
+
 describe('the drawings of the instruments and the leads', () => {
   it('the meter and the supply show on their displays what the solver gave them', () => {
     renderLab();
@@ -930,6 +1019,24 @@ describe('the drawings of the instruments and the leads', () => {
       </svg>,
     );
     expect(supply.container.textContent).toContain('10.00');
+  });
+
+  it('a display whose number did not verify carries a mark, and one that did not', () => {
+    renderLab();
+    act(() => divider());
+    const ok = state().solution!.displays[doc().instruments[1]!.id] as DmmDisplay;
+    const marked = render(
+      <svg>
+        <InstrumentArt type="dmm" display={{ ...ok, unverified: true }} />
+      </svg>,
+    );
+    expect(marked.container.textContent).toContain('!');
+    const clean = render(
+      <svg>
+        <InstrumentArt type="dmm" display={ok} />
+      </svg>,
+    );
+    expect(clean.container.textContent).not.toContain('!');
   });
 
   it('with nothing to show they show dashes, and an instrument with no model shows nothing it did not get', () => {

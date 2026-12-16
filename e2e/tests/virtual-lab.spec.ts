@@ -290,6 +290,44 @@ test('an ammeter across the supply blows its fuse, and the bench keeps the blown
   await expect(page.getByText(/The mA fuse of DMM1 is blown/)).toBeVisible();
 });
 
+test('a lead is drawn with the mouse from one socket to another, and the meter reads the supply', async ({
+  page,
+}) => {
+  await page.goto('/virtual-lab');
+  await expect(canvasOf(page)).toBeVisible();
+  // The supply and the meter side by side, with the supply on and set to 7.5 V.
+  await page.getByRole('button', { name: 'DC power supply', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel(/^X/).fill('-250');
+  await page.getByLabel(/^X/).press('Enter');
+  await page.getByRole('switch', { name: 'Power' }).check();
+  await page.getByLabel(/^Voltage/).fill('7.5');
+  await page.getByLabel(/^Voltage/).press('Enter');
+  await page.getByRole('button', { name: 'Output off' }).click();
+  await page.getByRole('button', { name: 'Digital multimeter', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel(/^X/).fill('100');
+  await page.getByLabel(/^X/).press('Enter');
+
+  // Two leads with the wire tool: the plus post to the VΩ socket, the minus post to COM.
+  await page.getByRole('button', { name: 'Wire (W)' }).click();
+  // The two instruments have a socket called POS or COM each, so they are found one in each instrument.
+  await page.locator('[data-object="instrument:i1"] [data-jack="POS"] circle').first().click({ force: true });
+  await page.locator('[data-object="instrument:i2"] [data-jack="VOHM"] circle').first().click({ force: true });
+  await page.locator('[data-object="instrument:i1"] [data-jack="NEG"] circle').first().click({ force: true });
+  await page.locator('[data-object="instrument:i2"] [data-jack="COM"] circle').first().click({ force: true });
+
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await expect(page.getByText('PSU1.POS → DMM1.VΩ')).toBeVisible();
+  await expect(page.getByText('PSU1.NEG → DMM1.COM')).toBeVisible();
+  await page.getByRole('tab', { name: 'Objects' }).click();
+  await page
+    .getByRole('table', { name: 'Objects on the bench' })
+    .getByRole('button', { name: 'DMM1' })
+    .click();
+  await expect(page.getByText('7.50 V', { exact: true })).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`${colorScheme} theme`, () => {
     test.use({ colorScheme });

@@ -18,6 +18,8 @@ export interface SimState {
   blown: ReadonlySet<string>;
   /** Supplies in constant-current mode. */
   limiting: ReadonlySet<string>;
+  /** Supplies whose overcurrent trip has switched the output off. */
+  tripped: ReadonlySet<string>;
   /** The range chosen by auto-range, by multimeter. It only goes up while settling. */
   range: ReadonlyMap<string, number>;
 }
@@ -64,6 +66,8 @@ export interface PsuWiring {
 
 export interface Compiled {
   elements: SimElement[];
+  /** The two terminals of each 9 V battery in the circuit, as nodes. */
+  batteries: Map<string, { ref: string; plus: string; minus: string }>;
   meters: Map<string, MeterWiring>;
   supplies: Map<string, PsuWiring>;
   /** Parts that are in the circuit but have no model yet. */
@@ -106,6 +110,22 @@ export function naturalCompare(a: string, b: string): number {
   return ka.length - kb.length;
 }
 
+/**
+ * The factor a part's value is multiplied by when the bench samples tolerances. It comes from the seed of the bench and
+ * the id of the part alone, so the same bench has the same parts on every run and in every browser, and a part keeps
+ * its value when another is added.
+ */
+export function toleranceFactor(seed: number, id: string, percent: number): number {
+  let h = 2166136261 ^ seed;
+  for (const ch of id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  // One step of mulberry32.
+  let t = (h + 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  const unit = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return 1 + (percent / 100) * (2 * unit - 1);
+}
+
 const resistor = (
   id: string,
   a: string,
@@ -130,6 +150,7 @@ export function compile(
   const plugged = (vertex: string): boolean => res.netOf.has(vertex);
   const elements: SimElement[] = [];
   const notModelled: PlacedPart[] = [];
+  const batteries: Compiled['batteries'] = new Map();
 
   for (const part of doc.parts) {
     const def = objectDef(part.type);
@@ -157,7 +178,13 @@ export function compile(
           id: part.ref,
           type: 'resistor',
           nodes,
-          params: { resistance: number('resistance', 1000) },
+          params: {
+            resistance:
+              number('resistance', 1000) *
+              (doc.settings.toleranceMode === 'sampled'
+                ? toleranceFactor(doc.seed, part.id, number('tolerance', 5))
+                : 1),
+          },
         });
         break;
       }
@@ -216,6 +243,7 @@ export function compile(
         const plus = node('+');
         const minus = node('-');
         const inner = `x:${part.ref}.int`;
+        batteries.set(part.id, { ref: part.ref, plus, minus });
         elements.push(
           {
             element: {
@@ -233,6 +261,23 @@ export function compile(
     }
   }
 
+  // A lead in a hole touches the strip through a contact. With a resistance set for contacts, it is one resistor each.
+  if (doc.settings.contactResistance > 0) {
+    for (const c of res.graph.contacts) {
+      const part = doc.parts.find((p) => p.id === c.partId);
+      if (part === undefined || !elements.some((e) => e.owner.id === part.id)) continue;
+      const lead = nodeOf(c.lead);
+      const strip = nodeOf(c.strip);
+      if (lead !== strip)
+        elements.push(
+          resistor(`${part.ref}.c${c.terminal}`, strip, lead, doc.settings.contactResistance, {
+            kind: 'part',
+            id: part.id,
+          }),
+        );
+    }
+  }
+
   const supplies = new Map<string, PsuWiring>();
   const meters = new Map<string, MeterWiring>();
   for (const instrument of doc.instruments) {
@@ -242,7 +287,7 @@ export function compile(
   }
 
   addTestSources(doc, state, elements, meters);
-  return { elements, meters, supplies, notModelled };
+  return { elements, batteries, meters, supplies, notModelled };
 }
 
 function compilePsu(
@@ -257,7 +302,7 @@ function compilePsu(
   const pos = nodeOf(jackVertex(instrument.id, 'POS'));
   const neg = nodeOf(jackVertex(instrument.id, 'NEG'));
   const internal = `x:${instrument.ref}.int`;
-  const active = panel.power && panel.output;
+  const active = panel.power && panel.output && !state.tripped.has(instrument.id);
   const limiting = state.limiting.has(instrument.id);
   const shorted = pos === neg;
   supplies.set(instrument.id, { pos, neg, internal, active, limiting, shorted });
@@ -448,6 +493,8 @@ export function splitIslands(elements: readonly Element[]): Island[] {
     groups.set(root, island);
   }
   for (const island of groups.values()) {
+    // The same bench is solved with its elements in the same order, however its parts were listed.
+    island.elements.sort((a, b) => naturalCompare(a.id, b.id));
     island.nodes = [...new Set(island.elements.flatMap((e) => Object.values(e.nodes)))].sort(
       naturalCompare,
     );

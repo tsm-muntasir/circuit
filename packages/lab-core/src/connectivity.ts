@@ -24,6 +24,16 @@ export interface Edge {
 export interface Graph {
   vertices: Set<string>;
   edges: Edge[];
+  /**
+   * The seatings of leads that were left out of the edges, when the graph was built with `separateLeads`: the lead and
+   * the strip it is in are then two conductors, with the contact between them still to be given a resistance.
+   */
+  contacts: { partId: string; terminal: string; lead: string; strip: string }[];
+}
+
+export interface GraphOptions {
+  /** Keep a lead and the strip it is in apart, for a bench whose contacts have a resistance. */
+  separateLeads?: boolean;
 }
 
 export const stripVertex = (boardId: string, strip: string): string => `strip:${boardId}/${strip}`;
@@ -63,9 +73,10 @@ function seatVertex(
 }
 
 /** The graph of a bench. Only what is seated appears in it: empty strips are not vertices. */
-export function buildGraph(doc: BenchDocument): Graph {
+export function buildGraph(doc: BenchDocument, options: GraphOptions = {}): Graph {
   const vertices = new Set<string>();
   const edges: Edge[] = [];
+  const contacts: Graph['contacts'] = [];
   const link = (a: string, b: string, kind: EdgeKind): void => {
     vertices.add(a);
     vertices.add(b);
@@ -80,12 +91,14 @@ export function buildGraph(doc: BenchDocument): Graph {
     if (model === undefined) continue;
     for (const [terminal, hole] of Object.entries(seating.holes)) {
       const strip = stripOf(model, hole);
-      if (strip !== undefined)
-        link(
-          terminalVertex(part.id, terminal),
-          stripVertex(seating.boardId, strip),
-          'lead-in-hole',
-        );
+      if (strip === undefined) continue;
+      const lead = terminalVertex(part.id, terminal);
+      const stripV = stripVertex(seating.boardId, strip);
+      if (options.separateLeads === true) {
+        vertices.add(lead);
+        vertices.add(stripV);
+        contacts.push({ partId: part.id, terminal, lead, strip: stripV });
+      } else link(lead, stripV, 'lead-in-hole');
     }
   }
 
@@ -109,7 +122,7 @@ export function buildGraph(doc: BenchDocument): Graph {
       if (jack.earth === true && vertices.has(vertex)) link(vertex, EARTH_VERTEX, 'earth');
     }
   }
-  return { vertices, edges };
+  return { vertices, edges, contacts };
 }
 
 /** Disjoint sets with path compression and union by size. */
@@ -166,8 +179,8 @@ export interface NetResolution {
   netOf: Map<string, string>;
 }
 
-export function resolveNets(doc: BenchDocument): NetResolution {
-  const graph = buildGraph(doc);
+export function resolveNets(doc: BenchDocument, options: GraphOptions = {}): NetResolution {
+  const graph = buildGraph(doc, options);
   const sets = new UnionFind();
   for (const v of graph.vertices) sets.add(v);
   for (const e of graph.edges) sets.union(e.a, e.b);

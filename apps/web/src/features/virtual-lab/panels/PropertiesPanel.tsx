@@ -23,6 +23,7 @@ import { useT } from '../../../i18n';
 import { BOARD_NAME, CHOICE_NAME, OBJECT_NAME, PARAM_NAME, WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
 import { NumberField, TextField } from './fields';
+import { BenchSettings } from './BenchSettings';
 import { InstrumentPanel } from './InstrumentPanel';
 
 function ParamField({ part, param }: { part: PlacedPart; param: ParamDef }) {
@@ -387,6 +388,7 @@ export function PropertiesPanel() {
             instruments: doc.instruments.length,
           })}
         </p>
+        <BenchSettings />
       </>
     );
   }

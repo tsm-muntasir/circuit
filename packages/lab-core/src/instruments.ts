@@ -30,6 +30,9 @@ export interface Range {
 
 const range = (fullScale: number, step: number): Range => ({ fullScale, step });
 
+/** The stated accuracy of the multimeter, ±(percent of reading + counts), as a display limit (docs/virtual-lab/03 section 2.2). */
+export const DMM_ACCURACY = { percent: 0.5, counts: 2 } as const;
+
 export const DMM_MODEL = {
   voltageRanges: [
     range(0.4, 1e-4),
@@ -74,6 +77,9 @@ export type Fuse = 'fuseMa' | 'fuseA';
 export interface PsuPanel {
   power: boolean;
   output: boolean;
+  /** The overcurrent trip: at its limit the supply switches its output off and shows PROT. */
+  protect: boolean;
+  tripped: boolean;
   voltage: number;
   currentLimit: number;
 }
@@ -103,6 +109,8 @@ export function psuPanel(instrument: PlacedInstrument): PsuPanel {
   return {
     power: valueOf(instrument, 'power', false),
     output: valueOf(instrument, 'output', false),
+    protect: valueOf(instrument, 'protect', false),
+    tripped: valueOf(instrument, 'tripped', false),
     voltage: valueOf(instrument, 'voltage', 5),
     currentLimit: valueOf(instrument, 'currentLimit', 1),
   };

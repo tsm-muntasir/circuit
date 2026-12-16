@@ -41,8 +41,9 @@ function useSet(instrument: PlacedInstrument) {
 }
 
 function Readout({ children }: { children: string }) {
+  const solving = useBenchStore((s) => s.solving);
   return (
-    <p className="vlab-readout mono mb-2" role="status" aria-live="polite">
+    <p className="vlab-readout mono mb-2" role="status" aria-live="polite" aria-busy={solving}>
       {children}
     </p>
   );
@@ -58,6 +59,7 @@ function PsuControls({ instrument }: { instrument: PlacedInstrument }) {
 
   let line: string;
   if (!panel.power) line = t('vlab.psu.off');
+  else if (display?.tripped === true) line = t('vlab.psu.tripped');
   else if (display === undefined) line = '';
   else if (display.failed) line = t('vlab.psu.failed');
   else if (display.mode === 'off')
@@ -89,10 +91,26 @@ function PsuControls({ instrument }: { instrument: PlacedInstrument }) {
           type="button"
           className={`btn btn-sm ${panel.output ? 'btn-danger' : 'btn-outline-secondary'}`}
           aria-pressed={panel.output}
-          onClick={() => set('output', !panel.output)}
+          onClick={() => {
+            // Pressing the button again after a trip is the way to try the output once more.
+            if (panel.tripped) set('tripped', false);
+            set('output', !panel.output);
+          }}
         >
           {panel.output ? t('vlab.psu.outputOn') : t('vlab.psu.outputOff')}
         </button>
+      </div>
+      <div className="form-check mb-2">
+        <input
+          id={`${id}-protect`}
+          type="checkbox"
+          className="form-check-input"
+          checked={panel.protect}
+          onChange={(event) => set('protect', event.target.checked)}
+        />
+        <label className="form-check-label" htmlFor={`${id}-protect`}>
+          {t('vlab.psu.protect')}
+        </label>
       </div>
       <NumberField
         label={t('vlab.param.voltage')}
@@ -129,6 +147,7 @@ function DmmControls({ instrument }: { instrument: PlacedInstrument }) {
     DmmDisplay | undefined;
   const id = useId();
   const ranges = rangesOf(panel.mode);
+  const solving = useBenchStore((s) => s.solving);
 
   const lines: string[] = [];
   if (display === undefined || display.state === 'off') lines.push(t('vlab.dmm.off'));
@@ -151,6 +170,8 @@ function DmmControls({ instrument }: { instrument: PlacedInstrument }) {
     if (display.beep) lines.push(t('vlab.dmm.beep'));
   } else if (display.state === 'overload') lines.push(t('vlab.dmm.overload'));
   else lines.push(`---- ${t(REASON_KEY[display.reason ?? 'failed'])}`);
+  if (display !== undefined && display.state !== 'off' && panel.mode !== 'cont')
+    lines.push(display.accuracyApplied ? t('vlab.dmm.accuracyApplied') : t('vlab.dmm.accuracy'));
   if (display?.unverified === true) lines.push(t('vlab.sim.unverified'));
 
   return (
@@ -196,7 +217,7 @@ function DmmControls({ instrument }: { instrument: PlacedInstrument }) {
           </select>
         </div>
       )}
-      <div className="vlab-readout mono mb-2" role="status" aria-live="polite">
+      <div className="vlab-readout mono mb-2" role="status" aria-live="polite" aria-busy={solving}>
         {lines.map((line, i) => (
           <div key={i} className={i === 0 ? 'vlab-readout__value' : 'small'}>
             {line}

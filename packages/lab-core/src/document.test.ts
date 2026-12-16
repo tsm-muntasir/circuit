@@ -379,6 +379,8 @@ describe('leads from the instruments', () => {
     assert.deepEqual(doc.instruments[0]!.panel, {
       power: false,
       output: false,
+      protect: false,
+      tripped: false,
       voltage: 5,
       currentLimit: 1,
     });
