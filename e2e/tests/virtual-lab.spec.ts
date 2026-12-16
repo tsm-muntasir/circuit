@@ -312,10 +312,22 @@ test('a lead is drawn with the mouse from one socket to another, and the meter r
   // Two leads with the wire tool: the plus post to the VΩ socket, the minus post to COM.
   await page.getByRole('button', { name: 'Wire (W)' }).click();
   // The two instruments have a socket called POS or COM each, so they are found one in each instrument.
-  await page.locator('[data-object="instrument:i1"] [data-jack="POS"] circle').first().click({ force: true });
-  await page.locator('[data-object="instrument:i2"] [data-jack="VOHM"] circle').first().click({ force: true });
-  await page.locator('[data-object="instrument:i1"] [data-jack="NEG"] circle').first().click({ force: true });
-  await page.locator('[data-object="instrument:i2"] [data-jack="COM"] circle').first().click({ force: true });
+  await page
+    .locator('[data-object="instrument:i1"] [data-jack="POS"] circle')
+    .first()
+    .click({ force: true });
+  await page
+    .locator('[data-object="instrument:i2"] [data-jack="VOHM"] circle')
+    .first()
+    .click({ force: true });
+  await page
+    .locator('[data-object="instrument:i1"] [data-jack="NEG"] circle')
+    .first()
+    .click({ force: true });
+  await page
+    .locator('[data-object="instrument:i2"] [data-jack="COM"] circle')
+    .first()
+    .click({ force: true });
 
   await page.getByRole('tab', { name: 'Connections' }).click();
   await expect(page.getByText('PSU1.POS → DMM1.VΩ')).toBeVisible();
