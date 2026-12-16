@@ -124,6 +124,9 @@ importers:
       '@eee/lab-core':
         specifier: workspace:*
         version: link:../../packages/lab-core
+      '@eee/lab-experiments':
+        specifier: workspace:*
+        version: link:../../packages/lab-experiments
       '@eee/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -206,6 +209,9 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.10.0
         version: 4.14.1(playwright-core@1.66.0)
+      '@eee/lab-experiments':
+        specifier: workspace:*
+        version: link:../packages/lab-experiments
       '@playwright/test':
         specifier: ^1.49.0
         version: 1.66.0
@@ -247,6 +253,19 @@ importers:
       '@eee/circuit-engine':
         specifier: workspace:*
         version: link:../circuit-engine
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+
+  packages/lab-experiments:
+    dependencies:
+      '@eee/circuit-engine':
+        specifier: workspace:*
+        version: link:../circuit-engine
+      '@eee/lab-core':
+        specifier: workspace:*
+        version: link:../lab-core
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
