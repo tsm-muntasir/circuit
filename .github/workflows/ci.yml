@@ -139,7 +139,7 @@ jobs:
 
       - name: Install the browser test tools
         run: |
-          pnpm install --frozen-lockfile --filter @eee/e2e
+          pnpm install --frozen-lockfile --filter "@eee/e2e..."
           pnpm --filter @eee/e2e exec playwright install --with-deps chromium firefox webkit
 
       - name: Browser tests (Playwright and axe)

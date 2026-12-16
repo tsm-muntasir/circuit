@@ -201,10 +201,8 @@ describe('the experiment beside the bench', () => {
     expect(screen.getByText('Every step is done and every reading is taken.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Observations' }));
     const table = screen.getByRole('table', { name: 'Voltage, current and resistance' });
-    // R = V / I, from the readings: 1 kΩ and the ammeter's 1 Ω.
-    expect(
-      within(table).getAllByText(/^1\.00\d kΩ$|^999\.\d Ω$|^1000 Ω$|^1\.00 kΩ$/).length,
-    ).toBeGreaterThanOrEqual(3);
+    // R = V / I, from the readings that were displayed: 1 kΩ in each row, to the digits of the table.
+    expect(within(table).getAllByText('1 kΩ')).toHaveLength(3);
   });
 
   it('leaves the experiment after asking, and keeps what is on the bench', () => {
