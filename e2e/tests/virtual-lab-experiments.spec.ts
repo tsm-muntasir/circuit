@@ -64,11 +64,7 @@ for (const experiment of EXPERIMENTS) {
       const table = page.getByRole('table', { name: spec.title });
       await expect(table).toBeVisible();
       for (const row of spec.rows)
-        await expect(
-          table.getByRole('row', {
-            name: new RegExp(`^${row.label.replace(/[()+.*?^$|\\[\]]/g, '\\$&')}`),
-          }),
-        ).toBeVisible();
+        await expect(table.getByRole('rowheader', { name: row.label, exact: true })).toBeVisible();
     }
     await expect(page.getByText('Outside the tolerance of the reading.')).toHaveCount(0);
 
