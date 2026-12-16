@@ -239,6 +239,7 @@ export function ConnectionsPanel() {
   const [message, setMessage] = useState('');
 
   const solution = useBenchStore((s) => s.solution);
+  const solvedBy = useBenchStore((s) => s.solvedBy);
   const nets = useMemo(() => resolveNets(doc), [doc]);
   const findings = useMemo(
     () => [...structuralFindings(doc, nets), ...(solution?.findings ?? [])],
@@ -341,6 +342,9 @@ export function ConnectionsPanel() {
         </div>
         <div className="col-12 col-xl-6">
           <h3 className="h6">{t('vlab.nets.title')}</h3>
+          <p className="small text-secondary mb-1" data-solved-by={solvedBy}>
+            {t(solvedBy === 'worker' ? 'vlab.nets.solvedWorker' : 'vlab.nets.solvedPage')}
+          </p>
           {shown.length === 0 ? (
             <p className="small mb-0">{t('vlab.nets.none')}</p>
           ) : (

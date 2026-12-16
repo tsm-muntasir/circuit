@@ -45,6 +45,7 @@ describe('the solver client', () => {
     expect(worker.sent).toEqual([{ id: 1, name: 'a' }]);
     worker.reply(1, 3);
     await expect(answer).resolves.toEqual(solution(3));
+    expect(solver.lastBy).toBe('worker');
   });
 
   it('a newer request overtakes an older one, whose reply is thrown away', async () => {
@@ -90,6 +91,7 @@ describe('the solver client', () => {
     const answer = solver.request(doc('a'));
     vi.advanceTimersByTime(1001);
     await expect(answer).resolves.toEqual(solution(42));
+    expect(solver.lastBy).toBe('page');
     expect(worker.terminated).toBe(true);
     // From then on it does not try a worker again.
     await expect(solver.request(doc('b'))).resolves.toEqual(solution(42));

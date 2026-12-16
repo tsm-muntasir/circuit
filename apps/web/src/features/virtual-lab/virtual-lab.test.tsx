@@ -877,6 +877,8 @@ describe('the instruments', () => {
     act(() => divider());
     fireEvent.click(screen.getByRole('tab', { name: 'Connections' }));
     expect(screen.getAllByText(/reference, 0 V/).length).toBeGreaterThan(0);
+    // There is no Worker in the test browser, so it is calculated on the page, and it says so.
+    expect(screen.getByText('Calculated on this page.')).toBeInTheDocument();
     expect(screen.getAllByText(/\b10(\.0+)? V/).length).toBeGreaterThan(0);
   });
 

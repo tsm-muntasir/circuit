@@ -170,13 +170,69 @@ Also tested: the 400 mV range loads with 1 GΩ and the others with 10 MΩ; fixed
 
 ### Known limits
 
-- The AC functions of the meter, the diode test, "apply stated accuracy" and the analog meter (4b) are not built. The selector offers off, DC volts, DC milliamps, DC amps, resistance and continuity.
-- The supply has no overcurrent trip (`PROT`, `PSU_PROTECTION_TRIPPED`). Contact resistance and sampled tolerances are in the file and not yet applied.
+- The AC functions of the meter, the diode test and the analog meter (4b) are not built. The AC functions need the waveform sources of Phase 7, the diode test the nonlinear solver of Phase 8. The selector offers off, DC volts, DC milliamps, DC amps, resistance and continuity.
 - The scope and the function generator are still mock-ups: they have sockets and show no readings.
 - LEDs, the transistor, the ICs and the push button have no model: the calculation leaves them out and says so for each. The part models arrive in Phase 8.
-- The browser tests build the bench through the controls and the Connections form. Drawing a lead with the pointer from a socket is tested in the page tests (simulated pointer events), not in a real browser.
-- The solve runs on the main thread. It was not timed on a big bench in this phase.
 
-### Phase 5 starts with
+### Phase 4, completed after the first report
 
-The solve in a worker with a generation counter and cancellation, results cached by the connectivity key, the verification marker and failing check shown for every reading, the property test (KCL and power balance on random benches against the engine), the reference netlist for expected values, and the mistake rules that need it (`OPEN_CIRCUIT`, `SHORT_CIRCUIT`, `NO_GROUND`).
+The first report listed what was left. These are now built:
+
+- **The overcurrent trip of the supply** (`PSU_PROTECTION_TRIPPED`). With the trip on, a supply that would pass its limit switches its output off instead, the display says PROT, and pressing Output tries again. The trip is written into the bench like a blown fuse, with no step of its own in the history.
+- **"Show the worst the stated accuracy allows"**, as a bench setting. The meter then adds ±(0.5 % of the reading + 2 counts) in the direction that makes the number larger, the same every time, and keeps the solved value. The data panel of the meter states the accuracy either way.
+- **The bench settings** are on the properties panel when nothing is selected: fuses can open (with it off a meter just shows OL over its range), accuracy, values of parts (as marked, or inside their tolerance), and the resistance of a contact.
+- **Drawing a lead with the mouse from a socket** has a browser test now (Chromium, Firefox, WebKit): the supply to the meter, then the reading 7.50 V.
+- **Timing.** A random bench settles in a median of 0.56 ms and at worst 1.2 ms on the CI runner (60 benches of 3 to 10 parts, up to two supplies and two meters, 4 to 17 leads and wires).
+
+Still not built from `03`: the AC functions and the diode test (they wait for Phases 7 and 8), the analog meter (4b), and the scope and generator (Phase 7).
+
+## Phase 5: the bench solved in a worker, with its checks. Built, CI green (`verify` and `docker`).
+
+### What was built
+
+| Part               | Where                                                    | What it does                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Solver worker      | `apps/web/.../state/solver.worker.ts`, `solverClient.ts` | The bench is settled in a Web Worker. The latest request wins and an answer to an older one is thrown away. A request that has been running over 200 ms when a newer one arrives is cancelled for real, by stopping the worker. A worker that fails or does not answer in 20 s is stopped and the bench is solved on the page instead, so it never has no numbers. |
+| Results cached     | `benchStore.ts`                                          | By the electrical key of the bench (what is seated, values, settings, fuses, not where things are drawn). Undo, redo and moving things do not solve again. The last 40 are kept.                                                                                                                                                                                   |
+| Verification marks | `simulate.ts`, instrument art, readouts, Connections tab | A reading from an island that did not pass the engine's own checks, or could not be solved, carries a red ! on the display, the words "Not verified" in the readout, and "not verified" beside its groups in the Connections tab. The failing checks are named in a finding.                                                                                       |
+| Contact resistance | `netlist.ts`, `connectivity.ts`                          | With a resistance set, each lead of a part in a hole has a resistor of that size between it and its strip.                                                                                                                                                                                                                                                         |
+| Sampled tolerances | `netlist.ts`                                             | A part takes a value inside its tolerance from the seed of the bench and its own id, the same on every run and in every browser.                                                                                                                                                                                                                                   |
+| Short circuits     | `simulate.ts`                                            | `SHORT_CIRCUIT` for a supply or a battery with less than 1 Ω across its output, or with its terminals on one conductor.                                                                                                                                                                                                                                            |
+| Property test      | `simulate.property.test.ts`                              | Random benches checked against Kirchhoff's current law and the balance of power, worked out again from the node voltages and the element definitions, not from the solver's report. Also: the same answer twice, and the same answer with the parts, wires and instruments listed in another order.                                                                |
+
+### Acceptance criteria for Phase 5
+
+| Criterion                                               | Result                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The bench to netlist compile is covered by tests        | Met. The nine AT-I cases and the others in `simulate.test.ts` (56 tests), and the random benches.                                                                                                                                                                                                                                                                                                                                 |
+| A worker solves, and a newer request cancels an older   | Met in unit tests with a worker that is made for the test: overtaking, a worker stopped when overdue, a timeout, a worker that fails, a worker that cannot be made. A browser test on Chromium, Firefox and WebKit checks that the bench really is calculated in a worker (the Connections tab says where it was calculated). A real worker was not made to run long, so the 200 ms cancellation has not been seen on a real one. |
+| Readings come from results                              | Met. Every number on a display is read from one of the solutions. There is no other path.                                                                                                                                                                                                                                                                                                                                         |
+| The verification mark is shown                          | Met in tests that give a display the mark and one without. A bench that does not verify is hard to build on purpose, so the mark is shown for real only on the benches the property test finds (about one island in a hundred of the random ones mixes a 0.01 Ω supply with megohm loads).                                                                                                                                        |
+| KCL and power balance on random benches (property test) | Met. 300 benches in CI: 1352 islands solved, worst KCL imbalance 9.2e-11 and worst power imbalance 9.2e-11, relative, against a bound of 1e-5. 5000 benches were run locally with the worst at 9.2e-8. The test does not check that the netlist means what the bench shows: that is what the AT-I cases do.                                                                                                                       |
+
+### Tests, at this commit
+
+| Package         | Tests                                                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lab-core`      | 257 (99% of lines, 94% of branches, 97% of functions)                                                                                                    |
+| `schemas`       | 71                                                                                                                                                       |
+| `api`           | 324 (unchanged)                                                                                                                                          |
+| `web`           | 505                                                                                                                                                      |
+| browser         | 176 passed on Chromium, Firefox and WebKit, with mobile (one WebKit axe test on the registration page passed on its retry; it is not a Virtual Lab test) |
+| bench, 30 wires | panning 212 frames, zooming 105, median 16.7 ms, none over 34 ms                                                                                         |
+
+### Where this differs from the specification, and why
+
+1. **The reference netlist and the expected values are left to Phase 6.** They exist for experiments (`04` section 8.3), and there are none yet. For the same reason the rules that compare with an experiment's reference (`OPEN_CIRCUIT`, `NO_GROUND`, `UNEXPECTED_CONNECTION`, `MISSING_CONNECTION`) wait for it. `SHORT_CIRCUIT` does not need a reference and is built.
+2. **The solver is asked at most once per electrical change, with no 30 ms debounce.** A solve takes under a millisecond for the benches tried, and the latest-wins rule already drops what is overtaken. A debounce would only add delay.
+3. **Contact resistance applies to the leads of parts in holes.** The pins of wires and the plugs of leads are ideal.
+4. **The engine is asked in a fixed order.** The elements of an island are sorted by name before the solve. The engine's check of Kirchhoff's current law is strict enough that two orders of the same elements could verify differently on an ill-conditioned island, and the property test found one.
+
+### Known limits
+
+- About one island in a hundred of the random benches does not verify, because they mix 0.01 Ω with megohms or 0.05 Ω contacts with kilohms. Their numbers are marked, and are right to a few digits.
+- The first report said a worker was to cancel a long solve. Solves here take under a millisecond, so the cancel is a safeguard for much bigger benches than the ones built so far, and untested on a real long solve.
+
+### Phase 6 starts with
+
+The experiments: the reference netlist and expected values for each, the observation table filled from readings, the reports, and the mistake rules that compare a student's circuit with the reference.

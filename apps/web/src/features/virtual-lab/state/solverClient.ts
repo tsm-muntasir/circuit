@@ -19,6 +19,8 @@ export interface SolverWorkerLike {
 export interface Solver {
   /** Whether answers come later. Without a worker the answer is the return value, so a caller can use it at once. */
   readonly async: boolean;
+  /** Where the answer that was given last was worked out. */
+  readonly lastBy: 'worker' | 'page';
   solveNow: (doc: BenchDocument) => BenchSolution;
   request: (doc: BenchDocument) => Promise<BenchSolution>;
   dispose: () => void;
@@ -58,6 +60,7 @@ export function createSolver(options: SolverOptions = {}): Solver {
 
   let worker: SolverWorkerLike | undefined;
   let usable = true;
+  let lastBy: 'worker' | 'page' = 'page';
   let nextId = 1;
   const pending = new Map<
     number,
@@ -82,6 +85,7 @@ export function createSolver(options: SolverOptions = {}): Solver {
     for (const [id, entry] of [...pending]) {
       clearTimeout(entry.timer);
       pending.delete(id);
+      lastBy = 'page';
       try {
         entry.resolve(solve(entry.doc));
       } catch (error) {
@@ -107,8 +111,11 @@ export function createSolver(options: SolverOptions = {}): Solver {
       if (entry === undefined) return;
       clearTimeout(entry.timer);
       pending.delete(event.data.id);
-      if (event.data.ok) entry.resolve(event.data.solution);
-      else {
+      if (event.data.ok) {
+        lastBy = 'worker';
+        entry.resolve(event.data.solution);
+      } else {
+        lastBy = 'page';
         try {
           entry.resolve(solve(entry.doc));
         } catch (error) {
@@ -124,10 +131,19 @@ export function createSolver(options: SolverOptions = {}): Solver {
 
   return {
     async: probe,
-    solveNow: (doc) => solve(doc),
+    get lastBy() {
+      return lastBy;
+    },
+    solveNow: (doc) => {
+      lastBy = 'page';
+      return solve(doc);
+    },
     request: (doc) => {
       worker ??= start();
-      if (worker === undefined) return Promise.resolve().then(() => solve(doc));
+      if (worker === undefined) {
+        lastBy = 'page';
+        return Promise.resolve().then(() => solve(doc));
+      }
       const id = nextId++;
       // Everything older is overtaken. If one of them has been running a long time, the worker is stopped, which is the
       // only way to cancel work that is already running, and the new request goes to a fresh one.

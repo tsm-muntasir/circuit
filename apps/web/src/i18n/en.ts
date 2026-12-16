@@ -970,6 +970,10 @@ export const en = {
     '{ref} has only {ohms} across its output, so it is in a short circuit and is delivering {amps} at {volts}.',
   'vlab.finding.short.fix':
     'Remove the lead or the part that joins its two terminals, or put a load between them.',
+
+  // Virtual Lab: where it was solved
+  'vlab.nets.solvedWorker': 'Calculated in a worker, off the page.',
+  'vlab.nets.solvedPage': 'Calculated on this page.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

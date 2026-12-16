@@ -331,6 +331,8 @@ test('a lead is drawn with the mouse from one socket to another, and the meter r
 
   await page.getByRole('tab', { name: 'Connections' }).click();
   await expect(page.getByText('PSU1.POS → DMM1.VΩ')).toBeVisible();
+  // The browser has a worker, and the bench is calculated in it.
+  await expect(page.getByText('Calculated in a worker, off the page.')).toBeVisible();
   await expect(page.getByText('PSU1.NEG → DMM1.COM')).toBeVisible();
   await page.getByRole('tab', { name: 'Objects' }).click();
   await page

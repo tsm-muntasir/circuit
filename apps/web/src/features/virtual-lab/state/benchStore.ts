@@ -75,6 +75,8 @@ interface BenchState {
   solution: BenchSolution | null;
   /** Whether a newer solution is being worked out, so what is shown may be of the bench a moment ago. */
   solving: boolean;
+  /** Where the solution on show was worked out: in the worker, or on the page where there is none or it failed. */
+  solvedBy: 'worker' | 'page';
 
   send: (event: UiEvent) => void;
   edit: (edit: Edit, options?: { group?: string; select?: boolean }) => EditError | undefined;
@@ -150,6 +152,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
     started: false,
     solution: null,
     solving: false,
+    solvedBy: 'page',
 
     send: (event) => {
       const { ui, history, canvas } = get();
@@ -386,7 +389,7 @@ function remember(key: string, solution: BenchSolution): void {
 }
 
 /** Takes a solution for the bench with this key, if the bench is still the one it was made for. */
-function adopt(key: string, solution: BenchSolution): void {
+function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): void {
   const state = useBenchStore.getState();
   const doc = state.history.present;
   if (electricalKey(doc) !== key) return;
@@ -394,7 +397,7 @@ function adopt(key: string, solution: BenchSolution): void {
   const damaged = withDamage(doc, solution.damage, solution.trips);
   if (damaged === doc) {
     solvedKey = key;
-    useBenchStore.setState({ solution, solving: false });
+    useBenchStore.setState({ solution, solving: false, ...(by !== undefined && { solvedBy: by }) });
     return;
   }
   const kept = { ...solution, damage: [], trips: [] };
@@ -405,6 +408,7 @@ function adopt(key: string, solution: BenchSolution): void {
     history: { ...state.history, present: damaged },
     solution: kept,
     solving: false,
+    ...(by !== undefined && { solvedBy: by }),
     localDirty: true,
     log: [
       ...state.log,
@@ -441,7 +445,7 @@ useBenchStore.subscribe((state, previous) => {
     return;
   }
   if (!solver.async) {
-    adopt(key, solver.solveNow(doc));
+    adopt(key, solver.solveNow(doc), 'page');
     return;
   }
   generation += 1;
@@ -450,12 +454,12 @@ useBenchStore.subscribe((state, previous) => {
   solver
     .request(doc)
     .then((solution) => {
-      if (mine === generation) adopt(key, solution);
+      if (mine === generation) adopt(key, solution, solver.lastBy);
     })
     .catch((error: unknown) => {
       // An overtaken request is not a failure. Anything else is solved here, so the bench is never left without numbers.
       if (error instanceof Cancelled || mine !== generation) return;
-      adopt(key, solver.solveNow(doc));
+      adopt(key, solver.solveNow(doc), 'page');
     });
 });
 adopt(
