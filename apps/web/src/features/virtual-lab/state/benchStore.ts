@@ -19,6 +19,7 @@ import {
   seatLabel,
   undo,
   withDamage,
+  withMistakes,
   zoomAround,
 } from '@eee/lab-core';
 import type {
@@ -117,6 +118,7 @@ export const ERROR_KEY: Record<EditError, MessageKey> = {
   'cannot-seat': 'vlab.error.cannotSeat',
   'not-seatable': 'vlab.error.notSeatable',
   'board-in-use': 'vlab.error.boardInUse',
+  submitted: 'vlab.error.submitted',
 };
 
 export function newId(): string {
@@ -440,7 +442,11 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
           { group: `panel:${id}:run` },
         );
   };
-  const damaged = withDamage(doc, solution.damage, solution.trips, solution.partDamage);
+  // In assessment mode the mistakes the bench shows are noted in it as it is solved, once each.
+  const damaged = withMistakes(
+    withDamage(doc, solution.damage, solution.trips, solution.partDamage),
+    solution.findings,
+  );
   if (damaged === doc) {
     solvedKey = key;
     useBenchStore.setState({

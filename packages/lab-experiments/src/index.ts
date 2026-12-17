@@ -6,5 +6,7 @@ export * from './compare.ts';
 export * from './progress.ts';
 export * from './table.ts';
 export * from './report.ts';
+export * from './assess.ts';
+export * from './pdf.ts';
 export * from './script.ts';
 export { EXPERIMENTS, findExperiment } from './registry.ts';

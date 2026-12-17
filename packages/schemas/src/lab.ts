@@ -4,6 +4,7 @@ import {
   MAX_ANSWER_LENGTH,
   MAX_BOARDS,
   MAX_CONCLUSION_LENGTH,
+  MAX_MISTAKES,
   MAX_INSTRUMENTS,
   MAX_NAME_LENGTH,
   MAX_OBSERVATIONS,
@@ -98,6 +99,18 @@ const experiment = z.object({
   records: z.array(observation).max(MAX_OBSERVATIONS),
   answers: z.record(id, z.string().max(MAX_ANSWER_LENGTH)),
   conclusion: z.string().max(MAX_CONCLUSION_LENGTH),
+  mistakes: z
+    .record(z.string().min(1).max(120), z.number().int().min(1).max(1000))
+    .refine((m) => Object.keys(m).length <= MAX_MISTAKES, 'Too many mistakes noted.')
+    .optional(),
+  submission: z
+    .object({
+      at: z.string().max(40),
+      score: z.number().finite().min(0),
+      max: z.number().finite().positive(),
+    })
+    .refine((s) => s.score <= s.max, 'The score is above the most there is.')
+    .optional(),
 });
 
 const settings = z.object({

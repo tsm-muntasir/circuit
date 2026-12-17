@@ -131,7 +131,23 @@ export interface ExperimentState {
   /** The answers to the questions, by question id. */
   answers: Record<string, string>;
   conclusion: string;
+  /**
+   * The mistakes the bench showed while it was in assessment mode, each noted once (`code:objects`). They are noted by the
+   * application as the bench is solved, not by an edit of the student's, and they are what the assessment counts.
+   */
+  mistakes?: Record<string, number>;
+  /** The result of handing the experiment in. The bench cannot be changed after it. */
+  submission?: Submission;
 }
+
+export interface Submission {
+  /** When it was handed in. */
+  at: string;
+  score: number;
+  max: number;
+}
+
+export const MAX_MISTAKES = 100;
 
 export const MAX_OBSERVATIONS = 200;
 export const MAX_ANSWERS = 50;
@@ -328,9 +344,10 @@ export type Edit =
   | { type: 'setWireColour'; id: string; colour: WireColour }
   | {
       type: 'setSetting';
-      key: 'toleranceMode' | 'contactResistance' | 'instrumentAccuracy' | 'damage';
+      key: 'toleranceMode' | 'contactResistance' | 'instrumentAccuracy' | 'damage' | 'mode';
       value: unknown;
     }
+  | { type: 'submit'; at: string; score: number; max: number }
   | { type: 'setExperiment'; slug: string | null }
   | { type: 'record'; observation: Observation }
   | { type: 'clearRecord'; task: string }
@@ -341,6 +358,7 @@ export type Edit =
 
 /** Why an edit was refused. The UI turns each into a sentence from the message catalogue. */
 export type EditError =
+  | 'submitted'
   | 'unknown-type'
   | 'unknown-object'
   | 'too-many-parts'
@@ -536,6 +554,14 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
     created,
     ...(notices.length > 0 && { notices }),
   });
+  // An experiment that has been handed in is the record of what was done, so it is not changed.
+  if (
+    doc.experiment?.submission !== undefined &&
+    edit.type !== 'setExperiment' &&
+    edit.type !== 'reset' &&
+    edit.type !== 'rename'
+  )
+    return refuse(doc, 'submitted');
 
   switch (edit.type) {
     case 'add': {
@@ -924,6 +950,8 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         value <= 10
       )
         return done({ ...doc, settings: { ...doc.settings, contactResistance: value } });
+      if (key === 'mode' && (value === 'learning' || value === 'assessment'))
+        return done({ ...doc, settings: { ...doc.settings, mode: value } });
       if ((key === 'instrumentAccuracy' || key === 'damage') && typeof value === 'boolean')
         return done({ ...doc, settings: { ...doc.settings, [key]: value } });
       return refuse(doc, 'bad-value');
@@ -941,6 +969,26 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         ...doc,
         meta: { ...doc.meta, experiment: edit.slug },
         experiment: { slug: edit.slug, records: [], answers: {}, conclusion: '' },
+      });
+    }
+
+    case 'submit': {
+      if (
+        doc.experiment === undefined ||
+        !Number.isFinite(edit.score) ||
+        !Number.isFinite(edit.max) ||
+        edit.max <= 0 ||
+        edit.score < 0 ||
+        edit.score > edit.max ||
+        edit.at.length > 40
+      )
+        return refuse(doc, 'bad-value');
+      return done({
+        ...doc,
+        experiment: {
+          ...doc.experiment,
+          submission: { at: edit.at, score: edit.score, max: edit.max },
+        },
       });
     }
 

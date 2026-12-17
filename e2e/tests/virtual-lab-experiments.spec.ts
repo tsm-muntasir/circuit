@@ -102,3 +102,32 @@ test('the bench of an experiment passes axe in both themes, with the experiment 
     }
   }
 });
+
+test('an experiment is done in assessment mode: no hints or checks, then handed in, with the marks and the bench locked', async ({
+  page,
+}) => {
+  const experiment = EXPERIMENTS[0]!;
+  await page.goto(`/virtual-lab/experiments/${experiment.slug}`);
+  await page.getByRole('button', { name: 'Start the experiment' }).click();
+  await page.getByLabel('Mode').selectOption('assessment');
+  await expect(page.getByText(/the checks are not shown until/)).toBeVisible();
+  for (const step of experiment.solution) await playStep(page, experiment, step);
+  // Nothing says the steps are done, or the circuit is right.
+  await expect(page.getByText('Every step is done and every reading is taken.')).toHaveCount(0);
+  await expect(page.getByText('The circuit joins up as the experiment says.')).toHaveCount(0);
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Hand in' }).click();
+  await expect(page.getByRole('heading', { name: 'Result', exact: true })).toBeVisible();
+  await expect(page.getByText(/of 100 marks/)).toBeVisible();
+  await expect(page.getByText('It joins up as the reference says.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hand in' })).toHaveCount(0);
+
+  // The report is also a PDF.
+  await page.getByRole('tab', { name: 'Report' }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download PDF' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`${experiment.slug}-report.pdf`);
+});

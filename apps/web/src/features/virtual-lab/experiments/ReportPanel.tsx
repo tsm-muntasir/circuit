@@ -1,5 +1,5 @@
 import { structuralFindings, resolveNets } from '@eee/lab-core';
-import { buildReport, renderReportHtml } from '@eee/lab-experiments';
+import { buildReport, renderReportHtml, reportPdf } from '@eee/lab-experiments';
 import type { ReportLabels } from '@eee/lab-experiments';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -85,34 +85,35 @@ export function ReportPanel() {
     noConclusion: t('vlab.report.noConclusion'),
   };
 
-  const html = useMemo(() => {
-    if (experiment === null) return '';
-    const findings = [
-      ...(progress?.findings ?? []).map((f) => comparisonText(t, f)),
-      ...[
-        ...structuralFindings(doc, resolveNets(doc)),
-        ...(solution?.findings.filter((f) => f.severity === 'warning') ?? []),
-      ].map((f) => {
-        const fix = FIX_KEY[f.code];
-        const main = t(FINDING_KEY[f.code], describeFinding(t, doc, f));
-        return fix === undefined ? main : `${main} ${t(fix)}`;
-      }),
-    ];
-    return renderReportHtml(
-      buildReport(experiment, doc, {
-        student,
-        date,
-        findings,
-        diagramSvg: renderToStaticMarkup(
-          <DiagramSvg doc={experiment.diagram} title={experiment.title} />,
-        ),
-      }),
-      labels,
-      translator.locale,
-    );
+  // In assessment mode what was wrong with the circuit is not in the report until the experiment is handed in.
+  const hidden = doc.settings.mode === 'assessment' && doc.experiment?.submission === undefined;
+  const { html, report } = useMemo(() => {
+    if (experiment === null) return { html: '', report: undefined };
+    const findings = hidden
+      ? []
+      : [
+          ...(progress?.findings ?? []).map((f) => comparisonText(t, f)),
+          ...[
+            ...structuralFindings(doc, resolveNets(doc)),
+            ...(solution?.findings.filter((f) => f.severity === 'warning') ?? []),
+          ].map((f) => {
+            const fix = FIX_KEY[f.code];
+            const main = t(FINDING_KEY[f.code], describeFinding(t, doc, f));
+            return fix === undefined ? main : `${main} ${t(fix)}`;
+          }),
+        ];
+    const made = buildReport(experiment, doc, {
+      student,
+      date,
+      findings,
+      diagramSvg: renderToStaticMarkup(
+        <DiagramSvg doc={experiment.diagram} title={experiment.title} />,
+      ),
+    });
+    return { html: renderReportHtml(made, labels, translator.locale), report: made };
     // The labels change with the language, which `t` follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [experiment, progress, doc, solution, student, date, t]);
+  }, [experiment, progress, doc, solution, student, date, t, hidden]);
 
   if (experiment === null) return null;
 
@@ -121,6 +122,20 @@ export function ReportPanel() {
     const link = document.createElement('a');
     link.href = url;
     link.download = `${experiment.slug}-report.html`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = (): void => {
+    if (report === undefined) return;
+    const url = URL.createObjectURL(
+      new Blob([reportPdf(report, labels)], { type: 'application/pdf' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${experiment.slug}-report.pdf`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -163,6 +178,9 @@ export function ReportPanel() {
           <div className="d-flex gap-2">
             <button type="button" className="btn btn-sm btn-primary" onClick={download}>
               <i className="bi bi-download" aria-hidden="true" /> {t('vlab.report.download')}
+            </button>
+            <button type="button" className="btn btn-sm btn-outline-primary" onClick={downloadPdf}>
+              <i className="bi bi-file-earmark-pdf" aria-hidden="true" /> {t('vlab.report.pdf')}
             </button>
             <button
               type="button"

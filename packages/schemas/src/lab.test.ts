@@ -334,3 +334,32 @@ describe('bench document: the experiment it belongs to', () => {
     expect(benchDocumentSchema.safeParse(long).success).toBe(false);
   });
 });
+
+describe('what an assessment adds to the bench document', () => {
+  const withExperiment = (extra: Record<string, unknown>) => {
+    const doc = clone(bench({ type: 'add', objectType: 'resistor', x: 0, y: 0 }));
+    return {
+      ...doc,
+      experiment: { slug: 'ohms-law', records: [], answers: {}, conclusion: '', ...extra },
+    };
+  };
+
+  it('takes the mistakes that were noted and the result that was handed in', () => {
+    const doc = withExperiment({
+      mistakes: { 'SHORT_CIRCUIT:instrument-i1': 1 },
+      submission: { at: '2026-12-17T10:00:00.000Z', score: 71.5, max: 100 },
+    });
+    expect(benchDocumentSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('refuses a score above the most there is, and a mistake with no name', () => {
+    expect(
+      benchDocumentSchema.safeParse(
+        withExperiment({ submission: { at: 'x', score: 101, max: 100 } }),
+      ).success,
+    ).toBe(false);
+    expect(benchDocumentSchema.safeParse(withExperiment({ mistakes: { '': 1 } })).success).toBe(
+      false,
+    );
+  });
+});

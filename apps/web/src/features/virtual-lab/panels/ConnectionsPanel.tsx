@@ -40,6 +40,8 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   PSU_OUTPUT_BOUNDARY: 'vlab.finding.boundary',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped',
   SHORT_CIRCUIT: 'vlab.finding.short',
+  LED_REVERSED: 'vlab.finding.ledReversed',
+  IC_NOT_POWERED: 'vlab.finding.icNotPowered',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded',
   PART_FAILED: 'vlab.finding.partFailed',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop',
@@ -64,6 +66,8 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit.fix',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped.fix',
   SHORT_CIRCUIT: 'vlab.finding.short.fix',
+  LED_REVERSED: 'vlab.finding.ledReversed.fix',
+  IC_NOT_POWERED: 'vlab.finding.icNotPowered.fix',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded.fix',
   PART_FAILED: 'vlab.finding.partFailed.fix',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop.fix',
@@ -121,6 +125,10 @@ export function describeFinding(
       p['limit'] = amount(p['limit'], 'A');
       p['volts'] = amount(p['volts'], 'V');
       p['setVolts'] = amount(p['setVolts'], 'V');
+      break;
+    case 'LED_REVERSED':
+    case 'IC_NOT_POWERED':
+      p['volts'] = amount(p['volts'], 'V');
       break;
     case 'RATING_EXCEEDED': {
       const unit = p['quantity'] === 'power' ? 'W' : 'A';
@@ -283,9 +291,14 @@ export function ConnectionsPanel() {
   const solution = useBenchStore((s) => s.solution);
   const solvedBy = useBenchStore((s) => s.solvedBy);
   const nets = useMemo(() => resolveNets(doc), [doc]);
+  // In assessment mode the checks are not shown until the experiment is handed in.
+  const hidden =
+    doc.settings.mode === 'assessment' &&
+    doc.experiment !== undefined &&
+    doc.experiment.submission === undefined;
   const findings = useMemo(
-    () => [...structuralFindings(doc, nets), ...(solution?.findings ?? [])],
-    [doc, nets, solution],
+    () => (hidden ? [] : [...structuralFindings(doc, nets), ...(solution?.findings ?? [])]),
+    [doc, nets, solution, hidden],
   );
   const shown = nets.nets.filter(
     (n) => n.terminals.length > 0 || n.wires.length > 0 || n.jacks.length > 0,
@@ -372,7 +385,9 @@ export function ConnectionsPanel() {
       <div className="row g-3">
         <div className="col-12 col-xl-6">
           <h3 className="h6">{t('vlab.finding.title')}</h3>
-          {findings.length === 0 ? (
+          {hidden ? (
+            <p className="small mb-0">{t('vlab.assess.hidden')}</p>
+          ) : findings.length === 0 ? (
             <p className="small mb-0">{t('vlab.finding.none')}</p>
           ) : (
             <ul className="list-unstyled small mb-0">

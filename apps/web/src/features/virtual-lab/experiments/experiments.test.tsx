@@ -301,6 +301,66 @@ describe('the report', () => {
   });
 });
 
+describe('assessment', () => {
+  const finished = () =>
+    act(() => state().load(applySteps(ohms, startBench(ohms, 't', NOW), ohms.solution), null));
+
+  it('hides the ticks, the hints and the checks while it is in progress, and offers to hand in', () => {
+    finished();
+    show('/virtual-lab');
+    expect(screen.getByText('Every step is done and every reading is taken.')).toBeInTheDocument();
+    expect(screen.queryAllByText('Done:').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('Hint:').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'assessment' } });
+    expect(doc().settings.mode).toBe('assessment');
+    expect(screen.queryByText('Every step is done and every reading is taken.')).toBeNull();
+    expect(screen.queryAllByText('Done:')).toHaveLength(0);
+    expect(screen.queryAllByText('Hint:')).toHaveLength(0);
+    expect(
+      screen.getByText(
+        'In assessment mode the checks are not shown until the experiment is handed in.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hand in' })).toBeInTheDocument();
+  });
+
+  it('hands in after asking: the result is shown with the marks, and the bench can no longer be changed', () => {
+    finished();
+    show('/virtual-lab');
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'assessment' } });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Hand in' }));
+    expect(doc().experiment?.submission).toBeUndefined();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hand in' }));
+    const submission = doc().experiment!.submission!;
+    expect(submission.max).toBe(100);
+    expect(submission.score).toBeGreaterThanOrEqual(90);
+    expect(screen.getByRole('heading', { name: 'Result' })).toBeInTheDocument();
+    expect(screen.getByText(/of 100 marks/)).toBeInTheDocument();
+    expect(screen.getByText('It joins up as the reference says.')).toBeInTheDocument();
+    // The bench is the record of what was done, so it refuses an edit.
+    const refused = state().edit({ type: 'setConclusion', text: 'changed' });
+    expect(refused).toBe('submitted');
+  });
+
+  it('the report is also a PDF file', () => {
+    finished();
+    show('/virtual-lab');
+    fireEvent.click(screen.getByRole('tab', { name: 'Report' }));
+    const created: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob | MediaSource) => {
+      created.push(blob as Blob);
+      return 'blob:pdf';
+    });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    expect(created[0]!.type).toBe('application/pdf');
+    expect(created[0]!.size).toBeGreaterThan(1000);
+  });
+});
+
 describe('the diagrams', () => {
   it('draw every part and every wire of every experiment, and name the circuit', () => {
     for (const e of EXPERIMENTS) {

@@ -1205,6 +1205,54 @@ export const en = {
   'vlab.finding.partFailed.fix':
     'Find what asked so much of it: a short circuit, a resistor that is too small, no current limit. Then replace it by clearing Failed in its properties.',
   'vlab.log.partFailed': '{ref} failed open: it was working at {value} and is rated for {rating}.',
+
+  // Virtual Lab: learning and assessment
+  'vlab.finding.ledReversed':
+    '{ref} has {volts} across it the wrong way round, so it passes nothing and does not light.',
+  'vlab.finding.ledReversed.fix':
+    'Turn the LED round: current goes in at the anode, the longer lead, and out at the cathode.',
+  'vlab.finding.icNotPowered':
+    '{ref} has {volts} between its supply pins, so it is not powered and its output means nothing.',
+  'vlab.finding.icNotPowered.fix':
+    'Connect the supply pins of the IC to a supply of at least 5 V: plus to the positive pin, minus to the negative one.',
+  'vlab.error.submitted': 'This experiment has been handed in, so the bench cannot be changed.',
+  'vlab.assess.mode': 'Mode',
+  'vlab.assess.learning': 'Learning: steps, hints and checks are shown as you work',
+  'vlab.assess.assessment': 'Assessment: hints and checks are hidden until you hand it in',
+  'vlab.assess.hidden':
+    'In assessment mode the checks are not shown until the experiment is handed in.',
+  'vlab.assess.hiddenCircuit': 'Hidden in assessment mode.',
+  'vlab.assess.submit': 'Hand in',
+  'vlab.assess.confirm': 'Hand in this experiment? The bench cannot be changed after it.',
+  'vlab.assess.submitted': 'Handed in on {date}',
+  'vlab.assess.title': 'Result',
+  'vlab.assess.score': '{score} of {max} marks',
+  'vlab.assess.readings': 'Readings',
+  'vlab.assess.status.correct': 'Inside its tolerance',
+  'vlab.assess.status.outside': 'Outside its tolerance',
+  'vlab.assess.status.missing': 'Not taken',
+  'vlab.assess.points': '{points} of {of}',
+  'vlab.assess.circuit': 'The circuit',
+  'vlab.assess.circuitOk': 'It joins up as the reference says.',
+  'vlab.assess.practice': 'Practice',
+  'vlab.assess.noMistakes': 'No mistakes were noted.',
+  'vlab.assess.mistakes': 'Mistakes noted while a supply was switched on:',
+  'vlab.assess.answers': 'Answers',
+  'vlab.assess.answered':
+    '{answered} of {total} questions answered. They are not marked right or wrong here.',
+  'vlab.mistake.SHORT_CIRCUIT': 'A short circuit',
+  'vlab.mistake.FUSE_BLOWN': 'A fuse of the meter blew',
+  'vlab.mistake.PSU_PROTECTION_TRIPPED': 'The overcurrent trip of a supply opened',
+  'vlab.mistake.AMMETER_IN_PARALLEL': 'An ammeter across a source',
+  'vlab.mistake.VOLTMETER_IN_SERIES': 'A voltmeter in series',
+  'vlab.mistake.METER_JACK_MISMATCH': 'A meter on the wrong sockets',
+  'vlab.mistake.ENERGISED_RESISTANCE_MEASUREMENT': 'Resistance measured with a source on',
+  'vlab.mistake.RATING_EXCEEDED': 'A part asked for more than its rating',
+  'vlab.mistake.PART_FAILED': 'A part failed',
+  'vlab.mistake.LED_REVERSED': 'An LED the wrong way round',
+  'vlab.mistake.IC_NOT_POWERED': 'An IC with no supply',
+  'vlab.mistake.SCOPE_GROUND_LOOP': 'Scope clips on two points',
+  'vlab.report.pdf': 'Download PDF',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

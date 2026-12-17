@@ -1,7 +1,8 @@
 import type { DCResult } from '@eee/circuit-engine';
 import type { DmmMode, FgenShape } from './catalogue.ts';
-import { resolveNets } from './connectivity.ts';
+import { resolveNets, terminalVertex } from './connectivity.ts';
 import type { NetResolution } from './connectivity.ts';
+import { MAX_MISTAKES } from './document.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
 import { acReadings } from './acMeter.ts';
 import type { AcReading } from './acMeter.ts';
@@ -20,7 +21,7 @@ import {
   roundToStep,
 } from './instruments.ts';
 import type { Range } from './instruments.ts';
-import { compile, fuseKey, islandFor, solveCompiled } from './netlist.ts';
+import { compile, fuseKey, isModelled, islandFor, solveCompiled } from './netlist.ts';
 import type { Compiled, MeterWiring, SimState, Solved } from './netlist.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
 import { scopeDisplays } from './scopeSolve.ts';
@@ -46,6 +47,8 @@ export type SimFindingCode =
   | 'PSU_PROTECTION_TRIPPED'
   | 'SHORT_CIRCUIT'
   | 'RATING_EXCEEDED'
+  | 'LED_REVERSED'
+  | 'IC_NOT_POWERED'
   | 'PART_FAILED'
   | 'SCOPE_GROUND_LOOP'
   | 'SCOPE_NO_GROUND'
@@ -896,6 +899,37 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     });
   }
 
+  // An LED with the supply across it the wrong way round: more than half a volt of reverse voltage, and it does not light.
+  for (const part of doc.parts) {
+    if (part.type !== 'led') continue;
+    for (const island of solved.islands) {
+      const r = island.elements.get(part.ref);
+      if (r !== undefined && r.voltage < -0.5) {
+        findings.push({
+          code: 'LED_REVERSED',
+          severity: 'warning',
+          objects: [{ kind: 'part', id: part.id }],
+          params: { ref: part.ref, volts: -r.voltage },
+        });
+      }
+    }
+  }
+  // An op-amp whose supply pins are less than three volts apart is not powered, whatever its other pins are on.
+  for (const part of doc.parts) {
+    if (part.type !== 'ic-dip8' || !isModelled(part.type, part.params)) continue;
+    const pins = part.params['device'] === 'LM358' ? ['8', '4'] : ['7', '4'];
+    const nodes = pins.map((pin) => nets.netOf.get(terminalVertex(part.id, pin)));
+    const high =
+      nodes[0] === undefined ? undefined : between(solved, nodes[0], nodes[1] ?? nodes[0]);
+    if (nodes[0] === undefined || nodes[1] === undefined || high === undefined || high < 3) {
+      findings.push({
+        code: 'IC_NOT_POWERED',
+        severity: 'warning',
+        objects: [{ kind: 'part', id: part.id }],
+        params: { ref: part.ref, volts: high ?? 0 },
+      });
+    }
+  }
   for (const stress of partStresses(doc, solved, state.failed)) {
     if (stress.ratio < 1) continue;
     findings.push({
@@ -1201,5 +1235,72 @@ export function withDamage(
         },
       };
     }),
+  };
+}
+
+/**
+ * The findings that are mistakes of the student's, as against what the solver reports about itself, or what a setting makes
+ * normal (a supply that limits its current is doing its job).
+ */
+export const MISTAKE_CODES: ReadonlySet<SimFindingCode> = new Set<SimFindingCode>([
+  'SHORT_CIRCUIT',
+  'FUSE_BLOWN',
+  'PSU_PROTECTION_TRIPPED',
+  'AMMETER_IN_PARALLEL',
+  'VOLTMETER_IN_SERIES',
+  'METER_JACK_MISMATCH',
+  'ENERGISED_RESISTANCE_MEASUREMENT',
+  'RATING_EXCEEDED',
+  'PART_FAILED',
+  'LED_REVERSED',
+  'IC_NOT_POWERED',
+  'SCOPE_GROUND_LOOP',
+]);
+
+/** The key a finding is noted under: what it is and what it is about, so that the same mistake is counted once. */
+export function mistakeKey(finding: { code: string; objects: readonly ObjectRef[] }): string {
+  return `${finding.code}:${finding.objects
+    .map((o) => `${o.kind}-${o.id}`)
+    .sort()
+    .join(',')}`.slice(0, 120);
+}
+
+/**
+ * The bench with the mistakes it showed noted in its experiment, once each, while it is in assessment mode and has not been
+ * handed in, and only once a supply or a generator is switched on: a bench with nothing switched on, in the middle of being
+ * built, has not made a mistake that matters yet. The same document when there is nothing new, so that noting a mistake is
+ * not a step of the student's.
+ */
+export function withMistakes(
+  doc: BenchDocument,
+  findings: readonly { code: string; severity: string; objects: readonly ObjectRef[] }[],
+): BenchDocument {
+  const experiment = doc.experiment;
+  if (
+    doc.settings.mode !== 'assessment' ||
+    experiment === undefined ||
+    experiment.submission !== undefined
+  )
+    return doc;
+  const energised = doc.instruments.some(
+    (i) =>
+      (i.type === 'psu' && psuPanel(i).power && psuPanel(i).output) ||
+      (i.type === 'fgen' && fgenPanel(i).output),
+  );
+  if (!energised) return doc;
+  const known = experiment.mistakes ?? {};
+  const fresh = findings
+    .filter((f) => f.severity === 'warning' && MISTAKE_CODES.has(f.code as SimFindingCode))
+    .map(mistakeKey)
+    .filter((key) => !(key in known));
+  const room = MAX_MISTAKES - Object.keys(known).length;
+  const keys = [...new Set(fresh)].slice(0, Math.max(0, room));
+  if (keys.length === 0) return doc;
+  return {
+    ...doc,
+    experiment: {
+      ...experiment,
+      mistakes: { ...known, ...Object.fromEntries(keys.map((k) => [k, 1])) },
+    },
   };
 }
