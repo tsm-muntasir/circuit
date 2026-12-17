@@ -508,7 +508,7 @@ A half-wave rectifier with a 10 µF capacitor and a 1 kΩ load, at 1 Hz and at 1
 
 `packages/lab-core/src/hostile.test.ts` sets every numeric parameter of every part and every numeric setting of every instrument of a bench with a resistor, a diode, a capacitor, a supply, a generator, a scope and a meter to 0, −1, 1e-30, 1e30, 1e308, −1e308 and the smallest positive number, 126 cases. None throws, the slowest takes under 100 ms, and a bench that says it is verified has no reading that is not a finite number.
 
-Not done: a review of the pnpm audit results of the web dependencies (the two low-severity findings of the report-only audit are in the development tools and in KaTeX of the main app, not in the Virtual Lab), a penetration test, and range checks of part parameters in the API.
+Not done: a review of the pnpm audit results of the web dependencies (the two low-severity findings of the report-only audit are in `esbuild` under the API's build tool `tsup`, and in KaTeX of the main app, neither in the Virtual Lab. KaTeX is a production dependency, with a fix in 0.18.2 or later), a penetration test, and range checks of part parameters in the API.
 
 ### Accessibility audit
 
