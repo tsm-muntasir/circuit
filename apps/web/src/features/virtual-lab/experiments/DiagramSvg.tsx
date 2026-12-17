@@ -17,8 +17,12 @@ function valueText(component: SchematicComponent): string {
   if (component.type === 'resistor')
     return formatValue(Number(p['resistance']), 'Ω', { digits: 3 });
   if (component.type === 'dc_voltage') return formatValue(Number(p['voltage']), 'V', { digits: 3 });
+  if (component.type === 'zener')
+    return formatValue(Number(p['breakdownVoltage']), 'V', { digits: 3 });
   return '';
 }
+
+const DIODES: ReadonlySet<string> = new Set(['diode', 'zener', 'led']);
 
 function Part({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
   const grid = doc.settings.gridSize;
@@ -33,14 +37,19 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
       </g>
     );
   }
-  const names = component.type === 'dc_voltage' ? (['P', 'N'] as const) : (['A', 'B'] as const);
+  const diode = DIODES.has(component.type);
+  const names = diode
+    ? (['A', 'K'] as const)
+    : component.type === 'dc_voltage'
+      ? (['P', 'N'] as const)
+      : (['A', 'B'] as const);
   const a = terminalPosition(component, names[0], grid);
   const b = terminalPosition(component, names[1], grid);
   if (a === undefined || b === undefined) return null;
   const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const u = unit(a, b);
   const angle = (Math.atan2(u.y, u.x) * 180) / Math.PI;
-  const half = component.type === 'dc_voltage' ? 16 : 18;
+  const half = diode ? 10 : component.type === 'dc_voltage' ? 16 : 18;
   // The label goes above a part that lies flat and beside one that stands, so it never sits on a wire.
   const standing = Math.abs(u.y) > 0.5;
   const label = standing ? { x: c.x + 26, y: c.y } : { x: c.x, y: c.y - 24 };
@@ -57,6 +66,13 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
           height={14}
           transform={`translate(${c.x} ${c.y}) rotate(${angle})`}
         />
+      )}
+      {diode && (
+        // The triangle points from the anode to the cathode, and the bar is the cathode.
+        <g transform={`translate(${c.x} ${c.y}) rotate(${angle})`}>
+          <polygon points="-8,-9 -8,9 8,0" />
+          <line x1={8} y1={-9} x2={8} y2={9} />
+        </g>
       )}
       {component.type === 'dc_voltage' && (
         <>
