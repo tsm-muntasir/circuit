@@ -40,6 +40,11 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   PSU_OUTPUT_BOUNDARY: 'vlab.finding.boundary',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped',
   SHORT_CIRCUIT: 'vlab.finding.short',
+  SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop',
+  SCOPE_NO_GROUND: 'vlab.finding.scopeNoGround',
+  SCOPE_REFUSED: 'vlab.finding.scopeRefused',
+  SCOPE_LIMITED_BY_SAMPLING: 'vlab.finding.scopeLimited',
+  METER_FREQUENCY_RANGE: 'vlab.finding.meterBand',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded',
   PART_NOT_MODELLED: 'vlab.finding.notModelled',
   SOLVE_FAILED: 'vlab.finding.solveFailed',
@@ -57,6 +62,9 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit.fix',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped.fix',
   SHORT_CIRCUIT: 'vlab.finding.short.fix',
+  SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop.fix',
+  SCOPE_NO_GROUND: 'vlab.finding.scopeNoGround.fix',
+  SCOPE_REFUSED: 'vlab.finding.scopeRefused.fix',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded.fix',
   SOLVE_FAILED: 'vlab.finding.solveFailed.fix',
   PROBE_OPEN: 'vlab.finding.probeOpen.fix',
@@ -109,6 +117,18 @@ export function describeFinding(
       p['limit'] = amount(p['limit'], 'A');
       p['volts'] = amount(p['volts'], 'V');
       p['setVolts'] = amount(p['setVolts'], 'V');
+      break;
+    case 'SCOPE_REFUSED':
+      p['cause'] = t(
+        p['cause'] === 'frequency'
+          ? 'vlab.scope.cause.frequency'
+          : p['cause'] === 'time-constant'
+            ? 'vlab.scope.cause.time-constant'
+            : 'vlab.scope.cause.timebase',
+      );
+      break;
+    case 'METER_FREQUENCY_RANGE':
+      p['hz'] = amount(p['hz'], 'Hz');
       break;
     case 'RANGE_EXCEEDED':
       p['value'] = amount(p['value'], String(p['unit']));

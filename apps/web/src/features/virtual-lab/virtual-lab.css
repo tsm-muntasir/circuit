@@ -299,3 +299,10 @@
   border-radius: 0.25rem;
   background: #ffffff;
 }
+
+.vlab-scope-screen {
+  display: block;
+  border: 1px solid #000;
+  border-radius: 3px;
+  background: #0a1510;
+}

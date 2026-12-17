@@ -9,11 +9,13 @@ import {
   electricalKey,
   findObject,
   fitView,
+  holdScope,
   initialUi,
   pruneSelection,
   redo,
   reduce,
   reset,
+  scopePanel,
   seatLabel,
   undo,
   withDamage,
@@ -26,6 +28,7 @@ import type {
   EditError,
   History,
   ObjectRef,
+  ScopeDisplay,
   Size,
   UiEvent,
   UiState,
@@ -393,19 +396,61 @@ function remember(key: string, solution: BenchSolution): void {
   if (solutions.size > SOLUTIONS_KEPT) solutions.delete(solutions.keys().next().value!);
 }
 
+/** The last screen each scope showed from a trigger, which stopping, normal and single triggering hold on to. */
+const heldScreens = new Map<string, ScopeDisplay>();
+
+/**
+ * The solution with the screen of each scope as its controls say it is to be: held when it is stopped, or when it is
+ * waiting for a trigger. `stop` lists the scopes that took their one screen in single mode and are to be stopped.
+ */
+function withScreens(
+  doc: BenchDocument,
+  solution: BenchSolution,
+): { solution: BenchSolution; stop: string[] } {
+  let shown = solution;
+  const stop: string[] = [];
+  for (const instrument of doc.instruments) {
+    if (instrument.type !== 'scope') continue;
+    const live = solution.displays[instrument.id];
+    if (live === undefined || live.kind !== 'scope') continue;
+    const result = holdScope(scopePanel(instrument), live, heldScreens.get(instrument.id));
+    if (result.held === undefined) heldScreens.delete(instrument.id);
+    else heldScreens.set(instrument.id, result.held);
+    if (result.shown !== live)
+      shown = { ...shown, displays: { ...shown.displays, [instrument.id]: result.shown } };
+    if (result.stop) stop.push(instrument.id);
+  }
+  return { solution: shown, stop };
+}
+
 /** Takes a solution for the bench with this key, if the bench is still the one it was made for. */
 function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): void {
   const state = useBenchStore.getState();
   const doc = state.history.present;
   if (electricalKey(doc) !== key) return;
   remember(key, solution);
+  const screens = withScreens(doc, solution);
+  const stopScopes = (): void => {
+    for (const id of screens.stop)
+      useBenchStore
+        .getState()
+        .edit(
+          { type: 'setParam', target: { kind: 'instrument', id }, key: 'run', value: false },
+          { group: `panel:${id}:run` },
+        );
+  };
   const damaged = withDamage(doc, solution.damage, solution.trips);
   if (damaged === doc) {
     solvedKey = key;
-    useBenchStore.setState({ solution, solving: false, ...(by !== undefined && { solvedBy: by }) });
+    useBenchStore.setState({
+      solution: screens.solution,
+      solving: false,
+      ...(by !== undefined && { solvedBy: by }),
+    });
+    stopScopes();
     return;
   }
-  const kept = { ...solution, damage: [], trips: [] };
+  const kept = { ...screens.solution, damage: [], trips: [] };
   solvedKey = electricalKey(damaged);
   remember(solvedKey, kept);
   const instruments = new Map(doc.instruments.map((i) => [i.id, i.ref]));
@@ -435,6 +480,7 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
     ...(state.accountStatus !== 'none' &&
       state.accountStatus !== 'conflict' && { accountStatus: 'pending' as const }),
   });
+  stopScopes();
 }
 
 useBenchStore.subscribe((state, previous) => {

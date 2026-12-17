@@ -429,3 +429,106 @@ export function readScreen(
     ...(phase !== undefined && { phase }),
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The controls: the steps of the knobs, what holds the screen, and autoset
+
+/** 1, 2, 5 times a power of ten, from 10^low to 10^high, built from text so that no step carries a rounding error. */
+function steps125(low: number, high: number): number[] {
+  const out: number[] = [];
+  for (let exponent = low; exponent <= high; exponent += 1)
+    for (const mantissa of [1, 2, 5]) out.push(Number(`${mantissa}e${exponent}`));
+  return out;
+}
+
+/** The positions of the time base knob: 100 ns to 1 s a division. */
+export const SCOPE_TIMEBASES: readonly number[] = [...steps125(-7, -1), 1];
+/** The positions of the volts-per-division knob: 1 mV to 100 V. */
+export const SCOPE_SCALES: readonly number[] = [...steps125(-3, 1), 1e2];
+
+/** The position of the list nearest to a value, on a logarithmic scale. */
+export function nearestStep(list: readonly number[], value: number): number {
+  let best = list[0]!;
+  for (const candidate of list)
+    if (Math.abs(Math.log(candidate / value)) < Math.abs(Math.log(best / value))) best = candidate;
+  return best;
+}
+
+const round3 = (v: number): string => String(Math.round(v * 1000) / 1000);
+
+/**
+ * The trace of a channel as the path of an SVG drawn in divisions: x from 0 to 10 across the screen, y from 0 at the top
+ * to 8 at the bottom, with the zero line at its position. Where the record has no value the pen is lifted.
+ */
+export function tracePath(display: ScopeDisplay, index: 0 | 1, panel: ScopePanel): string {
+  const channel = display.channels[index];
+  const setting = panel.channels[index];
+  if (!channel.on) return '';
+  let path = '';
+  let down = false;
+  channel.samples.forEach((v, i) => {
+    if (v === null) {
+      down = false;
+      return;
+    }
+    const x = i / SCOPE_MODEL.samplesPerDivision;
+    const y = SCOPE_MODEL.verticalDivisions / 2 - (v / setting.scale + setting.position);
+    path += `${down ? 'L' : 'M'}${round3(x)} ${round3(y)}`;
+    down = true;
+  });
+  return path;
+}
+
+/**
+ * What the screen shows, given what is live and what it held (docs/virtual-lab/03 section 4.3). Stopping holds the last
+ * screen, and the circuit goes on. In normal mode a screen with no trigger is not drawn: the one before stays. Single
+ * waits for a trigger, takes that screen, and stops. `stop` asks the caller to switch the scope to stopped.
+ */
+export function holdScope(
+  panel: ScopePanel,
+  live: ScopeDisplay,
+  held: ScopeDisplay | undefined,
+): { shown: ScopeDisplay; held: ScopeDisplay | undefined; stop: boolean } {
+  if (!panel.run) return { shown: held ?? live, held: held ?? live, stop: false };
+  if (panel.trigMode === 'auto' || live.state !== 'ok')
+    return { shown: live, held: live, stop: false };
+  if (live.triggered) return { shown: live, held: live, stop: panel.trigMode === 'single' };
+  return { shown: held ?? live, held, stop: false };
+}
+
+/**
+ * The settings that put the signal on the screen: about two and a half periods across, filling six of the eight
+ * divisions, with the trigger in the middle of it. It works from what is on the screen now, so a second press improves
+ * on the first when the signal was far off the screen.
+ */
+export function autoset(
+  display: ScopeDisplay,
+  panel: ScopePanel,
+): Record<string, number | string | boolean> {
+  const preferred = panel.trigSource === 'ch1' ? 0 : 1;
+  const order = preferred === 0 ? [0, 1] : [1, 0];
+  const index = order.find((i) => display.channels[i]!.measurements !== undefined);
+  if (index === undefined) return {};
+  const m = display.channels[index]!.measurements!;
+  const prefix = index === 0 ? 'ch1' : 'ch2';
+  const out: Record<string, number | string | boolean> = {
+    run: true,
+    trigSource: prefix,
+    trigSlope: 'rising',
+    trigMode: 'auto',
+    trigLevel: Number(((m.max + m.min) / 2).toPrecision(3)),
+    hPosition: 0,
+  };
+  if (m.frequency !== undefined)
+    out['timeDiv'] = nearestStep(SCOPE_TIMEBASES, 1 / (4 * m.frequency));
+  if (m.vpp > 1e-9) {
+    const scale =
+      SCOPE_SCALES.find((s) => s >= m.vpp / 6) ?? SCOPE_SCALES[SCOPE_SCALES.length - 1]!;
+    out[`${prefix}Scale`] = scale;
+    out[`${prefix}Position`] = Math.max(
+      -4,
+      Math.min(4, -Number(((m.max + m.min) / 2 / scale).toFixed(2))),
+    );
+  }
+  return out;
+}

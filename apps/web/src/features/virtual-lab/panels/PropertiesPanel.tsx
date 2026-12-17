@@ -211,7 +211,6 @@ function PartProperties({
   const def = objectDef(object.type);
   if (def === undefined) return null;
   const target: ObjectRef = { kind, id: object.id };
-  const hasPanel = object.type === 'psu' || object.type === 'dmm';
   return (
     <>
       <h2 id="vlab-props-title" className="h6 mb-1">
@@ -219,9 +218,7 @@ function PartProperties({
       </h2>
       <p className="small text-secondary mb-2">
         {kind === 'instrument'
-          ? hasPanel
-            ? t('vlab.props.liveInstrument')
-            : t('vlab.props.mockInstrument')
+          ? t('vlab.props.liveInstrument')
           : isModelled(object.type)
             ? t('vlab.props.simulated')
             : t('vlab.props.mockPart')}
@@ -238,9 +235,7 @@ function PartProperties({
         def.params.map((param) => (
           <ParamField key={param.key} part={object as PlacedPart} param={param} />
         ))}
-      {kind === 'instrument' && hasPanel && (
-        <InstrumentPanel instrument={object as PlacedInstrument} />
-      )}
+      {kind === 'instrument' && <InstrumentPanel instrument={object as PlacedInstrument} />}
       <PositionFields target={target} x={object.x} y={object.y} />
       {kind === 'part' && <SeatingFields part={object as PlacedPart} />}
       <p className="small text-secondary mb-0">

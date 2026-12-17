@@ -5,7 +5,19 @@ import type { BenchDocument, Edit, Seat } from './document.ts';
 import { simulate } from './simulate.ts';
 import type { DmmDisplay, FgenDisplay } from './simulate.ts';
 import type { ScopeDisplay } from './scope.ts';
-import { allCrossings, findCrossing, measure, recordAt } from './scope.ts';
+import {
+  SCOPE_SCALES,
+  SCOPE_TIMEBASES,
+  allCrossings,
+  autoset,
+  findCrossing,
+  holdScope,
+  measure,
+  nearestStep,
+  recordAt,
+  tracePath,
+} from './scope.ts';
+import { scopePanel } from './instruments.ts';
 import { parseSeatLabel } from './labels.ts';
 
 const NOW = '2026-12-15T00:00:00.000Z';
@@ -601,5 +613,89 @@ describe('the multimeter on AC', () => {
     b.lead(dmm, 'MA', 'a1');
     b.lead(dmm, 'COM', 'a2');
     assert.ok(codes(b.run()).includes('METER_JACK_MISMATCH'));
+  });
+});
+
+describe('the controls of the scope', () => {
+  function sineOnScope(extra: Panel = {}) {
+    const b = new Bench();
+    const fg = b.fgen({ shape: 'sine', frequency: 1000, amplitude: 2, offset: 1 });
+    const scope = b.scope({ timeDiv: 5e-3, ch1Scale: 5, ...extra });
+    b.lead(fg, 'OUT', 'a1');
+    b.lead(scope, 'CH1', 'b1');
+    b.lead(scope, 'CH1G', 'a2');
+    return { b, scope };
+  }
+  const panelOf = (b: Bench, id: string) => scopePanel(b.doc.instruments.find((i) => i.id === id)!);
+
+  it('the knobs go in steps of 1, 2 and 5', () => {
+    assert.deepEqual(SCOPE_TIMEBASES.slice(0, 4), [1e-7, 2e-7, 5e-7, 1e-6]);
+    assert.equal(SCOPE_TIMEBASES.at(-1), 1);
+    assert.deepEqual(SCOPE_SCALES.slice(0, 3), [1e-3, 2e-3, 5e-3]);
+    assert.equal(SCOPE_SCALES.at(-1), 100);
+    assert.equal(nearestStep(SCOPE_TIMEBASES, 2.4e-4), 2e-4);
+    assert.equal(nearestStep(SCOPE_TIMEBASES, 3.9e-4), 5e-4);
+  });
+
+  it('draws the trace in divisions, with the zero line where the position puts it, and lifts the pen where there is no record', () => {
+    const { b, scope } = rc({ source: 'psu', scope: { hPosition: -4, ch1Position: 1 } });
+    const s = b.run();
+    const d = scopeOf(s, scope);
+    const path = tracePath(d, 0, panelOf(b, scope));
+    // The screen starts before switch-on, so the first points are missing and the path starts further along.
+    assert.match(path, /^M\d/);
+    const first = Number(/^M([\d.]+) /.exec(path)![1]);
+    assert.ok(first > 0.2 && first < 0.4, `the trace starts at ${first} divisions`);
+    // At switch-on the voltage is zero, so the trace is on the zero line: 4 divisions down, 1 division up.
+    const y = Number(/^M[\d.]+ ([\d.-]+)/.exec(path)![1]);
+    assert.ok(Math.abs(y - 3) < 0.05, `y at switch-on is ${y}`);
+    assert.equal(tracePath(d, 1, panelOf(b, scope)), '');
+  });
+
+  it('stop holds the screen while the circuit goes on, normal waits for a trigger, single takes one', () => {
+    const { b, scope } = sineOnScope({ timeDiv: 5e-4 });
+    const live = scopeOf(b.run(), scope);
+    const panel = panelOf(b, scope);
+    // Running in auto: what is live is shown and kept.
+    const auto = holdScope(panel, live, undefined);
+    assert.equal(auto.shown, live);
+    assert.equal(auto.stop, false);
+    // Stopped: the held screen stays, whatever is live.
+    const other = { ...live, triggered: false };
+    const stopped = holdScope({ ...panel, run: false }, other, live);
+    assert.equal(stopped.shown, live);
+    // Normal with no trigger: the screen before stays.
+    const normal = holdScope({ ...panel, trigMode: 'normal' }, other, live);
+    assert.equal(normal.shown, live);
+    assert.equal(normal.held, live);
+    // Single: with a trigger it takes the screen and asks to stop. Without, it waits.
+    assert.equal(holdScope({ ...panel, trigMode: 'single' }, live, undefined).stop, true);
+    const waiting = holdScope({ ...panel, trigMode: 'single' }, other, live);
+    assert.equal(waiting.stop, false);
+    assert.equal(waiting.shown, live);
+  });
+
+  it('autoset puts about two and a half periods on the screen, six divisions high and centred', () => {
+    const { b, scope } = sineOnScope();
+    const live = scopeOf(b.run(), scope);
+    const set = autoset(live, panelOf(b, scope));
+    // 1 kHz: a quarter of a period is 0.25 ms a division, and the nearest step is 0.2 ms.
+    assert.equal(set['timeDiv'], 2e-4);
+    // 4 V peak to peak over six divisions is 0.67 V, so 1 V a division.
+    assert.equal(set['ch1Scale'], 1);
+    // Centred on 1 V: the zero line goes down by one division.
+    assert.equal(set['ch1Position'], -1);
+    assert.equal(set['trigLevel'], 1);
+    assert.equal(set['run'], true);
+    for (const [key, value] of Object.entries(set)) b.set('instrument', scope, key, value);
+    const again = scopeOf(b.run(), scope);
+    assert.equal(again.state, 'ok');
+    assert.equal(again.channels[0].measurements!.needsFullPeriod, false);
+  });
+
+  it('autoset does nothing when there is nothing to set it by', () => {
+    const b = new Bench();
+    const scope = b.scope();
+    assert.deepEqual(autoset(scopeOf(b.run(), scope), panelOf(b, scope)), {});
   });
 });

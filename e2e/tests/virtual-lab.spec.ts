@@ -252,6 +252,75 @@ test('a divider is built with the supply and the meter from the keyboard, and re
   ).toBeVisible();
 });
 
+test('the generator is put into the scope and the meter, and what they show is measured from the solved waveform', async ({
+  page,
+}) => {
+  await page.goto('/virtual-lab');
+  await expect(canvasOf(page)).toBeVisible();
+
+  // The generator: 2 V peak, 1 kHz sine, output on.
+  await page.getByRole('button', { name: 'Function generator', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const amplitude = page.getByLabel(/^Amplitude/);
+  await amplitude.fill('2');
+  await amplitude.press('Enter');
+  await page.getByRole('button', { name: 'Output off' }).click();
+  await expect(page.getByRole('button', { name: 'Output on' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // The scope and the meter, and the leads, by name.
+  await page.getByRole('button', { name: 'Oscilloscope', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Digital multimeter', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  for (const [from, to] of [
+    ['FG1.OUT', 'a1'],
+    ['FG1.GND', 'a2'],
+    ['OSC1.CH1', 'b1'],
+    ['OSC1.CH1G', 'b2'],
+    ['DMM1.VΩ', 'c1'],
+    ['DMM1.COM', 'c2'],
+  ] as const) {
+    await page.getByLabel('From', { exact: true }).fill(from);
+    await page.getByLabel('To', { exact: true }).fill(to);
+    await page.getByRole('button', { name: 'Add wire' }).click();
+    await expect(page.getByText(`Wire added from ${from} to ${to}.`)).toBeVisible();
+  }
+
+  // The scope: 1 kHz, 4 V peak to peak, 1.414 V RMS, from the record.
+  await page.getByRole('tab', { name: 'Objects' }).click();
+  const objects = page.getByRole('table', { name: 'Objects on the bench' });
+  await objects.getByRole('button', { name: 'OSC1' }).click();
+  await expect(
+    page.getByRole('img', { name: /Oscilloscope screen, 1 ms per division/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('row', { name: /^Peak to peak 4 V$/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^Frequency 1 kHz$/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^RMS 1.414 V$/ })).toBeVisible();
+  await expect(page.getByText(/Solved in \d+ steps of/)).toBeVisible();
+
+  // Stopping holds the screen, and says so.
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByText(/The screen is held/)).toBeVisible();
+  await page.getByRole('button', { name: 'Run' }).click();
+
+  // The meter on AC volts reads the RMS from the phasor and says which method it used.
+  await objects.getByRole('button', { name: 'DMM1' }).click();
+  await page.getByLabel('Function').selectOption('vac');
+  await expect(page.getByText('1.414 V', { exact: true })).toBeVisible();
+  await expect(page.getByText(/from the phasors of the circuit at 1 kHz/)).toBeVisible();
+
+  // A second ground clip on another point of the circuit is a ground loop, and the checks say so.
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await page.getByLabel('From', { exact: true }).fill('OSC1.CH2G');
+  await page.getByLabel('To', { exact: true }).fill('e9');
+  await page.getByRole('button', { name: 'Add wire' }).click();
+  await expect(page.getByText(/ground clips of OSC1 are on two different points/)).toBeVisible();
+});
+
 test('an ammeter across the supply blows its fuse, and the bench keeps the blown fuse after a reload', async ({
   page,
 }) => {
@@ -385,6 +454,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('heading', { name: 'Connected groups' })).toBeVisible();
       await expect(page.getByRole('button', { name: /^Remove the wire/ })).toHaveCount(30);
       await checkAxe();
+
+      // The scope and the generator, with their controls open.
+      await page.getByRole('tab', { name: 'Objects' }).click();
+      for (const ref of ['OSC1', 'FG1']) {
+        await page
+          .getByRole('table', { name: 'Objects on the bench' })
+          .getByRole('button', { name: ref })
+          .click();
+        await expect(
+          page.getByLabel('Waveform').or(page.getByLabel('Time per division')),
+        ).toBeVisible();
+        await checkAxe();
+      }
 
       const unexpected = errors.filter((text) => !/401|Unauthorized/i.test(text));
       expect(unexpected, unexpected.join('\n')).toEqual([]);

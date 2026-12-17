@@ -92,7 +92,7 @@ export const InstrumentView = memo(function InstrumentView({
       transform={`translate(${instrument.x + dx} ${instrument.y + dy}) rotate(${instrument.rotation})`}
       data-object={`instrument:${instrument.id}`}
     >
-      <InstrumentArt type={instrument.type} display={display} />
+      <InstrumentArt type={instrument.type} display={display} instrument={instrument} />
       {selected && <Outline w={def.size.w} h={def.size.h} />}
     </g>
   );

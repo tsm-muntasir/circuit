@@ -1,12 +1,20 @@
-import { DMM_MODES, objectDef } from '@eee/lab-core';
-import type { DmmDisplay, InstrumentDisplay, PsuDisplay } from '@eee/lab-core';
+import { DMM_MODES, objectDef, scopePanel } from '@eee/lab-core';
+import type {
+  DmmDisplay,
+  FgenDisplay,
+  InstrumentDisplay,
+  PlacedInstrument,
+  PsuDisplay,
+  ScopeDisplay,
+} from '@eee/lab-core';
 import { memo } from 'react';
 import type { ReactNode } from 'react';
+import { ScopeLayers } from '../../panels/ScopeScreen';
 
 /*
  * Front panels of the bench instruments, drawn to scale (millimetres, centred). The supply and the multimeter show
- * what the circuit solver produced for them: a number is on a display only if it came from a solution. The scope and
- * the generator are still mock-ups and show no reading. Silkscreen markings such as COM, V and CH1 are printed on a
+ * what the circuit solver produced for them: a number is on a display only if it came from a solution. The scope draws
+ * the solved traces, and the generator shows its settings. Silkscreen markings such as COM, V and CH1 are printed on a
  * real instrument in every country, so this file is not in the i18n ratchet. Jack positions come from the catalogue.
  */
 
@@ -269,7 +277,7 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
       <circle cx={0} cy={-8} r={13} fill="#444a52" stroke="#000" strokeWidth={0.5} />
       {(() => {
         const index = Math.max(0, DMM_MODES.indexOf(display?.mode ?? 'vdc'));
-        const a = (-120 + index * 48) * (Math.PI / 180);
+        const a = (-120 + index * 30) * (Math.PI / 180);
         return (
           <line
             x1={0}
@@ -282,14 +290,14 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
           />
         );
       })()}
-      {['OFF', 'V', 'mA', 'A', 'Ω', '•))'].map((label, i) => {
-        const a = (-120 + i * 48) * (Math.PI / 180);
+      {['OFF', 'V', 'V~', 'mA', 'mA~', 'A', 'A~', 'Ω', '•))'].map((label, i) => {
+        const a = (-120 + i * 30) * (Math.PI / 180);
         return (
           <text
             key={label + i}
             x={Math.cos(a) * 34}
             y={-8 + Math.sin(a) * 34 + 1.4}
-            fontSize={4.4}
+            fontSize={3.8}
             textAnchor="middle"
             fill={MARK}
             fontFamily="sans-serif"
@@ -306,7 +314,13 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
   );
 }
 
-function Oscilloscope() {
+function Oscilloscope({
+  display,
+  instrument,
+}: {
+  display?: ScopeDisplay | undefined;
+  instrument?: PlacedInstrument | undefined;
+}) {
   const def = objectDef('scope')!;
   const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
   const sx = -134;
@@ -353,24 +367,42 @@ function Oscilloscope() {
         stroke="#2e5a43"
         strokeWidth={0.5}
       />
+      {display !== undefined && instrument !== undefined && (
+        // A box of ten by eight divisions, which clips what runs off the screen.
+        <svg x={sx} y={sy} width={cell * 10} height={cell * 8} viewBox="0 0 10 8">
+          <ScopeLayers display={display} panel={scopePanel(instrument)} />
+        </svg>
+      )}
       <Knob x={52} y={-44} r={9} />
       <Knob x={86} y={-44} r={9} />
       <Knob x={120} y={-44} r={9} />
       <Knob x={52} y={-12} r={7} />
       <Knob x={86} y={-12} r={7} />
-      <Jack name="EXT" x={t('EXT').x} y={t('EXT').y} colour="#9aa0a8" label="EXT" />
       <Jack name="CH1" x={t('CH1').x} y={t('CH1').y} colour="#e6d62a" label="CH1" />
+      <Jack name="CH1G" x={t('CH1G').x} y={t('CH1G').y} colour="#3f8f4f" label="GND" />
       <Jack name="CH2" x={t('CH2').x} y={t('CH2').y} colour="#35c0e6" label="CH2" />
+      <Jack name="CH2G" x={t('CH2G').x} y={t('CH2G').y} colour="#3f8f4f" label="GND" />
     </Frame>
   );
 }
 
-function FunctionGenerator() {
+const SHAPE_GLYPH = ['sine', 'square', 'triangle', 'sawtooth', 'pulse'] as const;
+
+function FunctionGenerator({ display }: { display?: FgenDisplay | undefined }) {
   const def = objectDef('fgen')!;
   const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
+  const hz = display === undefined ? undefined : display.frequency;
+  const text =
+    hz === undefined
+      ? '------'
+      : hz >= 1e6
+        ? `${(hz / 1e6).toFixed(3)}M`
+        : hz >= 1e3
+          ? `${(hz / 1e3).toFixed(3)}k`
+          : hz.toFixed(2);
   return (
     <Frame w={def.size.w} h={def.size.h}>
-      <Segments x={-114} y={-40} w={96} h={24} text="------" />
+      <Segments x={-114} y={-40} w={96} h={24} text={text} dim={display?.output !== true} />
       {['~', '⊓', '△', '◿', '⊔'].map((glyph, i) => (
         <g key={glyph}>
           <rect
@@ -379,7 +411,7 @@ function FunctionGenerator() {
             width={16}
             height={9}
             rx={1.5}
-            fill="#3a3f47"
+            fill={display?.shape === SHAPE_GLYPH[i] ? '#5a6572' : '#3a3f47'}
             stroke="#000"
             strokeWidth={0.4}
           />
@@ -395,10 +427,18 @@ function FunctionGenerator() {
           </text>
         </g>
       ))}
+      <circle
+        cx={-14}
+        cy={-3.5}
+        r={2}
+        fill={display?.output === true ? '#3fb950' : '#264d2b'}
+        stroke="#000"
+        strokeWidth={0.3}
+      />
       <Knob x={-70} y={30} r={9} />
       <Knob x={-30} y={30} r={7} />
       <Knob x={0} y={30} r={7} />
-      <Jack name="SYNC" x={t('SYNC').x} y={t('SYNC').y} colour="#9aa0a8" label="SYNC" />
+      <Jack name="GND" x={t('GND').x} y={t('GND').y} colour="#3f8f4f" label="GND" />
       <Jack name="OUT" x={t('OUT').x} y={t('OUT').y} colour="#e6d62a" label="OUT" />
     </Frame>
   );
@@ -407,9 +447,12 @@ function FunctionGenerator() {
 function InstrumentArtBase({
   type,
   display,
+  instrument,
 }: {
   type: string;
   display?: InstrumentDisplay | undefined;
+  /** The instrument itself, for the settings that tell how to draw its traces. */
+  instrument?: PlacedInstrument | undefined;
 }) {
   switch (type) {
     case 'psu':
@@ -417,9 +460,14 @@ function InstrumentArtBase({
     case 'dmm':
       return <Multimeter display={display?.kind === 'dmm' ? display : undefined} />;
     case 'scope':
-      return <Oscilloscope />;
+      return (
+        <Oscilloscope
+          display={display?.kind === 'scope' ? display : undefined}
+          instrument={instrument}
+        />
+      );
     case 'fgen':
-      return <FunctionGenerator />;
+      return <FunctionGenerator display={display?.kind === 'fgen' ? display : undefined} />;
     default:
       return null;
   }

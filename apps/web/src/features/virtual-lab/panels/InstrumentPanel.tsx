@@ -4,8 +4,11 @@ import { formatValue } from '@eee/circuit-engine';
 import { useId } from 'react';
 import { useT } from '../../../i18n';
 import type { MessageKey } from '../../../i18n';
-import { ERROR_KEY, useBenchStore } from '../state/benchStore';
+import { useBenchStore } from '../state/benchStore';
 import { NumberField } from './fields';
+import { FgenControls } from './FgenControls';
+import { useSet } from './instrumentSet';
+import { ScopeControls } from './ScopeControls';
 
 /*
  * The controls and the readout of the bench supply and the multimeter, in the properties panel. Every setting is a
@@ -16,28 +19,20 @@ import { NumberField } from './fields';
 export const DMM_MODE_NAME: Record<DmmMode, MessageKey> = {
   off: 'vlab.dmm.mode.off',
   vdc: 'vlab.dmm.mode.vdc',
+  vac: 'vlab.dmm.mode.vac',
   madc: 'vlab.dmm.mode.madc',
+  maac: 'vlab.dmm.mode.maac',
   adc: 'vlab.dmm.mode.adc',
+  aac: 'vlab.dmm.mode.aac',
   ohm: 'vlab.dmm.mode.ohm',
   cont: 'vlab.dmm.mode.cont',
 };
 
 /** A range as it is printed beside the selector: 400 mV, 4 V, 40 mA, 4 kΩ. */
 export function rangeName(mode: DmmMode, range: Range): string {
-  const unit = mode === 'vdc' ? 'V' : mode === 'ohm' || mode === 'cont' ? 'Ω' : 'A';
+  const unit =
+    mode === 'vdc' || mode === 'vac' ? 'V' : mode === 'ohm' || mode === 'cont' ? 'Ω' : 'A';
   return formatValue(range.fullScale, unit, { digits: 3 });
-}
-
-function useSet(instrument: PlacedInstrument) {
-  const t = useT();
-  const edit = useBenchStore((s) => s.edit);
-  return (key: string, value: number | string | boolean): string | undefined => {
-    const error = edit(
-      { type: 'setParam', target: { kind: 'instrument', id: instrument.id }, key, value },
-      { group: `panel:${instrument.id}:${key}` },
-    );
-    return error === undefined ? undefined : t(ERROR_KEY[error]);
-  };
 }
 
 function Readout({ children }: { children: string }) {
@@ -168,10 +163,27 @@ function DmmControls({ instrument }: { instrument: PlacedInstrument }) {
         }),
       );
     if (display.beep) lines.push(t('vlab.dmm.beep'));
+    if (display.method === 'phasor')
+      lines.push(
+        t('vlab.dmm.method.phasor', {
+          frequency: formatValue(display.frequency ?? 0, 'Hz', { digits: 4 }),
+        }),
+      );
+    else if (display.method === 'transient') lines.push(t('vlab.dmm.method.transient'));
+    else if (display.method === 'none') lines.push(t('vlab.dmm.method.none'));
+    if (display.outOfBand === true) lines.push(t('vlab.dmm.outOfBand'));
   } else if (display.state === 'overload') lines.push(t('vlab.dmm.overload'));
   else lines.push(`---- ${t(REASON_KEY[display.reason ?? 'failed'])}`);
   if (display !== undefined && display.state !== 'off' && panel.mode !== 'cont')
-    lines.push(display.accuracyApplied ? t('vlab.dmm.accuracyApplied') : t('vlab.dmm.accuracy'));
+    lines.push(
+      panel.mode === 'vac' || panel.mode === 'maac' || panel.mode === 'aac'
+        ? display.accuracyApplied
+          ? t('vlab.dmm.accuracyAcApplied')
+          : t('vlab.dmm.accuracyAc')
+        : display.accuracyApplied
+          ? t('vlab.dmm.accuracyApplied')
+          : t('vlab.dmm.accuracy'),
+    );
   if (display?.unverified === true) lines.push(t('vlab.sim.unverified'));
 
   return (
@@ -248,9 +260,14 @@ function rangeNameAt(mode: DmmMode, index: number): string {
 }
 
 export function InstrumentPanel({ instrument }: { instrument: PlacedInstrument }) {
-  return instrument.type === 'psu' ? (
-    <PsuControls instrument={instrument} />
-  ) : (
-    <DmmControls instrument={instrument} />
-  );
+  switch (instrument.type) {
+    case 'psu':
+      return <PsuControls instrument={instrument} />;
+    case 'scope':
+      return <ScopeControls instrument={instrument} />;
+    case 'fgen':
+      return <FgenControls instrument={instrument} />;
+    default:
+      return <DmmControls instrument={instrument} />;
+  }
 }

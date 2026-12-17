@@ -289,10 +289,15 @@ describe('the properties of what is selected', () => {
     expect(screen.getByText(/no electrical behaviour yet/)).toBeInTheDocument();
   });
 
-  it('says that the scope is a mock-up, and that the meter shows what the solver calculates', () => {
+  it('says that the meter, the scope and the generator show what the solver calculates', () => {
     renderLab();
     act(() => state().send({ type: 'drop', objectType: 'scope', world: { x: -300, y: 0 } }));
-    expect(screen.getByText(/shows no readings yet/)).toBeInTheDocument();
+    expect(screen.getByText(/calculated by the circuit solver/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /Oscilloscope screen, 1 ms per division/ }),
+    ).toBeInTheDocument();
+    act(() => state().send({ type: 'drop', objectType: 'fgen', world: { x: 300, y: -250 } }));
+    expect(screen.getByRole('button', { name: 'Output off' })).toBeInTheDocument();
     act(() => state().send({ type: 'drop', objectType: 'dmm', world: { x: -300, y: -250 } }));
     expect(screen.getByText(/calculated by the circuit solver/)).toBeInTheDocument();
   });
@@ -719,6 +724,114 @@ function divider() {
   lead('DMM1.VΩ', 'b5');
   lead('DMM1.COM', 'b9');
 }
+
+describe('the generator, the scope and the meter on AC', () => {
+  const select = (ref: string) => {
+    const target = doc().instruments.find((i) => i.ref === ref)!;
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: [{ kind: 'instrument', id: target.id }],
+        additive: false,
+      }),
+    );
+  };
+
+  /** The generator into the scope: a 1 kHz sine of 2 V peak on column 1, and the clip of the scope on the chassis. */
+  function generatorIntoScope() {
+    put({ type: 'add', objectType: 'fgen', x: 350, y: -250 });
+    put({ type: 'add', objectType: 'scope', x: 100, y: -250 });
+    setPanel('FG1', 'output', true);
+    setPanel('FG1', 'amplitude', 2);
+    setPanel('OSC1', 'timeDiv', 5e-4);
+    lead('FG1.OUT', 'a1');
+    lead('OSC1.CH1', 'b1');
+    lead('OSC1.CH1G', 'a2');
+  }
+
+  it('the generator: an output switch, a waveform, a frequency, and a duty cycle for the shapes that have one', () => {
+    renderLab();
+    act(() => put({ type: 'add', objectType: 'fgen', x: 350, y: -250 }));
+    select('FG1');
+    expect(screen.queryByLabelText(/^Duty cycle/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Waveform'), { target: { value: 'square' } });
+    expect(doc().instruments[0]!.panel['shape']).toBe('square');
+    expect(screen.getByLabelText(/^Duty cycle/)).toBeInTheDocument();
+    const frequency = screen.getByLabelText(/^Frequency/);
+    fireEvent.change(frequency, { target: { value: '2k' } });
+    fireEvent.blur(frequency);
+    expect(doc().instruments[0]!.panel['frequency']).toBe(2000);
+    fireEvent.click(screen.getByRole('button', { name: 'Output off' }));
+    expect(doc().instruments[0]!.panel['output']).toBe(true);
+    expect(screen.getByRole('button', { name: 'Output on' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('the scope draws the solved trace and measures it, and its readout is text', () => {
+    renderLab();
+    act(() => generatorIntoScope());
+    select('OSC1');
+    const screenSvg = screen.getByTestId('scope-screen');
+    expect(screenSvg.querySelector('path[stroke="#e6d62a"]')).not.toBeNull();
+    expect(screen.getByText('Peak to peak')).toBeInTheDocument();
+    expect(screen.getByText('Frequency')).toBeInTheDocument();
+    expect(screen.getByText(/Solved in \d+ steps of/)).toBeInTheDocument();
+  });
+
+  it('stop holds the screen, and run lets it go', () => {
+    renderLab();
+    act(() => generatorIntoScope());
+    select('OSC1');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(doc().instruments[1]!.panel['run']).toBe(false);
+    expect(screen.getByText(/The screen is held/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    expect(doc().instruments[1]!.panel['run']).toBe(true);
+  });
+
+  it('autoset puts a 1 kHz signal of 4 V peak to peak on the screen', () => {
+    renderLab();
+    act(() => {
+      generatorIntoScope();
+      setPanel('FG1', 'offset', 1);
+      setPanel('OSC1', 'timeDiv', 5e-3);
+      setPanel('OSC1', 'ch1Scale', 5);
+    });
+    select('OSC1');
+    fireEvent.click(screen.getByRole('button', { name: 'Autoset' }));
+    expect(doc().instruments[1]!.panel['timeDiv']).toBe(2e-4);
+    expect(doc().instruments[1]!.panel['ch1Scale']).toBe(1);
+  });
+
+  it('the scope finds a ground loop: the clip and the generator ground on two points', () => {
+    renderLab();
+    act(() => {
+      generatorIntoScope();
+      lead('FG1.GND', 'a5');
+    });
+    expect(state().solution!.findings.map((f) => f.code)).toContain('SCOPE_GROUND_LOOP');
+  });
+
+  it('the meter on AC volts reads the RMS and says how it was found', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'fgen', x: 350, y: -250 });
+      put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+      setPanel('FG1', 'output', true);
+      setPanel('FG1', 'amplitude', 2);
+      setPanel('DMM1', 'mode', 'vac');
+      lead('FG1.OUT', 'a1');
+      lead('FG1.GND', 'a2');
+      lead('DMM1.VΩ', 'b1');
+      lead('DMM1.COM', 'b2');
+    });
+    select('DMM1');
+    expect(screen.getByText('1.414 V')).toBeInTheDocument();
+    expect(screen.getByText(/from the phasors of the circuit at 1 kHz/)).toBeInTheDocument();
+  });
+});
 
 describe('the instruments', () => {
   const select = (ref: string) => {

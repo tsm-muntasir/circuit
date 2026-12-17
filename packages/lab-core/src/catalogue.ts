@@ -308,10 +308,10 @@ const DEFS: readonly ObjectDef[] = [
     size: { w: 310, h: 165 },
     // Each channel has its signal input (the probe tip) and its ground clip. The clips are on the chassis.
     terminals: [
-      t('CH1', 78, 62),
-      earthJack('CH1G', 78, 82),
-      t('CH2', 118, 62),
-      earthJack('CH2G', 118, 82),
+      t('CH1', 82, 36),
+      earthJack('CH1G', 82, 62),
+      t('CH2', 122, 36),
+      earthJack('CH2G', 122, 62),
     ],
     params: [
       { key: 'run', kind: 'boolean', default: true },

@@ -263,7 +263,7 @@ describe('bench document: instruments and their leads', () => {
     unknown.instruments[0]!.panel['gain'] = 3;
     expect(benchDocumentSchema.safeParse(unknown).success).toBe(false);
     const meter = clone(bench({ type: 'add', objectType: 'dmm', x: 0, y: 0 }));
-    meter.instruments[0]!.panel['mode'] = 'vac';
+    meter.instruments[0]!.panel['mode'] = 'diode';
     expect(benchDocumentSchema.safeParse(meter).success).toBe(false);
   });
 
