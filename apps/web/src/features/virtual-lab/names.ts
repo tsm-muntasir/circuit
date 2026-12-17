@@ -61,6 +61,7 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   device: 'vlab.param.device',
   closed: 'vlab.param.closed',
   breakdownVoltage: 'vlab.param.breakdownVoltage',
+  damaged: 'vlab.param.damaged',
   voltage: 'vlab.param.voltage',
   power: 'vlab.param.power',
   output: 'vlab.param.output',

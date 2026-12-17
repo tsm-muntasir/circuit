@@ -34,6 +34,7 @@ import type {
   UiState,
   View,
 } from '@eee/lab-core';
+import { formatValue } from '@eee/circuit-engine';
 import { create } from 'zustand';
 import { Cancelled, createSolver } from './solverClient';
 import type { MessageKey, Params } from '../../../i18n';
@@ -439,7 +440,7 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
           { group: `panel:${id}:run` },
         );
   };
-  const damaged = withDamage(doc, solution.damage, solution.trips);
+  const damaged = withDamage(doc, solution.damage, solution.trips, solution.partDamage);
   if (damaged === doc) {
     solvedKey = key;
     useBenchStore.setState({
@@ -450,7 +451,7 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
     stopScopes();
     return;
   }
-  const kept = { ...screens.solution, damage: [], trips: [] };
+  const kept = { ...screens.solution, damage: [], trips: [], partDamage: [] };
   solvedKey = electricalKey(damaged);
   remember(solvedKey, kept);
   const instruments = new Map(doc.instruments.map((i) => [i.id, i.ref]));
@@ -466,6 +467,13 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
         entry('warning', 'vlab.log.tripped', {
           ref: instruments.get(t.instrumentId) ?? t.instrumentId,
           limit: t.current,
+        }),
+      ),
+      ...solution.partDamage.map((d) =>
+        entry('warning', 'vlab.log.partFailed', {
+          ref: d.ref,
+          value: formatValue(d.value, d.quantity === 'power' ? 'W' : 'A', { digits: 3 }),
+          rating: formatValue(d.rating, d.quantity === 'power' ? 'W' : 'A', { digits: 3 }),
         }),
       ),
       ...solution.damage.map((d) =>

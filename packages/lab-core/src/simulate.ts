@@ -22,6 +22,7 @@ import {
 import type { Range } from './instruments.ts';
 import { compile, fuseKey, islandFor, solveCompiled } from './netlist.ts';
 import type { Compiled, MeterWiring, SimState, Solved } from './netlist.ts';
+import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
 import { scopeDisplays } from './scopeSolve.ts';
 import type { ScopeDisplay } from './scope.ts';
 
@@ -44,6 +45,8 @@ export type SimFindingCode =
   | 'PSU_OUTPUT_BOUNDARY'
   | 'PSU_PROTECTION_TRIPPED'
   | 'SHORT_CIRCUIT'
+  | 'RATING_EXCEEDED'
+  | 'PART_FAILED'
   | 'SCOPE_GROUND_LOOP'
   | 'SCOPE_NO_GROUND'
   | 'SCOPE_REFUSED'
@@ -141,6 +144,15 @@ export interface DamageEvent {
   rating: number;
 }
 
+/** A part that failed open because the circuit asked too much of it. */
+export interface PartDamageEvent {
+  partId: string;
+  ref: string;
+  quantity: 'power' | 'current';
+  value: number;
+  rating: number;
+}
+
 export interface TripEvent {
   instrumentId: string;
   /** The current limit it tripped at. */
@@ -150,6 +162,8 @@ export interface TripEvent {
 export interface BenchSolution {
   displays: Record<string, InstrumentDisplay>;
   findings: SimFinding[];
+  /** The parts that failed open while settling, in the order they failed. */
+  partDamage: PartDamageEvent[];
   /** The supplies that tripped while settling. */
   trips: TripEvent[];
   /** The fuses that opened while settling, in the order they opened. */
@@ -187,6 +201,7 @@ const objectOf = (instrument: PlacedInstrument): ObjectRef => ({
 interface Settling {
   state: {
     blown: Set<string>;
+    failed: Set<string>;
     limiting: Set<string>;
     tripped: Set<string>;
     range: Map<string, number>;
@@ -194,6 +209,7 @@ interface Settling {
   /** Supplies that sit on the edge between the two modes, held in constant-voltage mode. */
   held: Set<string>;
   damage: DamageEvent[];
+  partDamage: PartDamageEvent[];
   trips: TripEvent[];
 }
 
@@ -289,6 +305,26 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
     return true;
   }
 
+  // 2b. A part asked for twice what it can take fails open. The most stressed goes first, ties by name.
+  if (doc.settings.damage) {
+    const worst = partStresses(doc, solved, s.state.failed)
+      .filter((x) => x.ratio >= FAILURE_FACTOR)
+      .sort((a, b) => b.ratio - a.ratio || a.ref.localeCompare(b.ref))[0];
+    if (worst !== undefined) {
+      s.state.failed.add(worst.partId);
+      s.partDamage.push({
+        partId: worst.partId,
+        ref: worst.ref,
+        quantity: worst.quantity,
+        value: worst.value,
+        rating: worst.rating,
+      });
+      s.state.limiting.clear();
+      s.held.clear();
+      return true;
+    }
+  }
+
   // 3. Auto-range goes up when the reading does not fit. It never comes down while settling, which is what keeps it
   //    from flipping between two ranges that load the circuit differently.
   for (const instrument of doc.instruments) {
@@ -311,6 +347,53 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
     }
   }
   return false;
+}
+
+export interface Stress {
+  partId: string;
+  ref: string;
+  quantity: 'power' | 'current';
+  value: number;
+  rating: number;
+  ratio: number;
+}
+
+/** How hard each part that can fail is being worked, against its rating. A part that has failed already is not asked about. */
+export function partStresses(
+  doc: BenchDocument,
+  solved: Solved,
+  failed: ReadonlySet<string>,
+): Stress[] {
+  const out: Stress[] = [];
+  for (const part of doc.parts) {
+    if (!CAN_FAIL.has(part.type) || part.params['damaged'] === true || failed.has(part.id))
+      continue;
+    const rating = ratingOf(part.type, part.params);
+    if (rating === undefined) continue;
+    for (const island of solved.islands) {
+      const r = island.elements.get(part.ref);
+      if (r === undefined) continue;
+      const value =
+        rating.quantity === 'power'
+          ? Math.abs(r.power)
+          : Math.abs(
+              part.type === 'transistor-npn' || part.type === 'transistor-pnp'
+                ? (r.terminalCurrents['C'] ?? 0)
+                : part.type === 'mosfet-n'
+                  ? (r.terminalCurrents['D'] ?? 0)
+                  : r.current,
+            );
+      out.push({
+        partId: part.id,
+        ref: part.ref,
+        quantity: rating.quantity,
+        value,
+        rating: rating.value,
+        ratio: value / rating.value,
+      });
+    }
+  }
+  return out;
 }
 
 function resistanceOf(wiring: MeterWiring, solved: Solved, current: number): number | undefined {
@@ -608,6 +691,7 @@ export interface Settled {
   state: SimState;
   held: ReadonlySet<string>;
   damage: DamageEvent[];
+  partDamage: PartDamageEvent[];
   trips: TripEvent[];
   passes: number;
   settled: boolean;
@@ -617,9 +701,16 @@ export interface Settled {
 export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets(doc)): Settled {
   const nets = solvingNets(doc, res);
   const s: Settling = {
-    state: { blown: new Set(), limiting: new Set(), tripped: new Set(), range: new Map() },
+    state: {
+      blown: new Set(),
+      failed: new Set(),
+      limiting: new Set(),
+      tripped: new Set(),
+      range: new Map(),
+    },
     held: new Set(),
     damage: [],
+    partDamage: [],
     trips: [],
   };
   for (const instrument of doc.instruments) {
@@ -639,6 +730,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
     solved,
     state: {
       blown: new Set(s.state.blown),
+      failed: new Set<string>(),
       limiting: new Set<string>(),
       tripped: new Set(s.state.tripped),
       range: new Map<string, number>(),
@@ -663,6 +755,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
     state: asState(s.state),
     held: s.held,
     damage: s.damage,
+    partDamage: s.partDamage,
     trips: s.trips,
     passes,
     settled,
@@ -671,7 +764,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
 
 export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
   const settledBench = settleBench(doc, res);
-  const { nets, compiled, solved, first, state, held, damage, trips, passes, settled } =
+  const { nets, compiled, solved, first, state, held, damage, partDamage, trips, passes, settled } =
     settledBench;
   const findings: SimFinding[] = [];
   const ac = acReadings(doc, settledBench);
@@ -803,6 +896,38 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     });
   }
 
+  for (const stress of partStresses(doc, solved, state.failed)) {
+    if (stress.ratio < 1) continue;
+    findings.push({
+      code: 'RATING_EXCEEDED',
+      severity: 'warning',
+      objects: [{ kind: 'part', id: stress.partId }],
+      params: {
+        ref: stress.ref,
+        quantity: stress.quantity,
+        value: stress.value,
+        rating: stress.rating,
+        ratio: stress.ratio,
+      },
+    });
+  }
+  for (const part of doc.parts) {
+    if (part.params['damaged'] === true || state.failed.has(part.id)) {
+      const event = partDamage.find((d) => d.partId === part.id);
+      findings.push({
+        code: 'PART_FAILED',
+        severity: 'warning',
+        objects: [{ kind: 'part', id: part.id }],
+        params: {
+          ref: part.ref,
+          quantity: event?.quantity ?? 'none',
+          value: event?.value ?? 0,
+          rating: event?.rating ?? 0,
+        },
+      });
+    }
+  }
+
   for (const part of compiled.notModelled) {
     findings.push({
       code: 'PART_NOT_MODELLED',
@@ -890,6 +1015,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     findings,
     trips,
     damage,
+    partDamage,
     blown,
     passes,
     settled,
@@ -1052,10 +1178,16 @@ export function withDamage(
   doc: BenchDocument,
   damage: readonly DamageEvent[],
   trips: readonly TripEvent[] = [],
+  partDamage: readonly PartDamageEvent[] = [],
 ): BenchDocument {
-  if (damage.length === 0 && trips.length === 0) return doc;
+  if (damage.length === 0 && trips.length === 0 && partDamage.length === 0) return doc;
   return {
     ...doc,
+    parts: doc.parts.map((p) =>
+      partDamage.some((d) => d.partId === p.id)
+        ? { ...p, params: { ...p.params, damaged: true } }
+        : p,
+    ),
     instruments: doc.instruments.map((i) => {
       const fuses = damage.filter((d) => d.instrumentId === i.id);
       const tripped = trips.some((t) => t.instrumentId === i.id);

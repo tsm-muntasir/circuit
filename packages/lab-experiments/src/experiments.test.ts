@@ -18,8 +18,8 @@ const near = (a: number, b: number, relative: number, absolute = 0): void =>
   assert.ok(Math.abs(a - b) <= Math.max(absolute, relative * Math.abs(b)), `${a} is not ${b}`);
 
 describe('the results of the experiments', () => {
-  it('has seven, each found by its slug', () => {
-    assert.equal(EXPERIMENTS.length, 7);
+  it('has ten, each found by its slug', () => {
+    assert.equal(EXPERIMENTS.length, 10);
     for (const e of EXPERIMENTS) assert.equal(findExperiment(e.slug), e);
     assert.equal(findExperiment('nope'), undefined);
   });

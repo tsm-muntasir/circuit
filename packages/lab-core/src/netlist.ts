@@ -18,6 +18,7 @@ import {
   scopePanel,
 } from './instruments.ts';
 import type { ScopeChannelKey } from './instruments.ts';
+import { OPAMP_MODELS, opampElements } from './opamp.ts';
 import {
   BJT_MODELS,
   DIODE_MODELS,
@@ -37,6 +38,8 @@ import {
 export interface SimState {
   /** The fuses that are open: `instrumentId:fuseMa` or `instrumentId:fuseA`. */
   blown: ReadonlySet<string>;
+  /** Parts that have failed open from too much stress, by part id. */
+  failed: ReadonlySet<string>;
   /** Supplies in constant-current mode. */
   limiting: ReadonlySet<string>;
   /** Supplies whose overcurrent trip has switched the output off. */
@@ -154,7 +157,15 @@ const MODELLED = new Set([
   'transistor-pnp',
   'mosfet-n',
 ]);
-export const isModelled = (type: string): boolean => MODELLED.has(type);
+/** An 8-pin IC is in the calculation when it is an op-amp; the generic one is only a shape. */
+export const isModelled = (
+  type: string,
+  params?: Record<string, number | string | boolean>,
+): boolean =>
+  MODELLED.has(type) ||
+  (type === 'ic-dip8' &&
+    typeof params?.['device'] === 'string' &&
+    params['device'] in OPAMP_MODELS);
 
 /** The internal resistance of the 9 V battery, a default of the teaching bench. */
 export const BATTERY_RESISTANCE = 1;
@@ -220,9 +231,11 @@ export function compile(
   for (const part of doc.parts) {
     const def = objectDef(part.type);
     if (def === undefined) continue;
+    // A part that has failed is an open circuit.
+    if (part.params['damaged'] === true || state.failed.has(part.id)) continue;
     // A part is in the circuit when its leads are seated, or when a clip is on one of them.
     if (!def.terminals.some((t) => res.netOf.has(terminalVertex(part.id, t.name)))) continue;
-    if (!isModelled(part.type)) {
+    if (!isModelled(part.type, part.params)) {
       notModelled.push(part);
       continue;
     }
@@ -372,6 +385,29 @@ export function compile(
             params: { ...(model ?? MOSFET_MODELS['2N7000']!) },
           },
           owner,
+        });
+        break;
+      }
+      case 'ic-dip8': {
+        const device = String(part.params['device']);
+        const model = OPAMP_MODELS[device];
+        if (model === undefined) break;
+        const common = { vp: node(device === 'LM358' ? '8' : '7'), vn: node('4') };
+        const units =
+          device === 'LM358'
+            ? [
+                { suffix: '1', inp: '3', inn: '2', out: '1' },
+                { suffix: '2', inp: '5', inn: '6', out: '7' },
+              ]
+            : [{ suffix: '', inp: '3', inn: '2', out: '6' }];
+        units.forEach((unit, k) => {
+          for (const element of opampElements(
+            `${part.ref}${unit.suffix}`,
+            { ...common, inp: node(unit.inp), inn: node(unit.inn), out: node(unit.out) },
+            model,
+            { dynamic: options.analysis === 'dynamic', supplyCurrent: k === 0 },
+          ))
+            elements.push({ element, owner });
         });
         break;
       }

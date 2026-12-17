@@ -1193,6 +1193,18 @@ export const en = {
   'vlab.part.mosfetN': 'N-channel MOSFET',
   'vlab.param.breakdownVoltage': 'Breakdown voltage',
   'vlab.dmm.mode.diode': 'Diode test',
+
+  // Virtual Lab: parts that fail
+  'vlab.param.damaged': 'Failed (open circuit)',
+  'vlab.finding.ratingExceeded':
+    '{ref} is working at {value}, which is {ratio} times what it is rated for ({rating}). At twice its rating it fails.',
+  'vlab.finding.ratingExceeded.fix':
+    'Use a larger resistor, a lower voltage or a series resistance, or a part with a higher rating.',
+  'vlab.finding.partFailed': '{ref} has failed and is an open circuit. {detail}',
+  'vlab.finding.partFailed.event': 'It was working at {value}, and it is rated for {rating}.',
+  'vlab.finding.partFailed.fix':
+    'Find what asked so much of it: a short circuit, a resistor that is too small, no current limit. Then replace it by clearing Failed in its properties.',
+  'vlab.log.partFailed': '{ref} failed open: it was working at {value} and is rated for {rating}.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

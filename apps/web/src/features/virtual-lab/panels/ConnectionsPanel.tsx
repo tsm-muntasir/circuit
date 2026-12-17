@@ -40,6 +40,8 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   PSU_OUTPUT_BOUNDARY: 'vlab.finding.boundary',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped',
   SHORT_CIRCUIT: 'vlab.finding.short',
+  RATING_EXCEEDED: 'vlab.finding.ratingExceeded',
+  PART_FAILED: 'vlab.finding.partFailed',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop',
   SCOPE_NO_GROUND: 'vlab.finding.scopeNoGround',
   SCOPE_REFUSED: 'vlab.finding.scopeRefused',
@@ -62,6 +64,8 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   PSU_CURRENT_LIMIT: 'vlab.finding.currentLimit.fix',
   PSU_PROTECTION_TRIPPED: 'vlab.finding.tripped.fix',
   SHORT_CIRCUIT: 'vlab.finding.short.fix',
+  RATING_EXCEEDED: 'vlab.finding.ratingExceeded.fix',
+  PART_FAILED: 'vlab.finding.partFailed.fix',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop.fix',
   SCOPE_NO_GROUND: 'vlab.finding.scopeNoGround.fix',
   SCOPE_REFUSED: 'vlab.finding.scopeRefused.fix',
@@ -118,6 +122,24 @@ export function describeFinding(
       p['volts'] = amount(p['volts'], 'V');
       p['setVolts'] = amount(p['setVolts'], 'V');
       break;
+    case 'RATING_EXCEEDED': {
+      const unit = p['quantity'] === 'power' ? 'W' : 'A';
+      p['value'] = amount(p['value'], unit);
+      p['rating'] = amount(p['rating'], unit);
+      p['ratio'] = Number(p['ratio']).toFixed(1);
+      break;
+    }
+    case 'PART_FAILED': {
+      const unit = p['quantity'] === 'power' ? 'W' : 'A';
+      p['detail'] =
+        p['quantity'] === 'none'
+          ? ''
+          : t('vlab.finding.partFailed.event', {
+              value: amount(p['value'], unit),
+              rating: amount(p['rating'], unit),
+            });
+      break;
+    }
     case 'SCOPE_REFUSED':
       p['cause'] = t(
         p['cause'] === 'frequency'

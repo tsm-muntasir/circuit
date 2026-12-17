@@ -1,4 +1,4 @@
-import { compile, solveDC } from '@eee/circuit-engine';
+import { compile, solveOperatingPoint } from '@eee/circuit-engine';
 import type { Circuit, DCSolved, Element } from '@eee/circuit-engine';
 import type { Fn } from './expr.ts';
 import type { Experiment } from './types.ts';
@@ -72,7 +72,7 @@ export function solveReference(
     if (!circuit.elements.some((e) => e.id === id))
       throw new Error(`${experiment.slug}: there is no ${id} in the circuit to set.`);
   }
-  const solved = solveDC({ ...circuit, elements });
+  const solved = solveOperatingPoint({ ...circuit, elements });
   if (solved.status !== 'ok') {
     throw new Error(
       `The reference of ${experiment.slug} cannot be solved: ${solved.diagnostics.map((d) => d.message).join(' ')}`,

@@ -219,7 +219,7 @@ function PartProperties({
       <p className="small text-secondary mb-2">
         {kind === 'instrument'
           ? t('vlab.props.liveInstrument')
-          : isModelled(object.type)
+          : isModelled(object.type, 'params' in object ? object.params : undefined)
             ? t('vlab.props.simulated')
             : t('vlab.props.mockPart')}
       </p>

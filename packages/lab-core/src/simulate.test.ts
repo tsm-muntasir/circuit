@@ -679,6 +679,8 @@ describe('the battery and the other passive parts', () => {
     b.doc = apply(b.doc, { type: 'add', objectType: 'battery-9v', x: -500, y: -300 });
     const battery = b.doc.parts[0]!.id;
     b.part('resistor', 'e1', { resistance: 99 });
+    // The load is at 0.8 W, over three times what the part takes. This test is about the voltage, not about that.
+    b.doc = { ...b.doc, settings: { ...b.doc.settings, damage: false } };
     const dmm = b.dmm({ mode: 'vdc' });
     for (const [terminal, to] of [
       ['+', 'a1'],
@@ -815,6 +817,7 @@ describe('short circuits', () => {
     const b = new Bench();
     const psu = b.psu({ voltage: 5, currentLimit: 3 });
     b.part('resistor', 'e1', { resistance: 0.5 });
+    b.doc = { ...b.doc, settings: { ...b.doc.settings, damage: false } };
     b.lead(psu, 'POS', 'a1');
     b.lead(psu, 'NEG', 'a5');
     assert.ok(codes(b.run()).includes('SHORT_CIRCUIT'));
