@@ -350,7 +350,7 @@ The scope and the generator are also in the axe test of the bench, in both theme
 - The analog meter and the diode test are not built (Phase 8).
 - Only learning mode. The e2e test shows the screen, the measurements and the findings, but the scope screen itself was not looked at in a browser by me: it was built from the drawing code and the tests, and the screenshots were not taken.
 
-## Phase 8, first part: the nonlinear parts. Built, CI result below.
+## Phase 8, first part: the nonlinear parts. Built, CI green (`verify` and `docker`).
 
 Phase 8 as written in `06` is larger than one step: the solver and the devices, the parts and the meter, and also the op-amp and regulator macro-models and the rectifier and amplifier experiments. This is the first part, which is the solver, the devices, the parts on the bench and the diode test. The rest is listed at the end, and Phase 8 is not accepted until it is done.
 
@@ -365,6 +365,18 @@ Phase 8 as written in `06` is larger than one step: the solver and the devices, 
 | Parts on the bench | `lab-core` `semiconductors.ts`, `catalogue.ts`, `netlist.ts`  | Diode (1N4148, 1N4007), Zener, LED (five colours), NPN (2N3904, BC547), PNP (2N3906, BC557), N-channel MOSFET (2N7000, BS170), each with a series resistance where it has one, in the DC solve and in the time solve.                                                                                       |
 | The diode test     | `lab-core` `netlist.ts`, `simulate.ts`; web `InstrumentPanel` | A tenth position of the meter: a 2.8 V source behind 2.2 kΩ, the forward voltage as the reading, `OL` reversed or open, refused with a source on.                                                                                                                                                           |
 | LEDs that light    | `lab-core` `simulate.ts`; web `PartArt`                       | The current of each LED is in the solution, and the drawing glows in proportion to it against the 20 mA it is rated for.                                                                                                                                                                                    |
+
+### Tests, at this commit
+
+| Package           | Tests                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `circuit-engine`  | 534 (30 new in `nonlinear/nonlinear.test.ts`; `newton.ts` 89% of lines, `devices.ts` 96%)            |
+| `lab-core`        | 303 (9 new in `semiconductors.test.ts`; 98.9% of lines, 92.2% of branches)                           |
+| `lab-experiments` | 70 (unchanged)                                                                                       |
+| `schemas`         | 73                                                                                                   |
+| `api`             | 324 (unchanged)                                                                                      |
+| `web`             | 541                                                                                                  |
+| browser           | 210 passed on Chromium, Firefox and WebKit, with mobile (no new test: the diode test is a unit test) |
 
 ### Acceptance criteria for the part built
 
