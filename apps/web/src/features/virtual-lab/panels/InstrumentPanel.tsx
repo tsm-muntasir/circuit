@@ -26,12 +26,17 @@ export const DMM_MODE_NAME: Record<DmmMode, MessageKey> = {
   aac: 'vlab.dmm.mode.aac',
   ohm: 'vlab.dmm.mode.ohm',
   cont: 'vlab.dmm.mode.cont',
+  diode: 'vlab.dmm.mode.diode',
 };
 
 /** A range as it is printed beside the selector: 400 mV, 4 V, 40 mA, 4 kΩ. */
 export function rangeName(mode: DmmMode, range: Range): string {
   const unit =
-    mode === 'vdc' || mode === 'vac' ? 'V' : mode === 'ohm' || mode === 'cont' ? 'Ω' : 'A';
+    mode === 'vdc' || mode === 'vac' || mode === 'diode'
+      ? 'V'
+      : mode === 'ohm' || mode === 'cont'
+        ? 'Ω'
+        : 'A';
   return formatValue(range.fullScale, unit, { digits: 3 });
 }
 

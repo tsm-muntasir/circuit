@@ -906,6 +906,8 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
   }
 
   let worstKcl = 0;
+  let runLargest = 0;
+  const candidates: { sum: number; magnitude: number; roundoff: number }[] = [];
   let voltageDiff = 0;
   let currentDiff = 0;
   let voltagePeak = 0;
@@ -968,17 +970,29 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
       );
     }
     energies.push(storedEnergy(slots, readSlots(slots, system, x)));
+    runLargest = Math.max(runLargest, largest);
     const noise = Math.max(NOISE_FLOOR, 1e-12 * largest);
     for (const node of circuit.nodes) {
       if (node === GROUND_NODE) continue;
       let sum = 0;
       let magnitude = 0;
+      // A resistor's current is (Va - Vb) / R, and each voltage is only known to a rounding error: where two voltages
+      // agree to the last digit, the current is that rounding divided by R (the same allowance the DC solve makes).
+      let roundoff = 0;
       for (const element of circuit.elements) {
         for (const [terminal, at] of Object.entries(element.nodes)) {
           if (at !== node) continue;
           const value = currentsByElement.get(element.id)![terminal]?.re ?? 0;
           sum += value;
           magnitude += Math.abs(value);
+          if (element.type === 'resistor') {
+            roundoff +=
+              (16 *
+                Number.EPSILON *
+                (Math.abs(valueAt(system, x, element.nodes['A']!)) +
+                  Math.abs(valueAt(system, x, element.nodes['B']!)))) /
+              (element.params['resistance'] as number);
+          }
         }
       }
       if (hasDevices) {
@@ -987,13 +1001,28 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
         sum += leak;
         magnitude += Math.abs(leak);
       }
+      if (hasDevices) {
+        // A circuit with devices has half-cycles in which almost nothing flows, and the rounding of a few volts on a
+        // small resistance is then large against what flows. The scale of the noise is the largest current of the run.
+        if (magnitude > 0 && Math.abs(sum) > NOISE_FLOOR)
+          candidates.push({ sum: Math.abs(sum), magnitude, roundoff });
+        continue;
+      }
+      const allowance = Math.min(roundoff, TOLERANCE.kcl * largest);
       worstKcl = Math.max(
         worstKcl,
-        Math.abs(sum) <= noise || magnitude === 0 ? 0 : Math.abs(sum) / magnitude,
+        Math.abs(sum) <= Math.max(noise, allowance) || magnitude === 0
+          ? 0
+          : Math.abs(sum) / magnitude,
       );
     }
   });
   if (!run.ok) return failed(run.diagnostics);
+  for (const { sum, magnitude, roundoff } of candidates) {
+    const noise = Math.max(NOISE_FLOOR, 1e-12 * runLargest);
+    const allowance = Math.min(roundoff, TOLERANCE.kcl * runLargest);
+    if (sum > Math.max(noise, allowance)) worstKcl = Math.max(worstKcl, sum / magnitude);
+  }
 
   // Richardson: for a second-order method the error of the fine run is about a third of the difference.
   const floor = (peak: number): number => Math.max(peak, NOISE_FLOOR);

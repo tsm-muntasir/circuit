@@ -1,4 +1,4 @@
-import { GROUND_NODE, solveDC } from '@eee/circuit-engine';
+import { GROUND_NODE, solveOperatingPoint } from '@eee/circuit-engine';
 import type { Circuit, DCResult, DCSolved, Diagnostic, Element } from '@eee/circuit-engine';
 import { objectDef } from './catalogue.ts';
 import { EARTH_VERTEX, jackVertex, terminalVertex } from './connectivity.ts';
@@ -18,6 +18,14 @@ import {
   scopePanel,
 } from './instruments.ts';
 import type { ScopeChannelKey } from './instruments.ts';
+import {
+  BJT_MODELS,
+  DIODE_MODELS,
+  MOSFET_MODELS,
+  ZENER_FORWARD,
+  diodeElements,
+  ledModel,
+} from './semiconductors.ts';
 
 /**
  * The bench as a netlist (docs/virtual-lab/04 sections 4 and 5), and the solve of each island of it. Pure: a bench,
@@ -139,6 +147,12 @@ const MODELLED = new Set([
   'inductor',
   'switch',
   'battery-9v',
+  'diode',
+  'zener',
+  'led',
+  'transistor-npn',
+  'transistor-pnp',
+  'mosfet-n',
 ]);
 export const isModelled = (type: string): boolean => MODELLED.has(type);
 
@@ -299,6 +313,68 @@ export function compile(
             params: { closed: true },
           });
         break;
+      case 'diode':
+      case 'zener':
+      case 'led': {
+        const anode = node('A');
+        const cathode = node('K');
+        // A diode with both leads on one conductor does nothing.
+        if (anode === cathode) break;
+        const text = (key: string, fallback: string): string => {
+          const v = part.params[key];
+          return typeof v === 'string' ? v : fallback;
+        };
+        const parts =
+          part.type === 'diode'
+            ? diodeElements(
+                part.ref,
+                'diode',
+                anode,
+                cathode,
+                DIODE_MODELS[text('model', '1N4148')] ?? DIODE_MODELS['1N4148']!,
+              )
+            : part.type === 'zener'
+              ? diodeElements(part.ref, 'zener', anode, cathode, ZENER_FORWARD, {
+                  breakdownVoltage: number('breakdownVoltage', 5.1),
+                })
+              : diodeElements(part.ref, 'led', anode, cathode, ledModel(text('colour', 'red')), {
+                  color: text('colour', 'red'),
+                });
+        if (parts.resistor !== undefined) elements.push({ element: parts.resistor, owner });
+        elements.push({ element: parts.device, owner });
+        break;
+      }
+      case 'transistor-npn':
+      case 'transistor-pnp': {
+        const model =
+          BJT_MODELS[typeof part.params['model'] === 'string' ? part.params['model'] : ''];
+        const fallback =
+          part.type === 'transistor-npn' ? BJT_MODELS['2N3904']! : BJT_MODELS['2N3906']!;
+        elements.push({
+          element: {
+            id: part.ref,
+            type: part.type === 'transistor-npn' ? 'bjt_npn' : 'bjt_pnp',
+            nodes: { C: node('C'), B: node('B'), E: node('E') },
+            params: { ...(model ?? fallback) },
+          },
+          owner,
+        });
+        break;
+      }
+      case 'mosfet-n': {
+        const model =
+          MOSFET_MODELS[typeof part.params['model'] === 'string' ? part.params['model'] : ''];
+        elements.push({
+          element: {
+            id: part.ref,
+            type: 'mosfet_n',
+            nodes: { D: node('D'), G: node('G'), S: node('S') },
+            params: { ...(model ?? MOSFET_MODELS['2N7000']!) },
+          },
+          owner,
+        });
+        break;
+      }
       case 'battery-9v': {
         const plus = node('+');
         const minus = node('-');
@@ -557,7 +633,7 @@ function compileDmm(
       elements.push(resistor(wiring.shuntA, wiring.a10, wiring.com, DMM_MODEL.ampShunt, owner));
     }
   }
-  if (panel.mode !== 'ohm' && panel.mode !== 'cont') {
+  if (panel.mode !== 'ohm' && panel.mode !== 'cont' && panel.mode !== 'diode') {
     // The voltage input, always when measuring volts, and on a current function when the red plug is in the volts socket.
     if (panel.mode === 'vdc' || panel.mode === 'vac' || wiring.plugged.vohm) {
       const low =
@@ -596,11 +672,31 @@ function addTestSources(
     const wiring = meters.get(instrument.id);
     if (wiring === undefined) continue;
     const panel = dmmPanel(instrument);
-    if (panel.mode !== 'ohm' && panel.mode !== 'cont') continue;
+    if (panel.mode !== 'ohm' && panel.mode !== 'cont' && panel.mode !== 'diode') continue;
     const island = islandOf.get(wiring.vohm);
     const members = island === undefined ? [] : islands[island]!.elements;
     if (members.some((e) => e.type === 'dc_voltage' || e.type === 'dc_current')) {
       wiring.ohm = 'energised';
+      continue;
+    }
+    if (panel.mode === 'diode') {
+      // The diode test is a source behind a resistance, so that the open circuit is 2.8 V and a diode takes about 1 mA.
+      wiring.ohm = 'ready';
+      wiring.testSource = `${instrument.ref}.Vtest`;
+      const inner = `x:${instrument.ref}.test`;
+      const owner: Owner = { kind: 'instrument', id: instrument.id };
+      elements.push(
+        {
+          element: {
+            id: wiring.testSource,
+            type: 'dc_voltage',
+            nodes: { P: inner, N: wiring.com },
+            params: { voltage: DMM_MODEL.diodeOpenVolts },
+          },
+          owner,
+        },
+        resistor(`${instrument.ref}.Rtest`, inner, wiring.vohm, DMM_MODEL.diodeResistance, owner),
+      );
       continue;
     }
     if (wiring.vohm === wiring.com) {
@@ -780,7 +876,7 @@ export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
   const built = islandCircuits(compiled, res);
   const solutions = built.islands.map((entry): IslandSolution => {
     const { island, names } = entry;
-    const result = solveDC(entry.circuit);
+    const result = solveOperatingPoint(entry.circuit);
     const voltage = new Map<string, number>();
     const elements = new Map<string, DCSolved['elements'][string]>();
     if (result.status === 'ok') {

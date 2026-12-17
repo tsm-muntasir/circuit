@@ -1,4 +1,5 @@
 import {
+  LED_RATED_CURRENT,
   PITCH,
   SNAP,
   TABLE,
@@ -280,6 +281,11 @@ export function BenchCanvas() {
               key={p.id}
               part={p}
               selected={selected({ kind: 'part', id: p.id })}
+              level={
+                solution?.leds[p.id] === undefined
+                  ? 0
+                  : Math.max(0, solution.leds[p.id]! / LED_RATED_CURRENT)
+              }
               {...offsetFor({ kind: 'part', id: p.id })}
             />
           ))}

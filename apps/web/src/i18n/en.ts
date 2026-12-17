@@ -1185,6 +1185,14 @@ export const en = {
   'vlab.finding.meterBand':
     '{ref} is reading at {hz}, outside 40 Hz to 1 kHz, the band its accuracy is stated for. The number is the solved value, but a real meter is not specified there.',
   'vlab.scope.trigger': 'Trigger',
+
+  // Virtual Lab: semiconductors and the diode test
+  'vlab.part.diode': 'Diode',
+  'vlab.part.zener': 'Zener diode',
+  'vlab.part.transistorPnp': 'PNP transistor',
+  'vlab.part.mosfetN': 'N-channel MOSFET',
+  'vlab.param.breakdownVoltage': 'Breakdown voltage',
+  'vlab.dmm.mode.diode': 'Diode test',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

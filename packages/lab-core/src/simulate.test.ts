@@ -620,7 +620,7 @@ describe('what the solver cannot do', () => {
 
   it('parts that have no model yet are named, and are not in the circuit', () => {
     const b = new Bench();
-    b.part('led', 'e1');
+    b.part('ic-dip8', 'e1');
     const s = b.run();
     assert.deepEqual(codes(s), ['PART_NOT_MODELLED']);
   });

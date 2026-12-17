@@ -16,8 +16,12 @@ export const PART_TYPES = [
   'capacitor',
   'capacitor-electrolytic',
   'inductor',
+  'diode',
+  'zener',
   'led',
   'transistor-npn',
+  'transistor-pnp',
+  'mosfet-n',
   'ic-dip8',
   'ic-dip14',
   'switch',
@@ -66,7 +70,7 @@ export interface ObjectDef {
 /** The limits of the bench supply (docs/virtual-lab/03 section 1.2). */
 export const PSU_SPEC = { maxVoltage: 30, maxCurrent: 3 } as const;
 
-/** What the multimeter selector offers in this release. The diode test comes with the nonlinear solver. */
+/** What the multimeter selector offers. */
 export const DMM_MODES = [
   'off',
   'vdc',
@@ -77,6 +81,7 @@ export const DMM_MODES = [
   'aac',
   'ohm',
   'cont',
+  'diode',
 ] as const;
 export type DmmMode = (typeof DMM_MODES)[number];
 /** `auto`, or the position of the range in the list of the mode (see `instruments.ts`). */
@@ -178,6 +183,28 @@ const DEFS: readonly ObjectDef[] = [
     seatable: true,
   },
   {
+    type: 'diode',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'D',
+    size: { w: 14, h: 3.4 },
+    terminals: [t('A', -2 * PITCH, 0), t('K', 2 * PITCH, 0)],
+    params: [{ key: 'model', kind: 'choice', default: '1N4148', choices: ['1N4148', '1N4007'] }],
+    modelPhase: 8,
+    seatable: true,
+  },
+  {
+    type: 'zener',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'DZ',
+    size: { w: 14, h: 3.4 },
+    terminals: [t('A', -2 * PITCH, 0), t('K', 2 * PITCH, 0)],
+    params: [number('breakdownVoltage', 'V', 5.1, 2, 30)],
+    modelPhase: 8,
+    seatable: true,
+  },
+  {
     type: 'led',
     kind: 'part',
     category: 'semiconductor',
@@ -203,6 +230,28 @@ const DEFS: readonly ObjectDef[] = [
     size: { w: 5.2, h: 8 },
     terminals: [t('E', -PITCH, 3), t('B', 0, 3), t('C', PITCH, 3)],
     params: [{ key: 'model', kind: 'choice', default: '2N3904', choices: ['2N3904', 'BC547'] }],
+    modelPhase: 8,
+    seatable: true,
+  },
+  {
+    type: 'transistor-pnp',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'Q',
+    size: { w: 5.2, h: 8 },
+    terminals: [t('E', -PITCH, 3), t('B', 0, 3), t('C', PITCH, 3)],
+    params: [{ key: 'model', kind: 'choice', default: '2N3906', choices: ['2N3906', 'BC557'] }],
+    modelPhase: 8,
+    seatable: true,
+  },
+  {
+    type: 'mosfet-n',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'M',
+    size: { w: 5.2, h: 8 },
+    terminals: [t('S', -PITCH, 3), t('G', 0, 3), t('D', PITCH, 3)],
+    params: [{ key: 'model', kind: 'choice', default: '2N7000', choices: ['2N7000', 'BS170'] }],
     modelPhase: 8,
     seatable: true,
   },

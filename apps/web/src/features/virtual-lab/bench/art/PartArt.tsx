@@ -162,7 +162,7 @@ function Inductor() {
   );
 }
 
-function Led({ params }: { params: Record<string, ParamValue> }) {
+function Led({ params, level }: { params: Record<string, ParamValue>; level: number }) {
   const colour = LED_COLOUR[String(params['colour'])] ?? LED_COLOUR['red']!;
   return (
     <g>
@@ -176,6 +176,16 @@ function Led({ params }: { params: Record<string, ParamValue> }) {
         stroke="#444"
         strokeWidth={0.2}
       />
+      {level > 0.02 && (
+        // The light: a halo whose strength follows the current against the rated current.
+        <circle
+          cx={0}
+          cy={-3}
+          r={4.2 + 2 * level}
+          fill={colour}
+          fillOpacity={0.5 * Math.min(1, level)}
+        />
+      )}
       <rect
         x={-3.4}
         y={-0.4}
@@ -186,6 +196,34 @@ function Led({ params }: { params: Record<string, ParamValue> }) {
         stroke="#444"
         strokeWidth={0.2}
       />
+    </g>
+  );
+}
+
+/** A diode: a body with a band at the cathode. A Zener has a glass body. */
+function Diode({ zener }: { zener: boolean }) {
+  return (
+    <g>
+      <line
+        x1={-2 * PITCH}
+        x2={2 * PITCH}
+        y1={0}
+        y2={0}
+        stroke={LEAD}
+        strokeWidth={0.5}
+        strokeLinecap="round"
+      />
+      <rect
+        x={-3.2}
+        y={-1.35}
+        width={6.4}
+        height={2.7}
+        rx={0.6}
+        fill={zener ? '#c98f4a' : '#222'}
+        stroke="#000"
+        strokeWidth={0.2}
+      />
+      <rect x={1.6} y={-1.35} width={0.9} height={2.7} fill="#d8dce0" />
     </g>
   );
 }
@@ -306,7 +344,16 @@ function Battery() {
   );
 }
 
-function PartArtBase({ type, params }: { type: string; params: Record<string, ParamValue> }) {
+function PartArtBase({
+  type,
+  params,
+  level = 0,
+}: {
+  type: string;
+  params: Record<string, ParamValue>;
+  /** How hard an LED is lit, from 0 to 1 and more: its current against the one it is rated for. */
+  level?: number;
+}) {
   switch (type) {
     case 'resistor':
       return <Resistor params={params} />;
@@ -318,9 +365,15 @@ function PartArtBase({ type, params }: { type: string; params: Record<string, Pa
       return <Electrolytic />;
     case 'inductor':
       return <Inductor />;
+    case 'diode':
+      return <Diode zener={false} />;
+    case 'zener':
+      return <Diode zener />;
     case 'led':
-      return <Led params={params} />;
+      return <Led params={params} level={level} />;
     case 'transistor-npn':
+    case 'transistor-pnp':
+    case 'mosfet-n':
       return <Transistor />;
     case 'ic-dip8':
     case 'ic-dip14':

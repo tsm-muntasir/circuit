@@ -58,9 +58,10 @@ export const BoardView = memo(function BoardView({
 export const PartView = memo(function PartView({
   part,
   selected,
+  level,
   dx,
   dy,
-}: { part: PlacedPart; selected: boolean } & Offset) {
+}: { part: PlacedPart; selected: boolean; level?: number | undefined } & Offset) {
   const def = objectDef(part.type);
   if (def === undefined) return null;
   return (
@@ -68,7 +69,7 @@ export const PartView = memo(function PartView({
       transform={`translate(${part.x + dx} ${part.y + dy}) rotate(${part.rotation})`}
       data-object={`part:${part.id}`}
     >
-      <PartArt type={part.type} params={part.params} />
+      <PartArt type={part.type} params={part.params} level={level ?? 0} />
       {selected && <Outline w={def.size.w} h={def.size.h} />}
     </g>
   );

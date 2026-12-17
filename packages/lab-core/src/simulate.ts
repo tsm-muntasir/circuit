@@ -167,6 +167,8 @@ export interface BenchSolution {
   unverifiedNets: string[];
   /** The nets that are the reference of their island, and how each was chosen. */
   references: Record<string, 'earth' | 'supply' | 'first'>;
+  /** The current through each LED that is in the circuit, in amperes into its anode, by part. The drawing's brightness is read from it. */
+  leds: Record<string, number>;
 }
 
 export const MAX_PASSES = 60;
@@ -328,6 +330,7 @@ const jackMismatch = (
     case 'vac':
     case 'ohm':
     case 'cont':
+    case 'diode':
       return p.ma || p.a10;
     case 'madc':
     case 'maac':
@@ -467,6 +470,17 @@ function dmmDisplay(
         { burden: Math.abs(current) * shunt },
         panel.range === 'auto' ? neededRange(ranges, current) : index,
       );
+    }
+    case 'diode': {
+      if (wiring.ohm === 'energised') return invalid('energised');
+      const volts = between(solved, wiring.vohm, wiring.com);
+      if (volts === undefined) return invalid('failed');
+      // Reverse biased or nothing there: the open-circuit voltage of the test, and the meter says OL.
+      if (volts >= DMM_MODEL.diodeOverload) return overload({ value: volts, testVolts: volts });
+      return shows(volts, 'V', 'base', {
+        testVolts: volts,
+        testCurrent: (DMM_MODEL.diodeOpenVolts - volts) / DMM_MODEL.diodeResistance,
+      });
     }
     case 'ohm':
     case 'cont': {
@@ -858,6 +872,15 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
   }
   const unverifiedNets = [...nodeOfNet].filter(([, node]) => badNodes.has(node)).map(([id]) => id);
 
+  const leds: Record<string, number> = {};
+  for (const part of doc.parts) {
+    if (part.type !== 'led') continue;
+    for (const island of solved.islands) {
+      const element = island.elements.get(part.ref);
+      if (element !== undefined) leds[part.id] = element.current;
+    }
+  }
+
   const blown = [...state.blown]
     .map((k) => k.split(':') as [string, 'fuseMa' | 'fuseA'])
     .sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]))
@@ -874,6 +897,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     netVoltage,
     unverifiedNets,
     references,
+    leds,
   };
 }
 

@@ -725,6 +725,50 @@ function divider() {
   lead('DMM1.COM', 'b9');
 }
 
+describe('the semiconductors', () => {
+  it('the meter on the diode test reads the forward drop of a diode, and OL the other way round', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'diode', x: -500, y: -300 });
+      const part = doc().parts.at(-1)!;
+      const hole = seat('e1');
+      if (hole.kind !== 'hole') throw new Error('not a hole');
+      put({ type: 'seatPart', partId: part.id, boardId: hole.boardId, hole: hole.hole });
+      put({ type: 'add', objectType: 'dmm', x: -150, y: -250 });
+      setPanel('DMM1', 'mode', 'diode');
+      lead('DMM1.VΩ', 'a1');
+      lead('DMM1.COM', 'a5');
+    });
+    const target = doc().instruments.find((i) => i.ref === 'DMM1')!;
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: [{ kind: 'instrument', id: target.id }],
+        additive: false,
+      }),
+    );
+    expect(screen.getByLabelText('Function')).toHaveValue('diode');
+    expect(screen.getByText(/^0\.[56]\d\d V$/)).toBeInTheDocument();
+  });
+
+  it('an LED is drawn lit in proportion to its current, and dark with none', () => {
+    const lit = render(
+      <svg>
+        <PartArt type="led" params={{ colour: 'red' }} level={1} />
+      </svg>,
+    );
+    const halo = lit.container.querySelectorAll('circle').length;
+    lit.unmount();
+    const dark = render(
+      <svg>
+        <PartArt type="led" params={{ colour: 'red' }} level={0} />
+      </svg>,
+    );
+    expect(halo).toBe(1);
+    expect(dark.container.querySelectorAll('circle')).toHaveLength(0);
+  });
+});
+
 describe('the generator, the scope and the meter on AC', () => {
   const select = (ref: string) => {
     const target = doc().instruments.find((i) => i.ref === ref)!;

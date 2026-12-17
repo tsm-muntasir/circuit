@@ -68,6 +68,12 @@ export const DMM_MODEL = {
   continuityRange: range(400, 0.1),
   continuityCurrent: 1e-3,
   continuityThreshold: 50,
+  /** The diode test: a source of this open-circuit voltage behind a resistance, 1 mA at the forward drop of a silicon diode. */
+  diodeOpenVolts: 2.8,
+  diodeResistance: 2200,
+  /** At or above this the display shows OL: the diode is reverse biased or there is none. */
+  diodeOverload: 2.7,
+  diodeRange: range(4, 1e-3),
   /** An ammeter whose probe points have this much resistance or less between them is across a source. */
   parallelFactor: 2,
 } as const;
@@ -151,6 +157,8 @@ export function rangesOf(mode: DmmMode): readonly Range[] {
       return DMM_MODEL.ohmRanges;
     case 'cont':
       return [DMM_MODEL.continuityRange];
+    case 'diode':
+      return [DMM_MODEL.diodeRange];
     case 'off':
       return [];
   }

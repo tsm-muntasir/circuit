@@ -13,3 +13,4 @@ export * from './instruments.ts';
 export * from './netlist.ts';
 export * from './simulate.ts';
 export * from './scope.ts';
+export * from './semiconductors.ts';

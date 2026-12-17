@@ -277,7 +277,7 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
       <circle cx={0} cy={-8} r={13} fill="#444a52" stroke="#000" strokeWidth={0.5} />
       {(() => {
         const index = Math.max(0, DMM_MODES.indexOf(display?.mode ?? 'vdc'));
-        const a = (-120 + index * 30) * (Math.PI / 180);
+        const a = (-120 + index * (240 / (DMM_MODES.length - 1))) * (Math.PI / 180);
         return (
           <line
             x1={0}
@@ -290,8 +290,8 @@ function Multimeter({ display }: { display?: DmmDisplay | undefined }) {
           />
         );
       })()}
-      {['OFF', 'V', 'V~', 'mA', 'mA~', 'A', 'A~', 'Ω', '•))'].map((label, i) => {
-        const a = (-120 + i * 30) * (Math.PI / 180);
+      {['OFF', 'V', 'V~', 'mA', 'mA~', 'A', 'A~', 'Ω', '•))', '▷|'].map((label, i) => {
+        const a = (-120 + i * (240 / (DMM_MODES.length - 1))) * (Math.PI / 180);
         return (
           <text
             key={label + i}
