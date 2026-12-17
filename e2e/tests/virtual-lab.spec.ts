@@ -151,8 +151,8 @@ test('a series circuit is built in the breadboard from the keyboard, and read ba
 
   // Nothing joins them yet: each part is alone in its own columns.
   await page.getByRole('tab', { name: 'Connections' }).click();
-  // The LED has no model yet, and the check says it is left out. Nothing else is said.
-  await expect(page.getByText(/D1 has no electrical model yet/)).toBeVisible();
+  // The LED has a model now, so the check does not say it is left out, and says nothing else either.
+  await expect(page.getByText(/has no electrical model yet/)).toHaveCount(0);
   await expect(page.getByText(/in the same strip/)).toHaveCount(0);
   await expect(page.getByText('R1.A', { exact: true })).toBeVisible();
   await expect(page.getByText('D1.A, D1.K')).toHaveCount(0);
