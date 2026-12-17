@@ -165,7 +165,7 @@ describe('the record of a scope', () => {
     const time = [0, 1, 2, 3];
     const values = [0, 1, 3, 2];
     assert.equal(findCrossing(time, values, 2, 'rising'), 1.5);
-    assert.equal(findCrossing(time, values, 2.5, 'falling'), 2.5 + 0 || 2.5);
+    assert.equal(findCrossing(time, values, 2.5, 'falling'), 2.5);
     assert.equal(findCrossing(time, values, 5, 'rising'), undefined);
     assert.deepEqual(allCrossings(time, [0, 2, 0, 2], 1, 'rising'), [0.5, 2.5]);
     assert.equal(recordAt(time, values, 1.5), 2);
@@ -396,8 +396,6 @@ describe('AT-S3: a square wave into an RC low pass', () => {
     trace.forEach((v, i) => {
       if (v === null) return;
       const t = d.screen.t0 + i * d.screen.dt;
-      const rcTau = tau * (rin / (rin + 1050));
-      void rcTau;
       worst = Math.max(worst, Math.abs(v - reference(t, edges, high, -high)));
     });
     assert.ok(worst < 4e-3, `worst departure from the closed form is ${worst} V`);
