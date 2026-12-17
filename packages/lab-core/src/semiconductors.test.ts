@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { simulate } from './simulate.ts';
-import type { DmmDisplay } from './simulate.ts';
+import type { BenchSolution, DmmDisplay } from './simulate.ts';
 import type { ScopeDisplay } from './scope.ts';
 import { Bench } from './testBench.ts';
 
@@ -10,9 +9,8 @@ const near = (actual: number, expected: number, relative: number, what = ''): vo
     Math.abs(actual - expected) <= relative * Math.abs(expected),
     `${what}: ${actual} is not ${expected} within ${relative}`,
   );
-const codes = (s: ReturnType<typeof simulate>): string[] => s.findings.map((f) => f.code);
-const dmmOf = (s: ReturnType<typeof simulate>, id: string): DmmDisplay =>
-  s.displays[id] as DmmDisplay;
+const codes = (s: BenchSolution): string[] => s.findings.map((f) => f.code);
+const dmmOf = (s: BenchSolution, id: string): DmmDisplay => s.displays[id] as DmmDisplay;
 
 describe('an LED on the bench', () => {
   function led(colour: string, ohms: number, volts = 5) {

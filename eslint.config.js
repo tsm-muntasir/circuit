@@ -86,7 +86,7 @@ export default tseslint.config(
   },
   {
     files: ['packages/lab-core/src/**/*.ts'],
-    ignores: ['**/*.test.ts'],
+    ignores: ['**/*.test.ts', '**/testBench.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
