@@ -133,7 +133,7 @@ Electrical model: an ideal voltage source `v_g(t)` in series with 50 ohm, the BN
 
 The amplitude is **open-circuit amplitude**, as on a real generator, so a 50 ohm source into a 50 ohm load shows half. A "High-Z / 50 ohm load" setting changes the _displayed_ calibration only, as real instruments do.
 
-Needs the engine's waveform sources (Phase 7). Waveforms are defined by formulas of time, evaluated at solver time points, with no sampling error from tabulation: square and pulse edges are placed on solver time points by the step selection rule in `04` section 6.2, otherwise edges would be smeared across a step.
+Built in Phase 7 on the engine's waveform sources (`04` section 7.1). The generator's source is the engine's AC source with a `shape`, so a sine starts at zero going up (the engine's sine is a cosine, and the generator starts it a quarter cycle in), a square and a pulse start with their high level, and a sawtooth starts at zero going up. The return of the output is always the chassis of the bench: the BNC shell is tied to the earth jack (`GND`) inside the instrument whether or not a lead is on it. The SYNC output is not built. Waveforms are defined by formulas of time, evaluated at solver time points, with no sampling error from tabulation: square and pulse edges are placed on solver time points by the step selection rule in `04` section 6.2, otherwise edges would be smeared across a step.
 
 Frequency range is bounded by the transient step cap (`MAX_STEPS`). The UI limits the combination (time/div and frequency) and explains why when it refuses.
 
@@ -177,13 +177,17 @@ All computed from the displayed record by documented formulas:
 
 Cursors read values from the record at the cursor positions.
 
+**As built.** The measurements are computed from the 1001 points of the screen, so they are of what is displayed. The levels for the rise and fall times are the minimum and maximum of the screen: they need the signal to settle on the screen, as a scope's own "min/max" mode does. The phase of channel 2 against channel 1 is positive when channel 2 leads. The external trigger input is not built.
+
 ### 4.5 Ground rule
+
+(As built: each channel has its input jack, `CH1`, and its clip, `CH1G`, which is an earthed jack like the supply's. The clip jacks, the generator's `GND` and the supply's `EARTH` are one conductor. The finding names the two points the earthed jacks are on without that tie.)
 
 Channel grounds are tied to the chassis, and the function generator's shell is tied to the chassis. Placing the two clips on different nodes, or one clip on a node that is not the generator's return, is an electrical event the model reproduces (the clips short those two nodes through the chassis). The finding `SCOPE_GROUND_LOOP` names both nodes. The PSU is floating by default, so measuring a PSU-powered circuit with a grounded clip is safe unless another earthed instrument is also connected, in which case the loop is reproduced.
 
 ## 5. AC measurement with the multimeter
 
-For `V~` and `A~`: when the bench's AC sources all share one frequency, the readings come from the AC steady-state solver (phasors) and are RMS of the solved phasor magnitude. When sources of different frequencies or non-sinusoidal waveforms are present, they come from a transient solve over an integer number of the longest period and the RMS of the sampled record. The meter states which method it used on its data panel. Real meters have a frequency range (about 40 Hz to 1 kHz specified); outside it the reading shows a warning rather than an unstated error.
+For `V~` and `A~` (built as the selector positions `V~`, `mA~` and `A~`, on the same sockets as the DC ones): when the bench's AC sources all share one frequency, the readings come from the AC steady-state solver (phasors) and are RMS of the solved phasor magnitude. When sources of different frequencies or non-sinusoidal waveforms are present, they come from a transient solve over an integer number of the longest period and the RMS of the sampled record. The meter states which method it used on its data panel. Real meters have a frequency range (about 40 Hz to 1 kHz specified); outside it the reading shows a warning rather than an unstated error.
 
 ## 6. Analog multimeter
 

@@ -164,7 +164,17 @@ if steps > MAX_STEPS  ->  refuse, state which setting caused it ("this frequency
 
 `MAX_STEPS` is a policy constant checked against the engine's own limit. The UI limits the combination of time base and generator frequency before running.
 
-The existing transient solver is fixed-step trapezoidal. That rule rings at a discontinuity (a square edge into a capacitor), and the standard remedy is one backward-Euler step at each discontinuity. This is an engine change in Phase 7 (section 7.1), done once and covered by closed-form RC tests, so the scope shows the exponential, not a ringing artefact.
+The existing transient solver is fixed-step trapezoidal. That rule rings at a discontinuity (a square edge into a capacitor), and the standard remedy is a backward-Euler restart at each discontinuity. This is an engine change in Phase 7 (section 7.1), done once and covered by closed-form RC tests, so the scope shows the exponential, not a ringing artefact.
+
+### 6.3 What the restart is (as built)
+
+The solver arrives at a jump with the value of the source just before it, and then restarts from the state at that instant exactly as it starts at t = 0: capacitor voltages and inductor currents are carried over, and everything else (capacitor currents, inductor voltages, the node voltages) is solved again with the value just after the jump. The first step after a restart is sixteen backward-Euler steps of a sixteenth of its length, then the trapezoidal rule goes on. A run that has sources starts the same way, because the sources switch on at t = 0. A jump between two output samples is reached by a shorter step, and the next sample by another, so the output stays on its regular grid and the edge is exact whether or not it lands on a grid point. The scope's grid also puts every edge on a point (section 6.2), so the output sample at a jump is the value just after it, and a drawn trace is given a second sample at the same time holding the value just before, so an edge is vertical.
+
+The records are right to the same bounds as the rest of the solver: a 1 kHz square wave into a 1 µs time constant, solved at a step ten times longer than the time constant, overshoots by 0.07 % of the step, where the trapezoidal rule alone swings by two thirds of it.
+
+### 6.4 Where a record starts
+
+A record starts at switch-on: every source is off before t = 0 and on from it, and every capacitor and inductor starts empty. A scope on a DC supply and an RC shows the step. The cost is that a circuit with a time constant much longer than the screen shows its start-up, and an AC-coupled channel shows the offset draining from its 10 nF with its 10 ms time constant. The trigger picks the first crossing with a whole screen of record around it, and when there is none it takes the first crossing, so the left of the screen is before switch-on and has no trace.
 
 ## 7. Solver changes in `circuit-engine`
 
@@ -172,7 +182,7 @@ All additive. None changes an existing result. Each ships with tests before the 
 
 | Change                                 | Phase                | Content                                                                                                                                                                                                                                                 |
 | -------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 7.1 Waveform sources                   | 7                    | New elements `waveform_voltage`, `waveform_current`: shape (sine, square, triangle, sawtooth, pulse), amplitude, frequency, phase, offset, duty, rise and fall time. Closed-form definitions. A backward-Euler restart step at each discontinuity time. |
+| 7.1 Waveform sources                   | 7 (done)             | **Built as two optional parameters of the existing AC sources, not as new elements**: `shape` (sine, square, triangle, sawtooth, pulse) and `duty`. A source without them is a sine, as before. Closed-form definitions in `model/waveform.ts`. At each jump the transient solver restarts (section 6.3). Rise and fall times are not built: the edges are ideal. A phasor analysis refuses a source that is not a sine. |
 | 7.2 Newton-Raphson                     | 8                    | Damped Newton for DC and each transient step. Junction voltage limiting, `gmin` stepping and source stepping as fallbacks. Convergence: `abs(dV) <= reltol*abs(V) + vntol` and KCL residual `<= abstol + reltol*sum                                     | I   | `, defaults `reltol 1e-6`, `vntol 1 uV`, `abstol 1 pA`, maximum 100 iterations. Reports the worst node when it fails, as a diagnostic, never a made-up result. |
 | 7.3 Nonlinear devices                  | 8                    | Diode, Zener, LED, BJT, MOSFET stamps from the equations in `02` section 5.3, with analytic Jacobians checked against finite differences in tests                                                                                                       |
 | 7.4 Verification for nonlinear results | 8                    | KCL and power balance are recomputed from the _exact_ device equations at the final voltages, not from the last linearisation, so "verified" means the nonlinear equations hold                                                                         |
