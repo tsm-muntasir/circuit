@@ -24,6 +24,51 @@ function valueText(component: SchematicComponent): string {
 
 const DIODES: ReadonlySet<string> = new Set(['diode', 'zener', 'led']);
 
+/*
+ * A bipolar transistor stands on its three terminals: the base bar sits halfway between the base and the point the
+ * collector and emitter lie round, and the arrow on the emitter points out of an NPN and into a PNP.
+ */
+function Transistor({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
+  const grid = doc.settings.gridSize;
+  const base = terminalPosition(component, 'B', grid);
+  const collector = terminalPosition(component, 'C', grid);
+  const emitter = terminalPosition(component, 'E', grid);
+  if (base === undefined || collector === undefined || emitter === undefined) return null;
+  const middle = { x: (collector.x + emitter.x) / 2, y: (collector.y + emitter.y) / 2 };
+  const bar = { x: (base.x + middle.x) / 2, y: (base.y + middle.y) / 2 };
+  const along = unit(base, middle);
+  const half = Math.hypot(collector.x - emitter.x, collector.y - emitter.y) / 4;
+  const across = unit(emitter, collector);
+  const top = { x: bar.x + across.x * half, y: bar.y + across.y * half };
+  const bottom = { x: bar.x - across.x * half, y: bar.y - across.y * half };
+  // The arrow lies on the emitter lead, three quarters of the way out, and points with or against the current.
+  const out = component.type === 'bjt_npn';
+  const lead = unit(bottom, emitter);
+  const tip = {
+    x: bottom.x + (emitter.x - bottom.x) * 0.7,
+    y: bottom.y + (emitter.y - bottom.y) * 0.7,
+  };
+  const dir = out ? lead : { x: -lead.x, y: -lead.y };
+  const head = [
+    tip,
+    { x: tip.x - dir.x * 9 + dir.y * 4.5, y: tip.y - dir.y * 9 - dir.x * 4.5 },
+    { x: tip.x - dir.x * 9 - dir.y * 4.5, y: tip.y - dir.y * 9 + dir.x * 4.5 },
+  ];
+  const label = { x: middle.x + along.x * 14, y: middle.y };
+  return (
+    <g stroke="currentColor" strokeWidth={2} fill="none">
+      <line x1={base.x} y1={base.y} x2={bar.x} y2={bar.y} />
+      <line x1={top.x} y1={top.y} x2={bottom.x} y2={bottom.y} strokeWidth={4} />
+      <line x1={top.x} y1={top.y} x2={collector.x} y2={collector.y} />
+      <line x1={bottom.x} y1={bottom.y} x2={emitter.x} y2={emitter.y} />
+      <polygon points={head.map((q) => `${q.x},${q.y}`).join(' ')} fill="currentColor" />
+      <text x={label.x} y={label.y + 4} fontSize={13} fill="currentColor" stroke="none">
+        {component.ref}
+      </text>
+    </g>
+  );
+}
+
 function Part({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
   const grid = doc.settings.gridSize;
   if (component.type === 'ground') {
@@ -37,6 +82,8 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
       </g>
     );
   }
+  if (component.type === 'bjt_npn' || component.type === 'bjt_pnp')
+    return <Transistor component={component} doc={doc} />;
   const diode = DIODES.has(component.type);
   const names = diode
     ? (['A', 'K'] as const)
