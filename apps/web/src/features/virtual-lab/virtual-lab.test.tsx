@@ -285,7 +285,7 @@ describe('the properties of what is selected', () => {
     renderLab();
     act(() => state().send({ type: 'drop', objectType: 'resistor', world: { x: 0, y: -200 } }));
     expect(screen.getByText(/In the calculation as a DC part/)).toBeInTheDocument();
-    act(() => state().send({ type: 'drop', objectType: 'led', world: { x: 30, y: -200 } }));
+    act(() => state().send({ type: 'drop', objectType: 'ic-dip8', world: { x: 30, y: -200 } }));
     expect(screen.getByText(/no electrical behaviour yet/)).toBeInTheDocument();
   });
 
