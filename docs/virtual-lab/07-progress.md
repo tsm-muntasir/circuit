@@ -467,7 +467,7 @@ The first two runs of this phase failed, and the causes were fixed: an import us
 - The convergence of the nonlinear solver with an op-amp in the circuit was checked on the cases in the tests (follower, non-inverting amplifier, saturation, gain at 100 kHz). A circuit with several op-amps, or a comparator with no feedback, was not tried.
 - No part of the new interface (the scope screen, the part drawings, the assessment panel) was looked at in a browser by me.
 
-## Phase 10: hardening (performance, security review, accessibility). Built in part, CI result below.
+## Phase 10: hardening (performance, security review, accessibility). Built in part, CI green on `e50a8e1`.
 
 Deployment stays excluded (D8). This phase is a review with measurements and three changes, not a rebuild. The numbers below were measured in the sandbox with Node, on one machine, and not in the worker in a browser.
 
@@ -516,7 +516,22 @@ Not done: a review of the pnpm audit results of the web dependencies (the two lo
 - Added (`e2e/tests/virtual-lab-experiments.spec.ts`): the pages of the diode, Zener and transistor experiments, which are the first to draw those symbols, and the **Result** of a handed-in experiment, with its marks and its table of readings.
 - Not audited: the scope screen with traces, the Connections tab with findings listed, the analog parts of the op-amp on the board, keyboard use of the new mode select and the Hand in button beyond what the existing tests do, and a screen reader. Axe finds only a part of the problems; none of this was tried with a person.
 
+### Tests, at this commit (CI, `e50a8e1`)
+
+| Package           | Tests                                                   |
+| ----------------- | ------------------------------------------------------- |
+| `circuit-engine`  | 534 (unchanged)                                         |
+| `lab-core`        | 324 (3 new: finer grid, hostile numbers twice)          |
+| `lab-experiments` | 98 (unchanged)                                          |
+| `schemas`         | 75                                                      |
+| `api`             | 324 (unchanged)                                         |
+| `web`             | 544 (unchanged)                                         |
+| browser           | 231 passed on Chromium, Firefox and WebKit, with mobile |
+
 ### Also fixed in this phase
+
+- **The name of the Record button.** The new axe check of the handed-in experiment found `label-content-name-mismatch`: once a reading was recorded, the button said "Record again" and was named "Record: ...". The name is now "Record again: ..." (`ExperimentPanel.tsx`, key `vlab.exp.recordAgainLabel`), and the tests that look it up take either name.
+- **The first CI run of the result check failed in WebKit on `color-contrast`** while the page was changing theme. The check now asks axe again until the page settles (8 s), and prints what axe found if it never does. It then passed on all three engines. I did not establish more than that: the screenshot of the failed run showed readable text.
 
 The experiment diagrams (`apps/web/src/features/virtual-lab/experiments/DiagramSvg.tsx`) drew nothing for a diode, a Zener diode or a transistor, so the three Phase 8 experiments showed a diagram without their main part. They now have symbols: a triangle and bar for the diodes, and a base bar with an arrow on the emitter for the transistor (NPN out, PNP in). The unit test that checks that every part of every diagram is labelled found it.
 
