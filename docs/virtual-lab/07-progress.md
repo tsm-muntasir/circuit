@@ -405,7 +405,7 @@ Phase 8 as written in `06` is larger than one step: the solver and the devices, 
 - The scope screen with devices has not been looked at in a browser by me.
 - At the edge of a rectifier's conduction the trapezoidal rule can ring in a current when the step is far larger than the time constant of the conducting loop. The restart handles jumps of sources, not the sudden change of a diode turning on; the estimated error of the run says when this matters, and the display is then marked not verified.
 
-## Phase 8, the rest, and Phase 9: the education system. Built, CI result below.
+## Phase 8, the rest, and Phase 9: the education system. Built, CI green on `7b4c027`.
 
 ### What was built for the rest of Phase 8
 
@@ -425,6 +425,20 @@ Phase 8 as written in `06` is larger than one step: the solver and the devices, 
 | Handing in              | `lab-core` `document.ts`; `lab-experiments` `assess.ts`                            | An edit `submit` records the date and the marks, and from then on the bench refuses every edit but starting again. The marks are out of 100: 70 for the readings (an equal share each, whole when inside the tolerance of the reference), 15 for the circuit (5 off for each connection missing or wrong), 10 for practice (2 off for each mistake noted), 5 for the answers (given, not judged). A person can see where each came from. |
 | The result              | web `AssessmentResult`                                                             | The marks, each reading and whether it was inside its tolerance, the circuit, the mistakes by name, the answers.                                                                                                                                                                                                                                                                                                                         |
 | PDF report              | `lab-experiments` `pdf.ts`; web `ReportPanel`                                      | The report as a PDF file, written by the application: text and tables in the standard fonts, A4 pages, with the same words as the HTML page.                                                                                                                                                                                                                                                                                             |
+
+### Tests, at this commit (CI, `7b4c027`)
+
+| Package           | Tests                                                                  |
+| ----------------- | ---------------------------------------------------------------------- |
+| `circuit-engine`  | 534 (unchanged)                                                        |
+| `lab-core`        | 321 (18 new: op-amp, damage, mistakes and the two new rules)           |
+| `lab-experiments` | 98 (28 new: marks, the PDF, the three new experiments in the contract) |
+| `schemas`         | 75                                                                     |
+| `api`             | 324 (unchanged)                                                        |
+| `web`             | 544                                                                    |
+| browser           | 222 passed on Chromium, Firefox and WebKit, with mobile                |
+
+The first two runs of this phase failed, and the causes were fixed: an import used only as a type in `education.test.ts` (lint), a `Uint8Array` that TypeScript would not take as a `BlobPart` in `ReportPanel.tsx`, and an experiment diagram that did not draw diodes, Zener diodes or transistors.
 
 ### Acceptance criteria
 
