@@ -131,7 +131,7 @@ export function ReportPanel() {
   const downloadPdf = (): void => {
     if (report === undefined) return;
     const url = URL.createObjectURL(
-      new Blob([reportPdf(report, labels)], { type: 'application/pdf' }),
+      new Blob([new Uint8Array(reportPdf(report, labels))], { type: 'application/pdf' }),
     );
     const link = document.createElement('a');
     link.href = url;

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { applyEdit } from './document.ts';
-import { mistakeKey, simulate, withMistakes } from './simulate.ts';
+import { mistakeKey, withMistakes } from './simulate.ts';
+import type { simulate } from './simulate.ts';
 import { Bench } from './testBench.ts';
 
 const codes = (s: ReturnType<typeof simulate>): string[] => s.findings.map((f) => f.code);
