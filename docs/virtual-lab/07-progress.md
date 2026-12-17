@@ -466,3 +466,63 @@ The first two runs of this phase failed, and the causes were fixed: an import us
 - Not built for Phase 9: rules that compare with the reference for transistor pins, ground and the polarity of the supply; instructor assignments, class results and moderation; the diagram in the PDF.
 - The convergence of the nonlinear solver with an op-amp in the circuit was checked on the cases in the tests (follower, non-inverting amplifier, saturation, gain at 100 kHz). A circuit with several op-amps, or a comparator with no feedback, was not tried.
 - No part of the new interface (the scope screen, the part drawings, the assessment panel) was looked at in a browser by me.
+
+## Phase 10: hardening (performance, security review, accessibility). Built in part, CI result below.
+
+Deployment stays excluded (D8). This phase is a review with measurements and three changes, not a rebuild. The numbers below were measured in the sandbox with Node, on one machine, and not in the worker in a browser.
+
+### Performance (VNFR-2: a DC re-solve of a 200-node bench within 100 ms)
+
+| Case                                                                       | Time           | Against VNFR-2  |
+| -------------------------------------------------------------------------- | -------------- | --------------- |
+| Bench of 16 parts with 8 LEDs, solved with verification                    | 5 to 8 ms      | Met             |
+| Linear ladder, 100 / 200 / 400 nodes (engine `solveDC`)                    | 16 / 6 / 18 ms | Met             |
+| Rectifier with a capacitor on the scope, 1 Hz to 1 MHz, six time bases     | 56 to 103 ms   | (not in VNFR-2) |
+| The same at 1 Hz and 10 Hz after the finer grid below                      | about 270 ms   | (not in VNFR-2) |
+| 200 diodes, each through its own resistor, from one source (nonlinear, DC) | 170 to 340 ms  | **Not met**     |
+| 400 of them                                                                | 540 to 1170 ms | **Not met**     |
+
+- **What is slow:** the nonlinear solve takes 16 to 17 Newton iterations on the 200-diode ladder, and each iteration factorises a dense matrix of the whole circuit. That is about 10 ms an iteration at 200 nodes. A bench of the limit of 300 parts could be slower than this. A classroom bench with a handful of diodes and transistors is in the range of the first row.
+- **What was not done:** a sparse factorisation, or a factorisation that is kept between iterations. Both change the engine's linear solver and need their own tests. They are the way to meet VNFR-2 for large nonlinear benches. The solve runs in the worker, so the page does not stop while it runs.
+- **Not measured:** 60 fps while dragging (VNFR-2, first half). There is no Playwright performance test for the Virtual Lab, and the sandbox has no browser.
+
+### Accuracy found by the performance runs
+
+A half-wave rectifier with a 10 µF capacitor and a 1 kΩ load, at 1 Hz and at 10 Hz, was reported **not verified** with the scope's own step. The cause was the estimate of the integration error (4 parts in 1000, against the limit of 1 in 1000): the planned step comes from the time base and from the time constants, and the engine finds no time constant for a capacitor that a diode charges. The bench said so, which is right, but a rectifier is an ordinary circuit.
+
+- `packages/lab-core/src/scopeSolve.ts` now solves the window again on a grid four times finer, up to 16 times finer than planned and never past the most steps the bench takes (`SCOPE_MODEL.maxSteps`), when the only check that failed is the integration error. All the islands of one scope use the same grid. The grid shown (`display.grid`) is the one that was used.
+- The rectifier at 1 Hz is then verified, on a grid of 1.25 ms and 6400 steps. Anything that fails another check is still reported as not verified, and so is a window that is still too coarse at the finest grid.
+- Test: `semiconductors.test.ts`, "a slow rectifier with a capacitor is solved on a finer grid than planned, and then verified".
+
+### Security review
+
+| Area                        | Finding                                                                                                                                                                                                    | Action                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Access to saved benches     | Every route is behind `requireAuth` and every query is by the user's id, so another user's session is "not found".                                                                                         | None                                        |
+| Size and number             | The body is limited, the document is limited to 1,000,000 bytes, every list and string in the schema has a maximum, and a user has a fixed number of sessions.                                             | None                                        |
+| Rate                        | The global limiter of the API applies to the lab routes.                                                                                                                                                   | None                                        |
+| Stale or competing saves    | `If-Match` with a revision; a stale save is refused with the current revision. A submitted session cannot be saved over.                                                                                   | None                                        |
+| Numbers inside a document   | The schema checks that numbers are finite, not that they are in the range of the part. A saved bench can hold a resistance of 1e308 or −1.                                                                 | **Tested** in `hostile.test.ts` (below)     |
+| The marks of a submission   | The marks are worked out in the browser and stored in the document. A person who edits the saved document can change them (D-note in the Phase 9 section). They must not be used as an examination result. | Documented; needs the API that is not built |
+| Output written into the PDF | Text in the report is mapped to Latin-1 and escaped for the PDF's string syntax by `pdfText`; the file is built from strings and not from markup.                                                          | None                                        |
+
+`packages/lab-core/src/hostile.test.ts` sets every numeric parameter of every part and every numeric setting of every instrument of a bench with a resistor, a diode, a capacitor, a supply, a generator, a scope and a meter to 0, −1, 1e-30, 1e30, 1e308, −1e308 and the smallest positive number, 126 cases. None throws, the slowest takes under 100 ms, and a bench that says it is verified has no reading that is not a finite number.
+
+Not done: a review of the pnpm audit results of the web dependencies (the two low-severity findings of the report-only audit are in the development tools and in KaTeX of the main app, not in the Virtual Lab), a penetration test, and range checks of part parameters in the API.
+
+### Accessibility audit
+
+- The axe checks that already ran in both themes: the list of experiments, the page of one experiment, the bench with the experiment panel, the Observations, Report and Console tabs, and the bench with parts on it.
+- Added (`e2e/tests/virtual-lab-experiments.spec.ts`): the pages of the diode, Zener and transistor experiments, which are the first to draw those symbols, and the **Result** of a handed-in experiment, with its marks and its table of readings.
+- Not audited: the scope screen with traces, the Connections tab with findings listed, the analog parts of the op-amp on the board, keyboard use of the new mode select and the Hand in button beyond what the existing tests do, and a screen reader. Axe finds only a part of the problems; none of this was tried with a person.
+
+### Also fixed in this phase
+
+The experiment diagrams (`apps/web/src/features/virtual-lab/experiments/DiagramSvg.tsx`) drew nothing for a diode, a Zener diode or a transistor, so the three Phase 8 experiments showed a diagram without their main part. They now have symbols: a triangle and bar for the diodes, and a base bar with an arrow on the emitter for the transistor (NPN out, PNP in). The unit test that checks that every part of every diagram is labelled found it.
+
+### Not done in Phase 10
+
+- Sparse or reused factorisation for large nonlinear benches.
+- A performance test of dragging, in a browser.
+- The accessibility work listed above, and a check with a screen reader.
+- Range checks of parameters in the API.

@@ -173,4 +173,25 @@ describe('the scope on a rectifier', () => {
     const late = d.channels[0].samples.slice(600).filter((v): v is number => v !== null);
     assert.ok(Math.min(...late) > 2, `lowest ${Math.min(...late)}`);
   });
+
+  it('a slow rectifier with a capacitor is solved on a finer grid than planned, and then verified', () => {
+    // At 1 Hz the planned step is 5 ms, which the diode and the capacitor are estimated to need finer than that.
+    const b = new Bench();
+    const fg = b.fgen({ shape: 'sine', frequency: 1, amplitude: 5 });
+    const scope = b.scope({ timeDiv: 0.5 });
+    b.part('diode', 'e1', { model: '1N4148' });
+    b.part('resistor', 'd5', { resistance: 1000, tolerance: 0 });
+    b.part('capacitor', 'c5', { capacitance: 1e-5 });
+    b.jumper('e6', 'e9');
+    b.lead(fg, 'OUT', 'a1');
+    b.lead(fg, 'GND', 'a9');
+    b.lead(scope, 'CH1', 'b5');
+    b.lead(scope, 'CH1G', 'b9');
+    const d = b.run().displays[scope] as ScopeDisplay;
+    assert.equal(d.state, 'ok');
+    assert.equal(d.verified, true);
+    assert.ok(d.grid!.step < 0.005, `step ${d.grid!.step}`);
+    assert.equal(d.grid!.steps * d.grid!.step, d.grid!.duration);
+    near(d.grid!.duration, 8, 1e-9, 'duration');
+  });
 });

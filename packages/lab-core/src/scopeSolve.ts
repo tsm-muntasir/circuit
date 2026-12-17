@@ -4,7 +4,7 @@ import { objectDef } from './catalogue.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
 import { dynamicBench, nodeSeries, planGrid, solveWindow, withJumps } from './dynamic.ts';
 import type { DynamicBench } from './dynamic.ts';
-import { scopePanel } from './instruments.ts';
+import { SCOPE_MODEL, scopePanel } from './instruments.ts';
 import type { ScopeWiring } from './netlist.ts';
 import { readScreen } from './scope.ts';
 import type { ScopeDisplay, ScopeRecord } from './scope.ts';
@@ -19,6 +19,16 @@ import type { Settled, SimFinding } from './simulate.ts';
 export interface ScopeResult {
   display: ScopeDisplay;
   findings: SimFinding[];
+}
+
+/** The finest the grid is made when the integration error is estimated too large: this many times the planned one. */
+export const REFINE_LIMIT = 16;
+
+/** A solved window that passed every check of the engine but the estimate of its integration error. */
+function onlyConvergenceFailed(outcome: ReturnType<typeof solveWindow>): boolean {
+  if (!outcome.ok) return false;
+  const failed = outcome.result.verification.checks.filter((c) => !c.passed);
+  return failed.length > 0 && failed.every((c) => c.id === 'convergence');
 }
 
 const objectOf = (instrument: PlacedInstrument): ObjectRef => ({
@@ -86,10 +96,27 @@ function solveScope(
     };
   }
 
-  const solved = new Map<number, ReturnType<typeof solveWindow>>();
-  for (const index of indices) {
-    solved.set(index, solveWindow(bench.islands[index]!.circuit, plan.stopTime, plan.grid.step));
+  // Solved on the planned grid first. A window whose only failed check is the estimate of the integration error is
+  // solved again on a grid four times finer, up to REFINE_LIMIT times finer than planned and never past the most
+  // steps the bench will take. Every island is solved on the same grid, so that the channels share their times.
+  const solveAll = (factor: number): Map<number, ReturnType<typeof solveWindow>> =>
+    new Map(
+      [...indices].map((index) => [
+        index,
+        solveWindow(bench.islands[index]!.circuit, plan.stopTime, plan.grid.step / factor),
+      ]),
+    );
+  let factor = 1;
+  let solved = solveAll(factor);
+  while (
+    factor < REFINE_LIMIT &&
+    plan.grid.steps * factor * 4 <= SCOPE_MODEL.maxSteps &&
+    [...solved.values()].some(onlyConvergenceFailed)
+  ) {
+    factor *= 4;
+    solved = solveAll(factor);
   }
+  const grid = { ...plan.grid, step: plan.grid.step / factor, steps: plan.grid.steps * factor };
   let time: readonly number[] = [];
   let verified = true;
   // The jumps of every island solved, so that every channel is drawn on the same times.
@@ -133,7 +160,7 @@ function solveScope(
     });
   }
   return {
-    display: { kind: 'scope', state: 'ok', ...screen, grid: plan.grid, verified },
+    display: { kind: 'scope', state: 'ok', ...screen, grid, verified },
     findings,
   };
 }

@@ -28,19 +28,24 @@ test('the list of experiments passes axe in both themes, and each one is a link'
   }
 });
 
-test('the page of an experiment passes axe in both themes', async ({ page }) => {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await page.goto('/virtual-lab/experiments/series-kvl');
-    await expect(page.getByRole('img', { name: /Circuit diagram of/ })).toBeVisible();
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    expect(
-      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`),
-    ).toEqual([]);
-  }
-});
+// The first experiment, and the three with the diode, the Zener diode and the transistor, which have their own symbols.
+for (const slug of ['series-kvl', 'diode-drop', 'zener-regulator', 'transistor-bias']) {
+  test(`the page of the experiment ${slug} passes axe in both themes`, async ({ page }) => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(`/virtual-lab/experiments/${slug}`);
+      await expect(page.getByRole('img', { name: /Circuit diagram of/ })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(
+        results.violations.map(
+          (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`,
+        ),
+      ).toEqual([]);
+    }
+  });
+}
 
 for (const experiment of EXPERIMENTS) {
   test(`${experiment.title}: built and measured through the page, and reported`, async ({
@@ -122,6 +127,18 @@ test('an experiment is done in assessment mode: no hints or checks, then handed 
   await expect(page.getByText(/of 100 marks/)).toBeVisible();
   await expect(page.getByText('It joins up as the reference says.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hand in' })).toHaveCount(0);
+
+  // The result, with its marks, its table of readings and the mistakes, passes axe in both themes.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.waitForTimeout(400);
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`),
+    ).toEqual([]);
+  }
 
   // The report is also a PDF.
   await page.getByRole('tab', { name: 'Report' }).click();
