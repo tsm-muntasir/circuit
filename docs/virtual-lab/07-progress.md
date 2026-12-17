@@ -289,7 +289,7 @@ Still not built from `03`: the AC functions and the diode test (they wait for Ph
 - The experiment panel on a narrow screen was not checked: the plan is that narrow screens show the experiment, the table and the report, and not the bench.
 - AC and nonlinear experiments wait for Phases 7 and 8.
 
-## Phase 7: AC and the scope. Built, CI result below.
+## Phase 7: AC and the scope. Built, CI green (`verify` and `docker`).
 
 ### What was built
 
@@ -314,6 +314,20 @@ Still not built from `03`: the AC functions and the diode test (they wait for Ph
 | Waveform sources and the restart, with closed-form tests in the engine | Met. 22 tests in `analysis/waveform.test.ts`: every shape, the sides of a jump, the times of the jumps, the RC step, a square wave against its exponentials with the edges on and off the grid, the restart count, the stiff case, the limit on jumps, and the phasor analysis refusing a non-sine.                                                                      |
 | RLC and phasor readings                                                | Met. A series RC gives the voltage across R from I R within 0.2 %. A series RLC at its resonant frequency gives V R / (R + 50 Ω) across R within 0.2 %. A square wave read as AC volts gives its amplitude within 0.1 % (by the waveform method), and a sine reads from the phasors.                                                                                     |
 | Readings and traces come from results                                  | Met. The scope's trace is the solved node voltage, the measurements are computed from the displayed points, and the meter's reading comes from the phasor or the record. Nothing is made up in the web layer; `holdScope` and `autoset` are in `lab-core` and tested there.                                                                                              |
+
+### Tests, at this commit
+
+| Package           | Tests                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `circuit-engine`  | 504 (22 new, in `analysis/waveform.test.ts`; 96.6% of lines, 90.6% of branches, 94.3% of functions)                       |
+| `lab-core`        | 294 (34 new, in `scope.test.ts`; 98.9% of lines, 92.2% of branches, 96.5% of functions)                                   |
+| `lab-experiments` | 70 (unchanged)                                                                                                            |
+| `schemas`         | 73                                                                                                                        |
+| `api`             | 324 (unchanged)                                                                                                           |
+| `web`             | 539 (9 new)                                                                                                               |
+| browser           | 210 passed on Chromium, Firefox and WebKit, with mobile (3 new: the generator, scope and meter, one on each of the three) |
+
+The scope and the generator are also in the axe test of the bench, in both themes.
 
 ### Where this differs from the specification, and why
 
