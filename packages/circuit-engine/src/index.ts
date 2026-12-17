@@ -21,6 +21,7 @@ export * from './linalg/index.ts';
 export * from './mna/index.ts';
 export * from './structure/index.ts';
 export * from './analysis/index.ts';
+export * from './nonlinear/index.ts';
 export * from './trace/index.ts';
 export * from './theorems/index.ts';
 export * from './fundamentals/index.ts';

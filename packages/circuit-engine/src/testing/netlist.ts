@@ -66,6 +66,50 @@ export const AMP = (id: string, input: string, out: string, gain: number): Eleme
 export const D = (id: string, a: string, k: string): Element =>
   element(id, 'diode', { A: a, K: k }, { saturationCurrent: 1e-14, emissionCoefficient: 1 });
 
+export const DZ = (id: string, a: string, k: string, breakdownVoltage = 5.1): Element =>
+  element(
+    id,
+    'zener',
+    { A: a, K: k },
+    { breakdownVoltage, saturationCurrent: 1e-14, emissionCoefficient: 1 },
+  );
+export const LEDEL = (
+  id: string,
+  a: string,
+  k: string,
+  saturationCurrent = 1e-18,
+  emissionCoefficient = 2,
+): Element =>
+  element(id, 'led', { A: a, K: k }, { color: 'red', saturationCurrent, emissionCoefficient });
+export const BJT = (
+  id: string,
+  type: 'bjt_npn' | 'bjt_pnp',
+  c: string,
+  b: string,
+  e: string,
+  params: Record<string, number> = {},
+): Element =>
+  element(
+    id,
+    type,
+    { C: c, B: b, E: e },
+    { saturationCurrent: 1e-14, betaForward: 100, betaReverse: 1, ...params },
+  );
+export const MOS = (
+  id: string,
+  type: 'mosfet_n' | 'mosfet_p',
+  d: string,
+  g: string,
+  s: string,
+  params: Record<string, number> = {},
+): Element =>
+  element(
+    id,
+    type,
+    { D: d, G: g, S: s },
+    { thresholdVoltage: 1, transconductanceParameter: 2e-3, channelLengthModulation: 0, ...params },
+  );
+
 /** AC voltage source: peak `amplitude` volts at `frequency` Hz and `phaseDeg` degrees, plus an optional DC offset. */
 export const VAC = (
   id: string,

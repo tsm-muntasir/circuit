@@ -10,13 +10,20 @@ import { unknownName } from '../mna/assemble.ts';
 import { assembleLinear, linearTerminalCurrents } from '../mna/linear.ts';
 import type { LinearSystem, ReactivePolicy } from '../mna/linear.ts';
 import { COMPONENT_DEFS } from '../model/elements.ts';
+import {
+  companions,
+  controlVoltages,
+  deviceCurrents,
+  isNonlinear,
+  skeleton,
+} from '../nonlinear/devices.ts';
+import { GMIN, NEWTON_DEFAULTS, limitControls, solveOperatingPoint } from '../nonlinear/newton.ts';
 import { waveformEdges, waveformOf, waveformValue } from '../model/waveform.ts';
 import type { WaveSide } from '../model/waveform.ts';
 import { checkAcStructure } from '../structure/ac.ts';
 import { NOISE_FLOOR, TOLERANCE, checkRelative, makeReport } from '../verify/report.ts';
 import type { VerificationCheck, VerificationReport } from '../verify/report.ts';
 import { ENGINE_VERSION } from '../version.ts';
-import { solveDC } from './dc.ts';
 
 /** Largest number of time steps in one simulation. */
 export const MAX_TRANSIENT_STEPS = 200_000;
@@ -26,6 +33,12 @@ export const MAX_TRANSIENT_STORAGE = 10_000_000;
 export const MAX_TRANSIENT_WORK = 4e9;
 /** How many backward Euler steps replace the first trapezoidal step after a jump. */
 const BACKWARD_EULER_PARTS = 16;
+/**
+ * The tolerance of the Newton iteration at each time point. It is tighter than the one of the operating point, because
+ * the checks of a time solve hold Kirchhoff's current law to a part in a billion, and the current of a junction moves
+ * by its conductance times the error in its voltage.
+ */
+const TIME_NEWTON = { reltol: 1e-10, vntol: 1e-10 } as const;
 /** Largest number of jumps (edges of square, pulse and sawtooth sources) in one simulation. */
 export const MAX_TRANSIENT_EDGES = 200_000;
 export const DEFAULT_OUTPUT_POINTS = 2000;
@@ -382,6 +395,113 @@ function simulate(
     return { x: solved.x, residual: solved.relativeResidual };
   };
 
+  // With nonlinear devices every solve is a Newton iteration on linear elements that stand for them (docs/virtual-lab/04
+  // section 7.2); without them it is the one linear solve, with its matrix kept for the next step of the same length.
+  const devices = circuit.elements.filter(isNonlinear);
+  const fixed =
+    devices.length === 0 ? circuit.elements : circuit.elements.filter((e) => !isNonlinear(e));
+  const gmins: Element[] =
+    devices.length === 0
+      ? []
+      : circuit.nodes
+          .filter((node) => node !== GROUND_NODE)
+          .map((node) => ({
+            id: `gmin#${node}`,
+            type: 'resistor' as const,
+            nodes: { A: node, B: GROUND_NODE },
+            params: { resistance: 1 / GMIN },
+          }));
+  const limits = new Map<string, number[]>();
+  let warm = new Map<string, number>();
+  const factors = new Map<string, Factorization>();
+  type Attempt =
+    | { ok: true; system: LinearSystem; x: Float64Array; residual: number }
+    | { ok: false; failure?: Failure; system?: LinearSystem; column?: number };
+  const attempt = (policy: ReactivePolicy, key?: string): Attempt => {
+    if (devices.length === 0) {
+      const system = assembleLinear(circuit, policy);
+      let factor: Factorization | undefined;
+      if (system.size > 0) {
+        factor = key === undefined ? undefined : factors.get(key);
+        if (factor === undefined) {
+          const f = factorize(system.matrix.re, system.size);
+          if (!f.ok) return { ok: false, system, column: f.column };
+          factor = f.factorization;
+          if (key !== undefined) factors.set(key, factor);
+        }
+      }
+      return { ok: true, system, ...solveWith(factor, system) };
+    }
+    let voltages = warm;
+    const volt = (node: string): number => (node === GROUND_NODE ? 0 : (voltages.get(node) ?? 0));
+    for (let iteration = 1; iteration <= NEWTON_DEFAULTS.maxIterations; iteration += 1) {
+      const standIns: Element[] = [];
+      for (const device of devices) {
+        const proposed = controlVoltages(device, volt);
+        const limited = limitControls(device, proposed, limits.get(device.id) ?? proposed);
+        limits.set(device.id, limited);
+        standIns.push(...companions(device, limited));
+      }
+      const system = assembleLinear(
+        { ...circuit, elements: [...fixed, ...gmins, ...standIns] },
+        policy,
+      );
+      const f = system.size > 0 ? factorize(system.matrix.re, system.size) : undefined;
+      if (f !== undefined && !f.ok) return { ok: false, system, column: f.column };
+      const solved = solveWith(f?.ok === true ? f.factorization : undefined, system);
+      const next = new Map<string, number>();
+      let converged = true;
+      for (const node of circuit.nodes) {
+        if (node === GROUND_NODE) continue;
+        const index = system.nodeIndex.get(node);
+        const vn = index === undefined ? 0 : solved.x[index]!;
+        const vo = voltages.get(node) ?? 0;
+        next.set(node, vn);
+        if (!Number.isFinite(vn)) {
+          return { ok: false, failure: notFinite(`The solution stopped being finite.`) };
+        }
+        if (
+          Math.abs(vn - vo) >
+          TIME_NEWTON.reltol * Math.max(Math.abs(vn), Math.abs(vo)) + TIME_NEWTON.vntol
+        )
+          converged = false;
+      }
+      voltages = next;
+      const at = (node: string): number => (node === GROUND_NODE ? 0 : (next.get(node) ?? 0));
+      for (const device of devices) {
+        const now = controlVoltages(device, at);
+        const used = limits.get(device.id)!;
+        if (
+          now.some(
+            (v, k) => Math.abs(v - used[k]!) > TIME_NEWTON.reltol * Math.abs(v) + TIME_NEWTON.vntol,
+          )
+        )
+          converged = false;
+      }
+      if (converged) {
+        warm = next;
+        return { ok: true, system, ...solved };
+      }
+    }
+    return {
+      ok: false,
+      failure: {
+        ok: false,
+        diagnostics: [
+          createDiagnostic(
+            'E_NO_CONVERGENCE',
+            `The nonlinear devices did not settle in ${NEWTON_DEFAULTS.maxIterations} iterations at this time point.`,
+            {
+              elementIds: devices.map((d) => d.id),
+              suggestion:
+                'Use a smaller time step, or put a resistance in series with the device that is driven hardest.',
+            },
+          ),
+        ],
+      },
+    };
+  };
+
   /**
    * The state at `time`, given capacitor voltages and inductor currents `from`, with sources at their
    * value just after `time`. At t = 0 (`strict`) the result must keep those values; at a restart a
@@ -409,21 +529,15 @@ function simulate(
       'after',
       tolerance,
     );
-    let system = assembleLinear(circuit, policy);
-    const size = system.size;
-    let exact = true;
-    let factorization: Factorization | undefined;
-    if (size > 0) {
-      const factored = factorize(system.matrix.re, size);
-      if (factored.ok) factorization = factored.factorization;
-      else exact = false;
-    }
+    const tried = attempt(policy);
+    let system: LinearSystem;
     let x: Float64Array;
     let residual: number;
     let taken = 0;
-    if (exact) {
-      ({ x, residual } = solveWith(factorization, system));
+    if (tried.ok) {
+      ({ system, x, residual } = tried);
     } else {
+      if (tried.failure !== undefined) return tried.failure;
       // The state here is not unique: for example a capacitor sits directly across a voltage source,
       // so its current is not determined by the voltages alone. Take one backward Euler step of
       // a millionth of the time step instead. It is consistent when the initial values are, and the check
@@ -436,10 +550,9 @@ function simulate(
         'after',
         tolerance,
       );
-      system = assembleLinear(circuit, policy);
-      const factored = factorize(system.matrix.re, size);
-      if (!factored.ok) return singular(system, factored.column);
-      ({ x, residual } = solveWith(factored.factorization, system));
+      const second = attempt(policy);
+      if (!second.ok) return second.failure ?? singular(second.system!, second.column!);
+      ({ system, x, residual } = second);
       if (strict) {
         const conflict = initialConflict(slots, system, x, from, sourceScale);
         if (conflict !== undefined) return { ok: false, diagnostics: [conflict] };
@@ -455,7 +568,6 @@ function simulate(
   const first = startAt(0, initial, true);
   if (!first.ok) return first;
   let { system, x, policy } = first;
-  const n = system.size;
   let maxResidual = first.residual;
   onSample({ index: 0, time: 0, system, x, policy });
   let state = readSlots(slots, system, x);
@@ -466,8 +578,6 @@ function simulate(
   let magnitude = Math.abs(first.taken);
   let restarts = 0;
 
-  // One matrix per step length and method: the regular step, and the shorter ones next to a jump.
-  const factors = new Map<string, Factorization>();
   /**
    * Advance the state to `at` by one step of length `dt`, with sources at their value on `side`.
    * `method` is the trapezoidal rule, or backward Euler (see `advance`).
@@ -479,20 +589,12 @@ function simulate(
     method: 'tr' | 'be',
   ): Failure | undefined => {
     policy = transientPolicy({ kind: method, h: dt }, at, state, side, tolerance);
-    system = assembleLinear(circuit, policy);
-    let factor: Factorization | undefined;
-    if (n > 0) {
-      const key = `${method}:${dt}`;
-      factor = factors.get(key);
-      if (factor === undefined) {
-        const f = factorize(system.matrix.re, n);
-        if (!f.ok) return singular(system, f.column);
-        factor = f.factorization;
-        factors.set(key, factor);
-      }
-    }
-    let residual: number;
-    ({ x, residual } = solveWith(factor, system));
+    const solvedStep = attempt(policy, `${method}:${dt}`);
+    if (!solvedStep.ok)
+      return solvedStep.failure ?? singular(solvedStep.system!, solvedStep.column!);
+    system = solvedStep.system;
+    x = solvedStep.x;
+    const residual = solvedStep.residual;
     maxResidual = Math.max(maxResidual, residual);
     if (!x.every(Number.isFinite)) {
       return notFinite(
@@ -635,7 +737,7 @@ function initialValues(
 ): { ok: true; values: Map<string, SlotValue> } | { ok: false; diagnostics: Diagnostic[] } {
   const values = new Map<string, SlotValue>();
   if (mode === 'dc') {
-    const dc = solveDC(circuit);
+    const dc = solveOperatingPoint(circuit);
     if (dc.status !== 'ok') {
       return {
         ok: false,
@@ -723,7 +825,15 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     ]);
   }
 
-  const structural = checkAcStructure(circuit);
+  // The checks of how the circuit is connected know nothing of devices, so they see each one as the resistors that join its terminals.
+  const structural = checkAcStructure(
+    circuit.elements.some(isNonlinear)
+      ? {
+          ...circuit,
+          elements: circuit.elements.flatMap((e) => (isNonlinear(e) ? skeleton(e) : [e])),
+        }
+      : circuit,
+  );
   if (structural.length > 0) return failed(structural);
 
   const steps = stepCount(stopTime, timeStep);
@@ -771,6 +881,7 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     ]);
   }
   const slots = slotsOf(circuit);
+  const hasDevices = circuit.elements.some(isNonlinear);
 
   const start = initialValues(circuit, slots, options.initial);
   if (!start.ok) return failed(start.diagnostics);
@@ -835,11 +946,14 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     const currentsByElement = new Map<ElementId, Record<string, Complex>>();
     let largest = 0;
     for (const element of circuit.elements) {
-      const currents = linearTerminalCurrents(
-        element,
-        { branch, voltage, controllerValue },
-        sample.policy,
-      );
+      // A device's currents are those of its own equations at the voltages found, not those of the line that stood for it.
+      const currents = isNonlinear(element)
+        ? Object.fromEntries(
+            Object.entries(deviceCurrents(element, (node) => valueAt(system, x, node))).map(
+              ([terminal, value]) => [terminal, c(value)],
+            ),
+          )
+        : linearTerminalCurrents(element, { branch, voltage, controllerValue }, sample.policy);
       currentsByElement.set(element.id, currents);
       for (const value of Object.values(currents)) largest = Math.max(largest, Math.abs(value.re));
       const terminals = COMPONENT_DEFS[element.type].terminals as readonly [
@@ -866,6 +980,12 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
           sum += value;
           magnitude += Math.abs(value);
         }
+      }
+      if (hasDevices) {
+        // The conductance to ground that the iteration keeps at every node is part of the circuit it solved.
+        const leak = GMIN * valueAt(system, x, node);
+        sum += leak;
+        magnitude += Math.abs(leak);
       }
       worstKcl = Math.max(
         worstKcl,
@@ -982,6 +1102,7 @@ function jumpTimes(
 }
 
 function branchCount(element: Element): number {
+  if (isNonlinear(element)) return 0;
   switch (element.type) {
     case 'coupled_inductors':
       return 2;
