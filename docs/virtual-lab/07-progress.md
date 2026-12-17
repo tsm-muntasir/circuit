@@ -324,7 +324,7 @@ Still not built from `03`: the AC functions and the diode test (they wait for Ph
 | `lab-experiments` | 70 (unchanged)                                                                                                            |
 | `schemas`         | 73                                                                                                                        |
 | `api`             | 324 (unchanged)                                                                                                           |
-| `web`             | 539 (9 new)                                                                                                               |
+| `web`             | 539 (from 530)                                                                                                            |
 | browser           | 210 passed on Chromium, Firefox and WebKit, with mobile (3 new: the generator, scope and meter, one on each of the three) |
 
 The scope and the generator are also in the axe test of the bench, in both themes.
