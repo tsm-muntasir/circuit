@@ -110,7 +110,7 @@ Rules:
 Both use the same method as resistance with the stated test current, under the same de-energised rule.
 
 - Continuity beeps and shows resistance when `R <= 50 ohm`. The beep is a visual indicator and a short generated tone (the browser's audio, off by default, with a mute control), not a recorded sample.
-- Diode test shows the forward voltage drop with the 1 mA test current, or `OL` when reverse biased or open. This needs the nonlinear solver, so it is delivered in Phase 8. Until then the mode is greyed with "available when diodes are available".
+- Diode test shows the forward voltage drop with the 1 mA test current, or `OL` when reverse biased or open. Built in Phase 8: the test is a 2.8 V source behind 2.2 kΩ, which is 1 mA at the drop of a silicon diode (the display shows the current it made), and the display is `OL` at 2.7 V and above. It is refused, like resistance, in a circuit with a source switched on.
 
 ### 2.7 Probe model
 

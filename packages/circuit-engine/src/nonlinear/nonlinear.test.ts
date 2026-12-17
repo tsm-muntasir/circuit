@@ -311,6 +311,36 @@ describe('Newton: aids, and refusing instead of inventing', () => {
     );
   });
 
+  it('when plain Newton is not given enough iterations, source stepping finds the same answer', () => {
+    const parts: Element[] = [V('V1', 'in', '0', 12), R('R1', 'in', 'd0', 100)];
+    for (let k = 0; k < 10; k += 1)
+      parts.push(D(`D${k + 1}`, `d${k}`, k === 9 ? '0' : `d${k + 1}`));
+    const plain = solve(circuit(...parts));
+    const stepped = solveOperatingPoint(circuit(...parts), { maxIterations: 8 }) as NonlinearSolved;
+    assert.equal(stepped.status, 'ok');
+    assert.equal(stepped.newton.method, 'source-stepping');
+    assert.equal(stepped.verification.verified, true);
+    near(stepped.nodeVoltages['d0']!, plain.nodeVoltages['d0']!, 1e-6, 'top of the string');
+  });
+
+  it('and when nothing converges the result says so, with the node that was still moving', () => {
+    const result = solveOperatingPoint(
+      circuit(
+        V('V1', 'in', '0', 12),
+        R('R1', 'in', 'a', 100),
+        D('D1', 'a', 'b'),
+        D('D2', 'b', 'c'),
+        D('D3', 'c', '0'),
+      ),
+      { maxIterations: 2 },
+    );
+    assert.equal(result.status, 'failed');
+    assert.match(
+      result.status === 'failed' ? result.diagnostics.map((d) => d.message).join(' ') : '',
+      /node that was still moving/,
+    );
+  });
+
   it('two supplies facing across a diode and a small resistor converge', () => {
     const result = solve(
       circuit(
