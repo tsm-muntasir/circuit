@@ -1,14 +1,18 @@
 import type { DCResult } from '@eee/circuit-engine';
-import type { DmmMode } from './catalogue.ts';
+import type { DmmMode, FgenShape } from './catalogue.ts';
 import { resolveNets } from './connectivity.ts';
 import type { NetResolution } from './connectivity.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
+import { acReadings } from './acMeter.ts';
+import type { AcReading } from './acMeter.ts';
 import {
   DMM_ACCURACY,
+  DMM_ACCURACY_AC,
   DMM_MODEL,
   PSU_MODEL,
   autoRange,
   dmmPanel,
+  fgenPanel,
   formatReading,
   ohmTestCurrent,
   psuPanel,
@@ -18,6 +22,8 @@ import {
 import type { Range } from './instruments.ts';
 import { compile, fuseKey, islandFor, solveCompiled } from './netlist.ts';
 import type { Compiled, MeterWiring, SimState, Solved } from './netlist.ts';
+import { scopeDisplays } from './scopeSolve.ts';
+import type { ScopeDisplay } from './scope.ts';
 
 /**
  * The bench, settled (docs/virtual-lab/04 sections 4 to 8). The pure function of a bench document that gives what
@@ -38,6 +44,11 @@ export type SimFindingCode =
   | 'PSU_OUTPUT_BOUNDARY'
   | 'PSU_PROTECTION_TRIPPED'
   | 'SHORT_CIRCUIT'
+  | 'SCOPE_GROUND_LOOP'
+  | 'SCOPE_NO_GROUND'
+  | 'SCOPE_REFUSED'
+  | 'SCOPE_LIMITED_BY_SAMPLING'
+  | 'METER_FREQUENCY_RANGE'
   | 'RANGE_EXCEEDED'
   | 'PART_NOT_MODELLED'
   | 'SOLVE_FAILED'
@@ -96,6 +107,10 @@ export interface DmmDisplay {
   testVolts?: number;
   testCurrent?: number;
   beep: boolean;
+  /** AC functions: how the reading was found (`04` section 6.1), the frequency it is at, and whether that is outside the band the accuracy is stated for. */
+  method?: 'none' | 'phasor' | 'transient';
+  frequency?: number;
+  outOfBand?: boolean;
   /** The bench is set to show the worst the stated accuracy allows, and the shown value has it added. */
   accuracyApplied: boolean;
   fuseMa: 'ok' | 'blown';
@@ -103,7 +118,20 @@ export interface DmmDisplay {
   unverified: boolean;
 }
 
-export type InstrumentDisplay = PsuDisplay | DmmDisplay;
+/** What the generator's panel shows: its settings, and what they make of the output. */
+export interface FgenDisplay {
+  kind: 'fgen';
+  output: boolean;
+  shape: FgenShape;
+  frequency: number;
+  /** The peak of the open circuit, as the output makes it, and the offset. */
+  openCircuitPeak: number;
+  offset: number;
+  duty: number;
+  load: 'highz' | '50ohm';
+}
+
+export type InstrumentDisplay = PsuDisplay | DmmDisplay | FgenDisplay | ScopeDisplay;
 
 export interface DamageEvent {
   instrumentId: string;
@@ -297,12 +325,15 @@ const jackMismatch = (
 ): boolean => {
   switch (mode) {
     case 'vdc':
+    case 'vac':
     case 'ohm':
     case 'cont':
       return p.ma || p.a10;
     case 'madc':
+    case 'maac':
       return p.vohm || p.a10;
     case 'adc':
+    case 'aac':
       return p.vohm || p.ma;
     case 'off':
       return false;
@@ -316,6 +347,7 @@ function dmmDisplay(
   state: SimState,
   verifiedNodes: (node: string) => boolean,
   accuracy: boolean,
+  ac?: AcReading,
 ): DmmDisplay {
   const panel = dmmPanel(instrument);
   const ranges = rangesOf(panel.mode);
@@ -362,9 +394,13 @@ function dmmDisplay(
     const placed = { rangeIndex: at, fullScale: used.fullScale };
     // "Apply the stated accuracy" adds the worst the display may be off by, in the direction that makes the number
     // larger. The same bench always shows the same error, and the solved value is kept as it is.
+    const stated =
+      panel.mode === 'vac' || panel.mode === 'maac' || panel.mode === 'aac'
+        ? DMM_ACCURACY_AC
+        : DMM_ACCURACY;
     const offset = accuracy
       ? (value < 0 ? -1 : 1) *
-        ((DMM_ACCURACY.percent / 100) * Math.abs(value) + DMM_ACCURACY.counts * used.step)
+        ((stated.percent / 100) * Math.abs(value) + stated.counts * used.step)
       : 0;
     if (Math.abs(value + offset) > used.fullScale * (1 + 1e-9))
       return overload({ value, ...placed, ...extra });
@@ -388,6 +424,30 @@ function dmmDisplay(
     case 'vdc': {
       const v = between(solved, wiring.vohm, wiring.com);
       return v === undefined ? invalid('failed') : shows(v, 'V', 'base');
+    }
+    case 'vac':
+    case 'maac':
+    case 'aac': {
+      if (ac === undefined || ac.failed) return invalid('failed');
+      const volts = panel.mode === 'vac';
+      const milli = panel.mode === 'maac';
+      const plugged = volts ? true : milli ? wiring.plugged.ma : wiring.plugged.a10;
+      const shunt = milli ? DMM_MODEL.milliampShunt : DMM_MODEL.ampShunt;
+      const reading = plugged ? ac.value : 0;
+      // The AC ranges change nothing in the circuit either, so the best one is chosen from the reading.
+      return shows(
+        reading,
+        volts ? 'V' : 'A',
+        milli ? 'milli' : 'base',
+        {
+          method: ac.method,
+          ...(ac.frequency !== undefined && { frequency: ac.frequency }),
+          outOfBand: ac.outOfBand,
+          unverified: base.unverified || !ac.verified,
+          ...(!volts && { burden: Math.abs(reading) * shunt }),
+        },
+        panel.range === 'auto' ? neededRange(ranges, reading) : index,
+      );
     }
     case 'madc':
     case 'adc': {
@@ -596,9 +656,12 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
 }
 
 export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
+  const settledBench = settleBench(doc, res);
   const { nets, compiled, solved, first, state, held, damage, trips, passes, settled } =
-    settleBench(doc, res);
+    settledBench;
   const findings: SimFinding[] = [];
+  const ac = acReadings(doc, settledBench);
+  const scopes = scopeDisplays(doc, settledBench);
   const displays: Record<string, InstrumentDisplay> = {};
   const verifiedAt = (node: string): boolean => {
     const island = islandFor(solved, node);
@@ -658,11 +721,42 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
         state,
         verifiedAt,
         doc.settings.instrumentAccuracy,
+        ac.get(instrument.id),
       );
       displays[instrument.id] = display;
+      if (display.outOfBand === true) {
+        findings.push({
+          code: 'METER_FREQUENCY_RANGE',
+          severity: 'warning',
+          objects: [objectOf(instrument)],
+          params: { ref: instrument.ref, hz: display.frequency ?? 0 },
+        });
+      }
       findings.push(...meterFindings(instrument, wiring, display, compiled, first, doc, nets));
     }
   }
+
+  for (const instrument of doc.instruments) {
+    if (instrument.type === 'fgen') {
+      const panel = fgenPanel(instrument);
+      displays[instrument.id] = {
+        kind: 'fgen',
+        output: panel.output,
+        shape: panel.shape,
+        frequency: panel.frequency,
+        openCircuitPeak: panel.amplitude * (panel.load === '50ohm' ? 2 : 1),
+        offset: panel.offset,
+        duty: panel.duty,
+        load: panel.load,
+      };
+    }
+    if (instrument.type === 'scope') {
+      const entry = scopes.byId.get(instrument.id)!;
+      displays[instrument.id] = entry.display;
+      findings.push(...entry.findings);
+    }
+  }
+  findings.push(...scopes.loops);
 
   // A battery with next to nothing across it is in a short circuit as well.
   for (const [partId, battery] of compiled.batteries) {

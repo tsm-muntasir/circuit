@@ -424,7 +424,7 @@ describe('leads from the instruments', () => {
         type: 'setParam',
         target: { kind: 'instrument', id: 'i2' },
         key: 'mode',
-        value: 'vac',
+        value: 'diode',
       }).error,
       'bad-value',
     );

@@ -66,12 +66,33 @@ export interface ObjectDef {
 /** The limits of the bench supply (docs/virtual-lab/03 section 1.2). */
 export const PSU_SPEC = { maxVoltage: 30, maxCurrent: 3 } as const;
 
-/** What the multimeter selector offers in this release. AC and the diode test come with the phases that need them. */
-export const DMM_MODES = ['off', 'vdc', 'madc', 'adc', 'ohm', 'cont'] as const;
+/** What the multimeter selector offers in this release. The diode test comes with the nonlinear solver. */
+export const DMM_MODES = [
+  'off',
+  'vdc',
+  'vac',
+  'madc',
+  'maac',
+  'adc',
+  'aac',
+  'ohm',
+  'cont',
+] as const;
 export type DmmMode = (typeof DMM_MODES)[number];
 /** `auto`, or the position of the range in the list of the mode (see `instruments.ts`). */
 export const DMM_RANGE_CHOICES = ['auto', '0', '1', '2', '3', '4', '5'] as const;
 export const FUSE_STATES = ['ok', 'blown'] as const;
+
+/** The waveforms of the function generator. They are the shapes of the engine's AC source. */
+export const FGEN_SHAPES = ['sine', 'square', 'triangle', 'sawtooth', 'pulse'] as const;
+export type FgenShape = (typeof FGEN_SHAPES)[number];
+/** What the generator's amplitude is calibrated for: an open output, or a 50 ohm load (docs/virtual-lab/03 section 3). */
+export const FGEN_LOADS = ['highz', '50ohm'] as const;
+export const SCOPE_COUPLINGS = ['dc', 'ac', 'gnd'] as const;
+export const SCOPE_PROBES = ['1x', '10x'] as const;
+export const SCOPE_CHANNELS = ['ch1', 'ch2'] as const;
+export const SCOPE_SLOPES = ['rising', 'falling'] as const;
+export const SCOPE_TRIGGER_MODES = ['auto', 'normal', 'single'] as const;
 
 const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
 const earthJack = (name: string, x: number, y: number): TerminalDef => ({
@@ -285,8 +306,36 @@ const DEFS: readonly ObjectDef[] = [
     category: 'instrument',
     refPrefix: 'OSC',
     size: { w: 310, h: 165 },
-    terminals: [t('CH1', 90, 70), t('CH2', 120, 70), t('EXT', 60, 70)],
-    params: [],
+    // Each channel has its signal input (the probe tip) and its ground clip. The clips are on the chassis.
+    terminals: [
+      t('CH1', 78, 62),
+      earthJack('CH1G', 78, 82),
+      t('CH2', 118, 62),
+      earthJack('CH2G', 118, 82),
+    ],
+    params: [
+      { key: 'run', kind: 'boolean', default: true },
+      { key: 'ch1On', kind: 'boolean', default: true },
+      number('ch1Scale', 'V', 1, 1e-3, 100),
+      number('ch1Position', 'div', 0, -4, 4),
+      { key: 'ch1Coupling', kind: 'choice', default: 'dc', choices: SCOPE_COUPLINGS },
+      { key: 'ch1Probe', kind: 'choice', default: '1x', choices: SCOPE_PROBES },
+      { key: 'ch2On', kind: 'boolean', default: false },
+      number('ch2Scale', 'V', 1, 1e-3, 100),
+      number('ch2Position', 'div', 0, -4, 4),
+      { key: 'ch2Coupling', kind: 'choice', default: 'dc', choices: SCOPE_COUPLINGS },
+      { key: 'ch2Probe', kind: 'choice', default: '1x', choices: SCOPE_PROBES },
+      number('timeDiv', 's', 1e-3, 1e-7, 1),
+      number('hPosition', 'div', 0, -5, 5),
+      { key: 'trigSource', kind: 'choice', default: 'ch1', choices: SCOPE_CHANNELS },
+      { key: 'trigSlope', kind: 'choice', default: 'rising', choices: SCOPE_SLOPES },
+      number('trigLevel', 'V', 0, -1000, 1000),
+      { key: 'trigMode', kind: 'choice', default: 'auto', choices: SCOPE_TRIGGER_MODES },
+      { key: 'cursors', kind: 'boolean', default: false },
+      { key: 'cursorSource', kind: 'choice', default: 'ch1', choices: SCOPE_CHANNELS },
+      number('cursorA', 'div', 3, 0, 10),
+      number('cursorB', 'div', 7, 0, 10),
+    ],
     modelPhase: 7,
     seatable: false,
   },
@@ -296,8 +345,17 @@ const DEFS: readonly ObjectDef[] = [
     category: 'instrument',
     refPrefix: 'FG',
     size: { w: 250, h: 110 },
-    terminals: [t('OUT', 90, 38), t('SYNC', 60, 38)],
-    params: [],
+    // The BNC shell is the chassis: the OUT return is always the earth of the bench, and GND is a jack on it.
+    terminals: [t('OUT', 90, 38), earthJack('GND', 60, 38)],
+    params: [
+      { key: 'output', kind: 'boolean', default: false },
+      { key: 'shape', kind: 'choice', default: 'sine', choices: FGEN_SHAPES },
+      number('frequency', 'Hz', 1000, 1, 5e6),
+      number('amplitude', 'V', 1, 0, 5),
+      number('offset', 'V', 0, -5, 5),
+      number('duty', '%', 50, 5, 95),
+      { key: 'load', kind: 'choice', default: 'highz', choices: FGEN_LOADS },
+    ],
     modelPhase: 7,
     seatable: false,
   },

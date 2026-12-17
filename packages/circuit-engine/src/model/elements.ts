@@ -4,6 +4,8 @@
  * one table (docs/03-circuit-engine.md section 4).
  */
 
+import { WAVE_SHAPES } from './waveform.ts';
+
 export const COMPONENT_TYPES = [
   'resistor',
   'capacitor',
@@ -115,6 +117,18 @@ function controller(label: string): ParamDef {
   return { key: 'controller', label, kind: 'string', unit: '', default: '', optional: false };
 }
 
+/** Waveform of an AC source. Optional: a source without a shape is a sine, as it was before shapes existed. */
+const waveShape: ParamDef = {
+  key: 'shape',
+  label: 'Waveform',
+  kind: 'enum',
+  unit: '',
+  default: 'sine',
+  optional: true,
+  choices: WAVE_SHAPES,
+};
+const waveDuty = num('duty', 'Duty cycle', '%', 50, { optional: true, min: 1, max: 99 });
+
 const tolerance = num('tolerance', 'Tolerance', '%', 5, { optional: true, ...nonNegative });
 const diodeIs = num('saturationCurrent', 'Saturation current', 'A', 1e-14, positive);
 const diodeN = num('emissionCoefficient', 'Emission coefficient', '', 1, positive);
@@ -190,6 +204,8 @@ export const COMPONENT_DEFS: Readonly<Record<ComponentType, ComponentDef>> = {
       num('frequency', 'Frequency', 'Hz', 1000, positive),
       num('phase', 'Phase', '°', 0),
       num('dcOffset', 'DC offset', 'V', 0, { optional: true }),
+      waveShape,
+      waveDuty,
     ],
     release: '0.2',
   },
@@ -204,6 +220,8 @@ export const COMPONENT_DEFS: Readonly<Record<ComponentType, ComponentDef>> = {
       num('frequency', 'Frequency', 'Hz', 1000, positive),
       num('phase', 'Phase', '°', 0),
       num('dcOffset', 'DC offset', 'A', 0, { optional: true }),
+      waveShape,
+      waveDuty,
     ],
     release: '0.2',
   },

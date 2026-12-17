@@ -4,7 +4,7 @@ import { abs, arg, div, sub } from '../complex/complex.ts';
 import type { Complex } from '../complex/complex.ts';
 import { createDiagnostic } from '../diagnostics/diagnostics.ts';
 import type { Diagnostic } from '../diagnostics/diagnostics.ts';
-import { checkAcStructure } from '../structure/ac.ts';
+import { checkAcStructure, checkSinusoidalSources } from '../structure/ac.ts';
 import { makeReport } from '../verify/report.ts';
 import type { VerificationCheck, VerificationReport } from '../verify/report.ts';
 import { ENGINE_VERSION } from '../version.ts';
@@ -151,7 +151,7 @@ export function solveACSweep(circuit: Circuit, options: ACSweepOptions): ACSweep
   if (points > 1 && stopHz === startHz)
     return invalid('A sweep with several points needs a stop frequency above the start frequency.');
 
-  const structural = checkAcStructure(circuit);
+  const structural = [...checkAcStructure(circuit), ...checkSinusoidalSources(circuit)];
   if (structural.length > 0) return failed(structural);
 
   const input = circuit.elements.find((e) => e.id === options.input);

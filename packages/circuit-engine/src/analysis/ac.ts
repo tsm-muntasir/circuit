@@ -13,7 +13,7 @@ import { unknownName } from '../mna/assemble.ts';
 import { assembleLinear, linearTerminalCurrents } from '../mna/linear.ts';
 import type { LinearSystem, ReactivePolicy } from '../mna/linear.ts';
 import { COMPONENT_DEFS } from '../model/elements.ts';
-import { checkAcStructure } from '../structure/ac.ts';
+import { checkAcStructure, checkSinusoidalSources } from '../structure/ac.ts';
 import { NOISE_FLOOR, TOLERANCE, checkRelative, makeReport } from '../verify/report.ts';
 import type { VerificationCheck } from '../verify/report.ts';
 import { ENGINE_VERSION } from '../version.ts';
@@ -296,7 +296,7 @@ export function buildAcResults(
  * `verification.verified` is true only if all of them pass.
  */
 export function solveAC(circuit: Circuit, options: ACOptions = {}): ACResult {
-  const structural = checkAcStructure(circuit);
+  const structural = [...checkAcStructure(circuit), ...checkSinusoidalSources(circuit)];
   if (structural.length > 0) return failed(structural);
 
   const frequency = resolveFrequency(circuit, options.frequencyHz);

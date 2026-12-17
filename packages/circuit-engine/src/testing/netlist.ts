@@ -77,6 +77,29 @@ export const VAC = (
   dcOffset = 0,
 ): Element =>
   element(id, 'ac_voltage', { P: p, N: n }, { amplitude, frequency, phase: phaseDeg, dcOffset });
+/** Voltage source with a waveform other than a sine: `shape`, peak `amplitude`, `frequency`, and optionally phase, DC offset and duty (percent). */
+export const VWAVE = (
+  id: string,
+  p: string,
+  n: string,
+  shape: string,
+  amplitude: number,
+  frequency: number,
+  options: { phaseDeg?: number; dcOffset?: number; duty?: number } = {},
+): Element =>
+  element(
+    id,
+    'ac_voltage',
+    { P: p, N: n },
+    {
+      amplitude,
+      frequency,
+      phase: options.phaseDeg ?? 0,
+      dcOffset: options.dcOffset ?? 0,
+      shape,
+      duty: options.duty ?? 50,
+    },
+  );
 /** AC current source, driving current from node a through the source into node b. */
 export const IAC = (
   id: string,

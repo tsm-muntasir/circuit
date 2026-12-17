@@ -10,6 +10,8 @@ import { unknownName } from '../mna/assemble.ts';
 import { assembleLinear, linearTerminalCurrents } from '../mna/linear.ts';
 import type { LinearSystem, ReactivePolicy } from '../mna/linear.ts';
 import { COMPONENT_DEFS } from '../model/elements.ts';
+import { waveformEdges, waveformOf, waveformValue } from '../model/waveform.ts';
+import type { WaveSide } from '../model/waveform.ts';
 import { checkAcStructure } from '../structure/ac.ts';
 import { NOISE_FLOOR, TOLERANCE, checkRelative, makeReport } from '../verify/report.ts';
 import type { VerificationCheck, VerificationReport } from '../verify/report.ts';
@@ -22,6 +24,10 @@ export const MAX_TRANSIENT_STEPS = 200_000;
 export const MAX_TRANSIENT_STORAGE = 10_000_000;
 /** Largest `steps x unknowns^2`, which bounds the run time. */
 export const MAX_TRANSIENT_WORK = 4e9;
+/** How many backward Euler steps replace the first trapezoidal step after a jump. */
+const BACKWARD_EULER_PARTS = 16;
+/** Largest number of jumps (edges of square, pulse and sawtooth sources) in one simulation. */
+export const MAX_TRANSIENT_EDGES = 200_000;
 export const DEFAULT_OUTPUT_POINTS = 2000;
 export const MAX_OUTPUT_POINTS = 20_000;
 /** The estimated integration error, relative to the signal's peak, below which a run is called verified. */
@@ -50,6 +56,8 @@ export interface TransientSolved {
   /** Output sample times. Samples are every `sampleStride`-th step, and always include the first and last. */
   time: number[];
   sampleStride: number;
+  /** Number of jumps of the sources that the run restarted from. Zero when every source is smooth. */
+  restarts: number;
   nodeVoltages: Record<NodeId, number[]>;
   /** Voltage across the first two terminals of each element, `V(first) - V(second)`. */
   elementVoltages: Record<ElementId, number[]>;
@@ -76,23 +84,25 @@ function failed(diagnostics: Diagnostic[]): TransientResult {
   return { status: 'failed', diagnostics, engineVersion: ENGINE_VERSION };
 }
 
-const DEG = Math.PI / 180;
-
-/** Value of an independent source at time t: its DC value, or offset plus A cos(2π f t + φ). */
-export function sourceAt(element: Element, time: number): number {
+/**
+ * Value of an independent source at time t: its DC value, or its waveform (`shape`, default a sine:
+ * offset plus A cos(2π f t + φ)). At a jump of the waveform, `side` picks the value just before or
+ * just after it, and a time within `snap` seconds of the jump counts as being at it.
+ */
+export function sourceAt(
+  element: Element,
+  time: number,
+  side: WaveSide = 'after',
+  snap = 0,
+): number {
   switch (element.type) {
     case 'dc_voltage':
       return element.params['voltage'] as number;
     case 'dc_current':
       return element.params['current'] as number;
     case 'ac_voltage':
-    case 'ac_current': {
-      const offset = (element.params['dcOffset'] as number | undefined) ?? 0;
-      const amplitude = element.params['amplitude'] as number;
-      const frequency = element.params['frequency'] as number;
-      const phase = (element.params['phase'] as number | undefined) ?? 0;
-      return offset + amplitude * Math.cos(2 * Math.PI * frequency * time + phase * DEG);
-    }
+    case 'ac_current':
+      return waveformValue(waveformOf(element.params), time, side, snap);
     default:
       return 0;
   }
@@ -165,6 +175,8 @@ function transientPolicy(
   mode: StepMode,
   time: number,
   previous: ReadonlyMap<string, SlotValue>,
+  side: WaveSide = 'after',
+  snap = 0,
 ): ReactivePolicy {
   const prev = (key: string): SlotValue => previous.get(key) ?? { v: 0, i: 0 };
   const num = (element: Element, key: string): number => element.params[key] as number;
@@ -207,8 +219,8 @@ function transientPolicy(
         { v: c(1), self: c(-a * l2), mutual: c(-a * m), rhs: c(history(l2, p2, p1, m)) },
       ];
     },
-    voltageSource: (element) => c(sourceAt(element, time)),
-    currentSource: (element) => c(sourceAt(element, time)),
+    voltageSource: (element) => c(sourceAt(element, time, side, snap)),
+    currentSource: (element) => c(sourceAt(element, time, side, snap)),
   };
 }
 
@@ -255,6 +267,29 @@ function storedEnergy(slots: readonly Slot[], values: ReadonlyMap<string, SlotVa
   return energy;
 }
 
+/**
+ * The energy the reactive parts take in during one step from `before` to `after`. Trapezoidal: exactly
+ * dt * mean(v) * mean(i). Backward Euler: a capacitor takes dt * mean(v) * i_after, an inductor or winding
+ * dt * v_after * mean(i).
+ */
+function energyTaken(
+  method: 'tr' | 'be',
+  dt: number,
+  before: ReadonlyMap<string, SlotValue>,
+  after: ReadonlyMap<string, SlotValue>,
+  slots: readonly Slot[],
+): number {
+  let taken = 0;
+  for (const slot of slots) {
+    const a = before.get(slot.key)!;
+    const b = after.get(slot.key)!;
+    if (method === 'tr') taken += dt * ((a.v + b.v) / 2) * ((a.i + b.i) / 2);
+    else if (slot.kind === 'capacitor') taken += dt * ((a.v + b.v) / 2) * b.i;
+    else taken += dt * b.v * ((a.i + b.i) / 2);
+  }
+  return taken;
+}
+
 interface Sample {
   index: number;
   time: number;
@@ -266,9 +301,13 @@ interface Sample {
 interface RunSummary {
   ok: true;
   maxResidual: number;
+  /** Number of restarts, one for each jump of a source that the run passed. */
+  restarts: number;
   /** Stored energy at t = 0 and at the end, and the energy the reactive parts took in between. */
   energy: { start: number; end: number; flow: number; magnitude: number };
 }
+
+type Failure = { ok: false; diagnostics: Diagnostic[] };
 
 /**
  * Integrate from t = 0 for `steps` steps of size `h` by the trapezoidal rule, which is second order and
@@ -277,6 +316,15 @@ interface RunSummary {
  * so a source switched on at t = 0 does not make the first step inconsistent. The matrix is the same for
  * every step, so it is factored once; each step assembles only to get its right-hand side and to check
  * its residual.
+ *
+ * The trapezoidal rule assumes the sources are smooth across a step. At a jump of a source (`edges`,
+ * the times at which a square, pulse or sawtooth waveform jumps) it would ring: it keeps the capacitor
+ * currents and inductor voltages from before the jump. So the run arrives at each jump with the value
+ * just before it, then restarts from the state at that instant, exactly as at t = 0: capacitor voltages
+ * and inductor currents are carried over, and everything else is solved again with the value just after
+ * the jump. A jump that falls between two output samples is reached by a shorter step, and the next
+ * sample by another short step, so the output stays on the regular grid and the edge is exact whether
+ * or not it lands on a grid point.
  */
 function simulate(
   circuit: Circuit,
@@ -284,12 +332,10 @@ function simulate(
   initial: ReadonlyMap<string, SlotValue>,
   h: number,
   steps: number,
+  edges: readonly number[],
   onSample: (sample: Sample) => void,
-): RunSummary | { ok: false; diagnostics: Diagnostic[] } {
-  const singular = (
-    system: LinearSystem,
-    column: number,
-  ): { ok: false; diagnostics: Diagnostic[] } => ({
+): RunSummary | Failure {
+  const singular = (system: LinearSystem, column: number): Failure => ({
     ok: false,
     diagnostics: [
       createDiagnostic(
@@ -302,12 +348,31 @@ function simulate(
       ),
     ],
   });
+  const notFinite = (message: string, suggestion?: string): Failure => ({
+    ok: false,
+    diagnostics: [
+      createDiagnostic(
+        'E_ZERO_DETERMINANT',
+        message,
+        suggestion === undefined ? {} : { suggestion },
+      ),
+    ],
+  });
 
-  // t = 0: capacitor voltages and inductor currents fixed, everything else follows.
-  const initMode: StepMode = { kind: 'init', initial };
-  let policy = transientPolicy(initMode, 0, new Map());
-  let system = assembleLinear(circuit, policy);
-  const n = system.size;
+  /** Times closer than this are the same time. */
+  const tolerance = h * 1e-6;
+  /** The largest voltage a voltage source can have, to judge a state that is nearly zero by. */
+  const sourceScale = Math.max(
+    0,
+    ...circuit.elements
+      .filter((e) => e.type === 'dc_voltage' || e.type === 'ac_voltage')
+      .map((e) =>
+        e.type === 'dc_voltage'
+          ? Math.abs(e.params['voltage'] as number)
+          : Math.abs(e.params['amplitude'] as number) +
+            Math.abs((e.params['dcOffset'] as number | undefined) ?? 0),
+      ),
+  );
   const solveWith = (
     factorization: Factorization | undefined,
     sys: LinearSystem,
@@ -316,98 +381,204 @@ function simulate(
     const solved = solveRefined(factorization, sys.matrix.re, sys.b.re);
     return { x: solved.x, residual: solved.relativeResidual };
   };
-  let initFactorization: Factorization | undefined;
-  let exact = true;
-  if (n > 0) {
-    const factored = factorize(system.matrix.re, n);
-    if (factored.ok) initFactorization = factored.factorization;
-    else exact = false;
-  }
-  let x: Float64Array;
-  let residual: number;
-  if (exact) {
-    ({ x, residual } = solveWith(initFactorization, system));
-  } else {
-    // The state at t = 0 is not unique: for example a capacitor sits directly across a voltage source,
-    // so its current at t = 0 is not determined by the voltages alone. Take one backward Euler step of
-    // a millionth of the time step instead. It is consistent when the initial values are, and the check
-    // below rejects them when they are not.
-    const epsilon = h * 1e-6;
-    policy = transientPolicy({ kind: 'be', h: epsilon }, epsilon, initial);
-    system = assembleLinear(circuit, policy);
-    const factored = factorize(system.matrix.re, n);
-    if (!factored.ok) return singular(system, factored.column);
-    ({ x, residual } = solveWith(factored.factorization, system));
-    const conflict = initialConflict(slots, system, x, initial);
-    if (conflict !== undefined) return { ok: false, diagnostics: [conflict] };
-  }
-  let maxResidual = residual;
-  if (!x.every(Number.isFinite)) {
-    return {
-      ok: false,
-      diagnostics: [
-        createDiagnostic(
-          'E_ZERO_DETERMINANT',
-          'The initial state contains values that are not finite numbers.',
-        ),
-      ],
-    };
-  }
+
+  /**
+   * The state at `time`, given capacitor voltages and inductor currents `from`, with sources at their
+   * value just after `time`. At t = 0 (`strict`) the result must keep those values; at a restart a
+   * capacitor straight across a source may legitimately jump.
+   */
+  const startAt = (
+    time: number,
+    from: ReadonlyMap<string, SlotValue>,
+    strict: boolean,
+  ):
+    | {
+        ok: true;
+        system: LinearSystem;
+        x: Float64Array;
+        policy: ReactivePolicy;
+        residual: number;
+        /** The energy the reactive parts took in during the short step of the fallback. Zero for an exact start. */
+        taken: number;
+      }
+    | Failure => {
+    let policy = transientPolicy(
+      { kind: 'init', initial: from },
+      time,
+      new Map(),
+      'after',
+      tolerance,
+    );
+    let system = assembleLinear(circuit, policy);
+    const size = system.size;
+    let exact = true;
+    let factorization: Factorization | undefined;
+    if (size > 0) {
+      const factored = factorize(system.matrix.re, size);
+      if (factored.ok) factorization = factored.factorization;
+      else exact = false;
+    }
+    let x: Float64Array;
+    let residual: number;
+    let taken = 0;
+    if (exact) {
+      ({ x, residual } = solveWith(factorization, system));
+    } else {
+      // The state here is not unique: for example a capacitor sits directly across a voltage source,
+      // so its current is not determined by the voltages alone. Take one backward Euler step of
+      // a millionth of the time step instead. It is consistent when the initial values are, and the check
+      // below rejects them when they are not.
+      const epsilon = h * 1e-6;
+      policy = transientPolicy(
+        { kind: 'be', h: epsilon },
+        time + epsilon,
+        from,
+        'after',
+        tolerance,
+      );
+      system = assembleLinear(circuit, policy);
+      const factored = factorize(system.matrix.re, size);
+      if (!factored.ok) return singular(system, factored.column);
+      ({ x, residual } = solveWith(factored.factorization, system));
+      if (strict) {
+        const conflict = initialConflict(slots, system, x, from, sourceScale);
+        if (conflict !== undefined) return { ok: false, diagnostics: [conflict] };
+      }
+      taken = energyTaken('be', epsilon, from, readSlots(slots, system, x), slots);
+    }
+    if (!x.every(Number.isFinite)) {
+      return notFinite('The initial state contains values that are not finite numbers.');
+    }
+    return { ok: true, system, x, policy, residual, taken };
+  };
+
+  const first = startAt(0, initial, true);
+  if (!first.ok) return first;
+  let { system, x, policy } = first;
+  const n = system.size;
+  let maxResidual = first.residual;
   onSample({ index: 0, time: 0, system, x, policy });
   let state = readSlots(slots, system, x);
 
-  let factor: Factorization | undefined;
-  let previousEnergy = storedEnergy(slots, state);
-  const energyStart = previousEnergy;
-  let flow = 0;
-  let magnitude = 0;
+  // The energy at the start is that of the initial values; the short step of a fallback start is accounted for in `flow`.
+  const energyStart = storedEnergy(slots, initial);
+  let flow = first.taken;
+  let magnitude = Math.abs(first.taken);
+  let restarts = 0;
 
-  for (let step = 1; step <= steps; step += 1) {
-    const time = step * h;
-    const mode: StepMode = { kind: 'tr', h };
-    policy = transientPolicy(mode, time, state);
+  // One matrix per step length and method: the regular step, and the shorter ones next to a jump.
+  const factors = new Map<string, Factorization>();
+  /**
+   * Advance the state to `at` by one step of length `dt`, with sources at their value on `side`.
+   * `method` is the trapezoidal rule, or backward Euler (see `advance`).
+   */
+  const advanceOnce = (
+    dt: number,
+    at: number,
+    side: WaveSide,
+    method: 'tr' | 'be',
+  ): Failure | undefined => {
+    policy = transientPolicy({ kind: method, h: dt }, at, state, side, tolerance);
     system = assembleLinear(circuit, policy);
-    if (n > 0 && factor === undefined) {
-      const f = factorize(system.matrix.re, n);
-      if (!f.ok) return singular(system, f.column);
-      factor = f.factorization;
+    let factor: Factorization | undefined;
+    if (n > 0) {
+      const key = `${method}:${dt}`;
+      factor = factors.get(key);
+      if (factor === undefined) {
+        const f = factorize(system.matrix.re, n);
+        if (!f.ok) return singular(system, f.column);
+        factor = f.factorization;
+        factors.set(key, factor);
+      }
     }
+    let residual: number;
     ({ x, residual } = solveWith(factor, system));
     maxResidual = Math.max(maxResidual, residual);
     if (!x.every(Number.isFinite)) {
-      return {
-        ok: false,
-        diagnostics: [
-          createDiagnostic(
-            'E_ZERO_DETERMINANT',
-            `The solution stopped being finite at t = ${time} s.`,
-            {
-              suggestion:
-                'Reduce the time step, or check the circuit for a source driving a resonance with no loss.',
-            },
-          ),
-        ],
-      };
+      return notFinite(
+        `The solution stopped being finite at t = ${at} s.`,
+        'Reduce the time step, or check the circuit for a source driving a resonance with no loss.',
+      );
     }
     const next = readSlots(slots, system, x);
-    const energy = storedEnergy(slots, next);
-    // For the trapezoidal rule the energy a part takes in a step is exactly h * mean(v) * mean(i).
-    let taken = 0;
-    for (const slot of slots) {
-      const before = state.get(slot.key)!;
-      const after = next.get(slot.key)!;
-      taken += h * ((before.v + after.v) / 2) * ((before.i + after.i) / 2);
-    }
+    const taken = energyTaken(method, dt, state, next, slots);
     flow += taken;
     magnitude += Math.abs(taken);
-    previousEnergy = energy;
     state = next;
+    return undefined;
+  };
+  /**
+   * True right after a restart. A run with sources starts as one: they switch on at t = 0, and the capacitor currents
+   * and inductor voltages found there need not be those of the smooth solution that follows. The trapezoidal
+   * rule would keep the difference for ever as a ringing at every step, on any part whose time constant is shorter
+   * than the step (a small capacitance behind a small resistance). Backward Euler for the first step removes it.
+   * A circuit without sources, such as an LC loop that starts charged, has nothing switching on, and keeps the
+   * trapezoidal rule's exact energy balance from the first step.
+   */
+  let fresh = circuit.elements.some((e) =>
+    ['dc_voltage', 'dc_current', 'ac_voltage', 'ac_current'].includes(e.type),
+  );
+  /**
+   * Advance from `from` to `at`. The first step after a restart is taken as a few backward Euler
+   * steps instead of a trapezoidal one. The trapezoidal rule does not damp: when the step is longer
+   * than a circuit's time constant it keeps the part of the solution that the jump has just made
+   * wrong, alternating in sign (ringing). Backward Euler damps it fully. The step is divided so that
+   * the loss of accuracy, which is first order, stays small.
+   */
+  const advance = (from: number, at: number, dt: number, side: WaveSide): Failure | undefined => {
+    if (!fresh) return advanceOnce(dt, at, side, 'tr');
+    fresh = false;
+    const sub = Number((dt / BACKWARD_EULER_PARTS).toPrecision(9));
+    for (let part = 1; part <= BACKWARD_EULER_PARTS; part += 1) {
+      const last = part === BACKWARD_EULER_PARTS;
+      const failure = advanceOnce(sub, last ? at : from + part * sub, last ? side : 'after', 'be');
+      if (failure !== undefined) return failure;
+    }
+    return undefined;
+  };
+  const restart = (at: number): Failure | undefined => {
+    const restarted = startAt(at, state, false);
+    if (!restarted.ok) return restarted;
+    ({ system, x, policy } = restarted);
+    maxResidual = Math.max(maxResidual, restarted.residual);
+    flow += restarted.taken;
+    magnitude += Math.abs(restarted.taken);
+    state = readSlots(slots, system, x);
+    restarts += 1;
+    fresh = true;
+    return undefined;
+  };
+
+  let time = 0;
+  let edge = 0;
+  for (let step = 1; step <= steps; step += 1) {
+    const target = step * h;
+    // Jumps strictly inside this step.
+    for (; edge < edges.length; edge += 1) {
+      const at = edges[edge]!;
+      if (at <= time + tolerance) continue;
+      if (at >= target - tolerance) break;
+      const dt = Number((at - time).toPrecision(9));
+      const failure = advance(time, at, dt, 'before') ?? restart(at);
+      if (failure !== undefined) return failure;
+      time = at;
+    }
+    const atEdge = edge < edges.length && Math.abs(edges[edge]! - target) <= tolerance;
+    const remaining = target - time;
+    const dt = Math.abs(remaining - h) <= tolerance ? h : Number(remaining.toPrecision(9));
+    const failure =
+      advance(time, target, dt, atEdge ? 'before' : 'after') ??
+      (atEdge ? restart(target) : undefined);
+    if (failure !== undefined) return failure;
+    if (atEdge) edge += 1;
+    time = target;
     onSample({ index: step, time, system, x, policy });
   }
   return {
     ok: true,
     maxResidual,
-    energy: { start: energyStart, end: previousEnergy, flow, magnitude },
+    restarts,
+    energy: { start: energyStart, end: storedEnergy(slots, state), flow, magnitude },
   };
 }
 
@@ -421,9 +592,11 @@ function initialConflict(
   system: LinearSystem,
   x: Float64Array,
   initial: ReadonlyMap<string, SlotValue>,
+  sourceScale: number,
 ): Diagnostic | undefined {
   const values = readSlots(slots, system, x);
-  let voltageScale = NOISE_FLOOR;
+  // A circuit whose sources are all at zero at t = 0 has no voltage to compare with, so the sources' own size is the scale.
+  let voltageScale = Math.max(NOISE_FLOOR, sourceScale);
   let currentScale = NOISE_FLOOR;
   for (let k = 0; k < x.length; k += 1) {
     if (system.unknowns[k]!.kind === 'node') voltageScale = Math.max(voltageScale, Math.abs(x[k]!));
@@ -565,11 +738,27 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
       ),
     ]);
   }
+  const h = stopTime / steps;
+  const jumps = jumpTimes(circuit, stopTime, h);
+  if (jumps.tooMany) {
+    return failed([
+      createDiagnostic(
+        'E_LIMIT_EXCEEDED',
+        `A source jumps more than ${MAX_TRANSIENT_EDGES} times in ${stopTime} s.`,
+        {
+          suggestion: 'Use a shorter stop time or a lower source frequency.',
+        },
+      ),
+    ]);
+  }
+  const edges = jumps.times;
+  // Each jump costs the arrival, the restart and the backward Euler steps after it.
+  const work = steps + (BACKWARD_EULER_PARTS + 2) * edges.length;
   const unknownCount =
     circuit.nodes.length - 1 + circuit.elements.reduce((sum, e) => sum + branchCount(e), 0);
   if (
-    steps * unknownCount > MAX_TRANSIENT_STORAGE ||
-    steps * unknownCount ** 2 > MAX_TRANSIENT_WORK
+    work * unknownCount > MAX_TRANSIENT_STORAGE ||
+    work * unknownCount ** 2 > MAX_TRANSIENT_WORK
   ) {
     return failed([
       createDiagnostic(
@@ -581,7 +770,6 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
       ),
     ]);
   }
-  const h = stopTime / steps;
   const slots = slotsOf(circuit);
 
   const start = initialValues(circuit, slots, options.initial);
@@ -589,7 +777,7 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
 
   // Run at twice the step first and keep its states, to compare against.
   const coarse: Float64Array[] = [];
-  const coarseRun = simulate(circuit, slots, start.values, 2 * h, steps / 2, (s) => {
+  const coarseRun = simulate(circuit, slots, start.values, 2 * h, steps / 2, edges, (s) => {
     coarse.push(s.x.slice());
   });
   if (!coarseRun.ok) return failed(coarseRun.diagnostics);
@@ -612,7 +800,7 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
   let voltagePeak = 0;
   let currentPeak = 0;
 
-  const run = simulate(circuit, slots, start.values, h, steps, (sample) => {
+  const run = simulate(circuit, slots, start.values, h, steps, edges, (sample) => {
     const { system, x, index } = sample;
     // Compare with the coarse run at the steps they share.
     if (index % 2 === 0) {
@@ -759,6 +947,7 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     initial: options.initial,
     time,
     sampleStride: stride,
+    restarts: run.restarts,
     nodeVoltages,
     elementVoltages,
     elementCurrents,
@@ -768,6 +957,28 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     diagnostics,
     engineVersion: ENGINE_VERSION,
   };
+}
+
+/** The times at which the sources of the circuit jump, in order, with duplicates (the same instant) merged. */
+function jumpTimes(
+  circuit: Circuit,
+  stopTime: number,
+  h: number,
+): { times: number[]; tooMany: boolean } {
+  const all: number[] = [];
+  for (const element of circuit.elements) {
+    if (element.type !== 'ac_voltage' && element.type !== 'ac_current') continue;
+    const edges = waveformEdges(waveformOf(element.params), stopTime, MAX_TRANSIENT_EDGES);
+    for (const t of edges) all.push(t);
+    if (all.length > MAX_TRANSIENT_EDGES) return { times: [], tooMany: true };
+  }
+  all.sort((a, b) => a - b);
+  const times: number[] = [];
+  for (const t of all) {
+    const last = times[times.length - 1];
+    if (last === undefined || t - last > h * 1e-6) times.push(t);
+  }
+  return { times, tooMany: false };
 }
 
 function branchCount(element: Element): number {

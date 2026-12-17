@@ -1,5 +1,5 @@
-import { PSU_SPEC, objectDef } from './catalogue.ts';
-import type { DmmMode } from './catalogue.ts';
+import { DMM_MODES, FGEN_SHAPES, PSU_SPEC, objectDef } from './catalogue.ts';
+import type { DmmMode, FgenShape } from './catalogue.ts';
 import type { PlacedInstrument } from './document.ts';
 
 /**
@@ -33,7 +33,12 @@ const range = (fullScale: number, step: number): Range => ({ fullScale, step });
 /** The stated accuracy of the multimeter, ±(percent of reading + counts), as a display limit (docs/virtual-lab/03 section 2.2). */
 export const DMM_ACCURACY = { percent: 0.5, counts: 2 } as const;
 
+/** The stated accuracy of the AC functions, and the band it is stated for (docs/virtual-lab/03 section 5). */
+export const DMM_ACCURACY_AC = { percent: 1, counts: 3, minHz: 40, maxHz: 1000 } as const;
+
 export const DMM_MODEL = {
+  /** The AC volts ranges. The meter reads the true RMS of the AC part, and its input is the same 10 megohm. */
+  acVoltageRanges: [range(4, 1e-3), range(40, 1e-2), range(400, 1e-1), range(600, 1)],
   voltageRanges: [
     range(0.4, 1e-4),
     range(4, 1e-3),
@@ -122,9 +127,7 @@ export function dmmPanel(instrument: PlacedInstrument): DmmPanel {
   const fuse = (key: string): 'ok' | 'blown' =>
     valueOf<string>(instrument, key, 'ok') === 'blown' ? 'blown' : 'ok';
   return {
-    mode: (['off', 'vdc', 'madc', 'adc', 'ohm', 'cont'] as const).includes(mode as DmmMode)
-      ? (mode as DmmMode)
-      : 'vdc',
+    mode: (DMM_MODES as readonly string[]).includes(mode) ? (mode as DmmMode) : 'vdc',
     range: chosen === 'auto' ? 'auto' : Number(chosen),
     fuseMa: fuse('fuseMa'),
     fuseA: fuse('fuseA'),
@@ -136,9 +139,13 @@ export function rangesOf(mode: DmmMode): readonly Range[] {
   switch (mode) {
     case 'vdc':
       return DMM_MODEL.voltageRanges;
+    case 'vac':
+      return DMM_MODEL.acVoltageRanges;
     case 'madc':
+    case 'maac':
       return DMM_MODEL.milliampRanges;
     case 'adc':
+    case 'aac':
       return DMM_MODEL.ampRanges;
     case 'ohm':
       return DMM_MODEL.ohmRanges;
@@ -188,4 +195,155 @@ export function formatReading(
     return { text: (shown / factor).toFixed(decimalsOf(step / factor)), unit: `${prefix}${unit}` };
   }
   return { text: shown.toFixed(decimalsOf(step)), unit };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Function generator and oscilloscope (docs/virtual-lab/03 sections 3 and 4)
+
+export const FGEN_MODEL = {
+  /** The output impedance, in series with the source. */
+  outputResistance: 50,
+  /** The most the amplitude and the offset can be, and the range of the frequency. */
+  maxAmplitude: 5,
+  maxOffset: 5,
+  minHz: 1,
+  maxHz: 5e6,
+} as const;
+
+export interface FgenPanel {
+  output: boolean;
+  shape: FgenShape;
+  frequency: number;
+  /** Peak, as set. With the load setting at 50 ohm the open-circuit peak is twice it. */
+  amplitude: number;
+  offset: number;
+  /** Percent of the cycle. */
+  duty: number;
+  load: 'highz' | '50ohm';
+}
+
+export function fgenPanel(instrument: PlacedInstrument): FgenPanel {
+  const shape = valueOf<string>(instrument, 'shape', 'sine');
+  const load = valueOf<string>(instrument, 'load', 'highz');
+  return {
+    output: valueOf(instrument, 'output', false),
+    shape: (FGEN_SHAPES as readonly string[]).includes(shape) ? (shape as FgenShape) : 'sine',
+    frequency: valueOf(instrument, 'frequency', 1000),
+    amplitude: valueOf(instrument, 'amplitude', 1),
+    offset: valueOf(instrument, 'offset', 0),
+    duty: valueOf(instrument, 'duty', 50),
+    load: load === '50ohm' ? '50ohm' : 'highz',
+  };
+}
+
+/**
+ * The source of the generator as the engine's AC source describes it. The amplitude is the peak of the open circuit,
+ * as on a real generator. The phase is chosen so that every shape but the sawtooth and the pulse starts at its offset,
+ * rising: the engine's sine is a cosine, so the sine and the triangle start a quarter cycle in, and the sawtooth
+ * half a cycle in.
+ */
+export function fgenSource(panel: FgenPanel): {
+  shape: FgenShape;
+  amplitude: number;
+  frequency: number;
+  phase: number;
+  dcOffset: number;
+  duty: number;
+} {
+  const phase = { sine: -90, triangle: -90, sawtooth: 180, square: 0, pulse: 0 }[panel.shape];
+  return {
+    shape: panel.shape,
+    amplitude: panel.amplitude * (panel.load === '50ohm' ? 2 : 1),
+    frequency: panel.frequency,
+    phase,
+    dcOffset: panel.offset,
+    duty: panel.duty,
+  };
+}
+
+/** The mean of the waveform: what a DC meter reads and what the DC solution of the bench uses. */
+export function fgenMean(panel: FgenPanel): number {
+  const { shape, amplitude, dcOffset, duty } = fgenSource(panel);
+  const d = duty / 100;
+  switch (shape) {
+    case 'square':
+      return dcOffset + amplitude * (2 * d - 1);
+    case 'pulse':
+      return dcOffset + amplitude * d;
+    default:
+      return dcOffset;
+  }
+}
+
+export const SCOPE_MODEL = {
+  horizontalDivisions: 10,
+  verticalDivisions: 8,
+  /** The samples across one division. The record is 1000 samples across the screen. */
+  samplesPerDivision: 100,
+  /** The input of a channel with a 1x probe, and with a 10x probe. */
+  probe1x: { resistance: 1e6, capacitance: 15e-12, factor: 1 },
+  probe10x: { resistance: 1e7, capacitance: 12e-12, factor: 10 },
+  /** The series capacitor of AC coupling: its corner is about 16 Hz into 1 megohm. */
+  couplingCapacitance: 1e-8,
+  /** The most steps the bench is solved in for the screen. A time base or a frequency that needs more is refused. */
+  maxSteps: 50_000,
+} as const;
+
+export type ScopeChannelKey = 'ch1' | 'ch2';
+
+export interface ScopeChannelPanel {
+  on: boolean;
+  /** Volts per division, as labelled: with a 10x probe it is the volts at the probe tip. */
+  scale: number;
+  /** Divisions the zero line is moved up. */
+  position: number;
+  coupling: 'dc' | 'ac' | 'gnd';
+  probe: '1x' | '10x';
+}
+
+export interface ScopePanel {
+  run: boolean;
+  channels: [ScopeChannelPanel, ScopeChannelPanel];
+  timeDiv: number;
+  /** Divisions the trigger point is moved to the right of the centre of the screen. */
+  hPosition: number;
+  trigSource: ScopeChannelKey;
+  trigSlope: 'rising' | 'falling';
+  trigLevel: number;
+  trigMode: 'auto' | 'normal' | 'single';
+  cursors: boolean;
+  cursorSource: ScopeChannelKey;
+  cursorA: number;
+  cursorB: number;
+}
+
+export function scopePanel(instrument: PlacedInstrument): ScopePanel {
+  const channel = (n: 1 | 2): ScopeChannelPanel => {
+    const coupling = valueOf<string>(instrument, `ch${n}Coupling`, 'dc');
+    return {
+      on: valueOf(instrument, `ch${n}On`, n === 1),
+      scale: valueOf(instrument, `ch${n}Scale`, 1),
+      position: valueOf(instrument, `ch${n}Position`, 0),
+      coupling: coupling === 'ac' || coupling === 'gnd' ? coupling : 'dc',
+      probe: valueOf<string>(instrument, `ch${n}Probe`, '1x') === '10x' ? '10x' : '1x',
+    };
+  };
+  const source = (key: string): ScopeChannelKey =>
+    valueOf<string>(instrument, key, 'ch1') === 'ch2' ? 'ch2' : 'ch1';
+  const slope = valueOf<string>(instrument, 'trigSlope', 'rising');
+  const mode = valueOf<string>(instrument, 'trigMode', 'auto');
+  return {
+    run: valueOf(instrument, 'run', true),
+    channels: [channel(1), channel(2)],
+    timeDiv: valueOf(instrument, 'timeDiv', 1e-3),
+    hPosition: valueOf(instrument, 'hPosition', 0),
+    trigSource: source('trigSource'),
+    trigSlope: slope === 'falling' ? 'falling' : 'rising',
+    trigLevel: valueOf(instrument, 'trigLevel', 0),
+    trigMode: mode === 'normal' || mode === 'single' ? mode : 'auto',
+    cursors: valueOf(instrument, 'cursors', false),
+    cursorSource: source('cursorSource'),
+    cursorA: valueOf(instrument, 'cursorA', 3),
+    cursorB: valueOf(instrument, 'cursorB', 7),
+  };
 }

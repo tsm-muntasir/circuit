@@ -4,7 +4,20 @@ import { objectDef } from './catalogue.ts';
 import { EARTH_VERTEX, jackVertex, terminalVertex } from './connectivity.ts';
 import type { NetResolution } from './connectivity.ts';
 import type { BenchDocument, PlacedInstrument, PlacedPart } from './document.ts';
-import { DMM_MODEL, PSU_MODEL, dmmPanel, ohmTestCurrent, psuPanel } from './instruments.ts';
+import {
+  DMM_MODEL,
+  FGEN_MODEL,
+  PSU_MODEL,
+  SCOPE_MODEL,
+  dmmPanel,
+  fgenMean,
+  fgenPanel,
+  fgenSource,
+  ohmTestCurrent,
+  psuPanel,
+  scopePanel,
+} from './instruments.ts';
+import type { ScopeChannelKey } from './instruments.ts';
 
 /**
  * The bench as a netlist (docs/virtual-lab/04 sections 4 and 5), and the solve of each island of it. Pure: a bench,
@@ -64,8 +77,41 @@ export interface PsuWiring {
   shorted: boolean;
 }
 
+/** What the function generator put in the netlist. */
+export interface GeneratorWiring {
+  out: string;
+  /** The chassis, which is the return of the output. */
+  earth: string;
+  /** Whether the output is on, so that the source is in the netlist. */
+  active: boolean;
+  source?: string;
+}
+
+/** One channel of an oscilloscope: where its probe is and what it loads. */
+export interface ScopeChannelWiring {
+  key: ScopeChannelKey;
+  /** The tip of the probe. */
+  tip: string;
+  /** Where the amplifier sees the signal: the tip, or the far side of the coupling capacitor. */
+  input: string;
+  /** Whether the channel is on, its tip is plugged in and it is not grounded: it is in the netlist. */
+  connected: boolean;
+  /** The tip is on something, whatever the coupling. */
+  tipPlugged: boolean;
+}
+
+export interface ScopeWiring {
+  /** The chassis the clips are on. */
+  earth: string;
+  /** Whether anything is on an earthed jack, which gives the clips something to return through. */
+  earthed: boolean;
+  channels: [ScopeChannelWiring, ScopeChannelWiring];
+}
+
 export interface Compiled {
   elements: SimElement[];
+  generators: Map<string, GeneratorWiring>;
+  scopes: Map<string, ScopeWiring>;
   /** The two terminals of each 9 V battery in the circuit, as nodes. */
   batteries: Map<string, { ref: string; plus: string; minus: string }>;
   meters: Map<string, MeterWiring>;
@@ -75,6 +121,11 @@ export interface Compiled {
 }
 
 export interface CompileOptions {
+  /**
+   * `dc` (the default) leaves capacitors out and gives the generator its mean value: the bench as a meter in a DC mode
+   * sees it. `dynamic` keeps the capacitors and the generator's waveform, for the time and phasor solves.
+   */
+  analysis?: 'dc' | 'dynamic';
   /** Leave out the shunt of these multimeters, to see what the points would be without them. */
   withoutShunt?: ReadonlySet<string>;
 }
@@ -218,9 +269,18 @@ export function compile(
       }
       case 'capacitor':
       case 'capacitor-electrolytic':
-        // A capacitor is an open circuit in DC, and the bench is solved at DC in this release, so it leaves no element.
-        // Leaving it out also keeps a lead that floats from making the solver refuse the whole circuit. The transient
-        // analysis (Phase 7) brings it back.
+        // A capacitor is an open circuit in DC, so the DC solve leaves it out. Leaving it out also keeps a lead that
+        // floats from making the solver refuse the whole circuit. The dynamic solves bring it back.
+        if (options.analysis === 'dynamic')
+          pair('A', 'B', {
+            id: part.ref,
+            type: 'capacitor',
+            nodes: {
+              A: node(part.type === 'capacitor' ? 'A' : '+'),
+              B: node(part.type === 'capacitor' ? 'B' : '-'),
+            },
+            params: { capacitance: number('capacitance', 1e-7) },
+          });
         break;
       case 'inductor':
         pair('A', 'B', {
@@ -280,14 +340,26 @@ export function compile(
 
   const supplies = new Map<string, PsuWiring>();
   const meters = new Map<string, MeterWiring>();
+  const generators = new Map<string, GeneratorWiring>();
+  const scopes = new Map<string, ScopeWiring>();
   for (const instrument of doc.instruments) {
     if (instrument.type === 'psu') compilePsu(instrument, nodeOf, state, elements, supplies);
+    if (instrument.type === 'fgen')
+      generators.set(
+        instrument.id,
+        compileFgen(instrument, nodeOf, options.analysis ?? 'dc', elements),
+      );
+    if (instrument.type === 'scope')
+      scopes.set(
+        instrument.id,
+        compileScope(instrument, nodeOf, plugged, options.analysis ?? 'dc', elements),
+      );
     if (instrument.type === 'dmm')
       meters.set(instrument.id, compileDmm(instrument, nodeOf, plugged, state, options, elements));
   }
 
   addTestSources(doc, state, elements, meters);
-  return { elements, batteries, meters, supplies, notModelled };
+  return { elements, generators, scopes, batteries, meters, supplies, notModelled };
 }
 
 function compilePsu(
@@ -341,6 +413,108 @@ function compilePsu(
   );
 }
 
+/**
+ * The generator: a source with 50 ohm in series, between the OUT jack and the chassis. Off, its output is open. In the DC
+ * solve the source is its mean, which is what a meter in a DC mode averages the waveform to.
+ */
+function compileFgen(
+  instrument: PlacedInstrument,
+  nodeOf: (vertex: string) => string,
+  analysis: 'dc' | 'dynamic',
+  elements: SimElement[],
+): GeneratorWiring {
+  const panel = fgenPanel(instrument);
+  const owner: Owner = { kind: 'instrument', id: instrument.id };
+  const out = nodeOf(jackVertex(instrument.id, 'OUT'));
+  const earth = nodeOf(EARTH_VERTEX);
+  const wiring: GeneratorWiring = { out, earth, active: panel.output };
+  if (!panel.output) return wiring;
+  const internal = `x:${instrument.ref}.int`;
+  wiring.source = `${instrument.ref}.V`;
+  elements.push(
+    {
+      element:
+        analysis === 'dynamic'
+          ? {
+              id: wiring.source,
+              type: 'ac_voltage',
+              nodes: { P: internal, N: earth },
+              params: { ...fgenSource(panel) },
+            }
+          : {
+              id: wiring.source,
+              type: 'dc_voltage',
+              nodes: { P: internal, N: earth },
+              params: { voltage: fgenMean(panel) },
+            },
+      owner,
+    },
+    resistor(`${instrument.ref}.Rout`, internal, out, FGEN_MODEL.outputResistance, owner),
+  );
+  return wiring;
+}
+
+/**
+ * The scope puts only its input across the circuit (docs/virtual-lab/03 section 4.3): from the tip, through the coupling,
+ * a resistance in parallel with a capacitance to the chassis. DC coupling is the tip itself, AC coupling puts a
+ * capacitor in series (and so loads nothing at DC), and with the channel grounded the tip is not connected to anything.
+ */
+function compileScope(
+  instrument: PlacedInstrument,
+  nodeOf: (vertex: string) => string,
+  plugged: (vertex: string) => boolean,
+  analysis: 'dc' | 'dynamic',
+  elements: SimElement[],
+): ScopeWiring {
+  const panel = scopePanel(instrument);
+  const owner: Owner = { kind: 'instrument', id: instrument.id };
+  const earth = nodeOf(EARTH_VERTEX);
+  const channels = panel.channels.map((channel, index): ScopeChannelWiring => {
+    const key: ScopeChannelKey = index === 0 ? 'ch1' : 'ch2';
+    const name = `CH${index + 1}`;
+    const tipVertex = jackVertex(instrument.id, name);
+    const tip = nodeOf(tipVertex);
+    const tipPlugged = plugged(tipVertex);
+    const connected = channel.on && tipPlugged && channel.coupling !== 'gnd';
+    let input = tip;
+    if (connected) {
+      const probe = channel.probe === '10x' ? SCOPE_MODEL.probe10x : SCOPE_MODEL.probe1x;
+      const id = `${instrument.ref}.${name}`;
+      if (channel.coupling === 'ac') {
+        input = `x:${id}.in`;
+        // At DC the series capacitor is open, so the DC solve has nothing to put in.
+        if (analysis === 'dynamic') {
+          elements.push({
+            element: {
+              id: `${id}.Cc`,
+              type: 'capacitor',
+              nodes: { A: tip, B: input },
+              params: { capacitance: SCOPE_MODEL.couplingCapacitance },
+            },
+            owner,
+          });
+        }
+      }
+      if (channel.coupling === 'dc' || analysis === 'dynamic') {
+        elements.push(resistor(`${id}.R`, input, earth, probe.resistance, owner));
+        if (analysis === 'dynamic') {
+          elements.push({
+            element: {
+              id: `${id}.C`,
+              type: 'capacitor',
+              nodes: { A: input, B: earth },
+              params: { capacitance: probe.capacitance },
+            },
+            owner,
+          });
+        }
+      }
+    }
+    return { key, tip, input, connected, tipPlugged };
+  }) as [ScopeChannelWiring, ScopeChannelWiring];
+  return { earth, earthed: plugged(EARTH_VERTEX), channels };
+}
+
 function compileDmm(
   instrument: PlacedInstrument,
   nodeOf: (vertex: string) => string,
@@ -385,7 +559,7 @@ function compileDmm(
   }
   if (panel.mode !== 'ohm' && panel.mode !== 'cont') {
     // The voltage input, always when measuring volts, and on a current function when the red plug is in the volts socket.
-    if (panel.mode === 'vdc' || wiring.plugged.vohm) {
+    if (panel.mode === 'vdc' || panel.mode === 'vac' || wiring.plugged.vohm) {
       const low =
         panel.mode === 'vdc' &&
         (panel.range === 'auto' ? (state.range.get(instrument.id) ?? 0) : panel.range) === 0;
@@ -562,10 +736,25 @@ function chooseReference(
   return { node: island.nodes[0]!, by: 'first' };
 }
 
-export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
-  const islands = splitIslands(compiled.elements.map((e) => e.element));
+/** An island as the engine takes it: node names that are the engine's own, the reference node as ground. */
+export interface IslandCircuit {
+  island: Island;
+  /** The node the voltages are measured from, and why it was chosen. */
+  reference: string;
+  referenceBy: IslandSolution['referenceBy'];
+  /** The bench's node names to the engine's. */
+  names: Map<string, string>;
+  circuit: Circuit;
+}
+
+/** The islands of a compiled bench, each as a circuit for the engine. */
+export function islandCircuits(
+  compiled: Compiled,
+  res: NetResolution,
+): { islands: IslandCircuit[]; islandOf: Map<string, number> } {
+  const split = splitIslands(compiled.elements.map((e) => e.element));
   const islandOf = new Map<string, number>();
-  const solutions = islands.map((island, index): IslandSolution => {
+  const islands = split.map((island, index): IslandCircuit => {
     for (const n of island.nodes) islandOf.set(n, index);
     const ref = chooseReference(island, compiled, res);
     const names = new Map<string, string>([[ref.node, GROUND_NODE]]);
@@ -582,7 +771,16 @@ export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
       sourceMap: {},
       nodeLabels: {},
     };
-    const result = solveDC(circuit);
+    return { island, reference: ref.node, referenceBy: ref.by, names, circuit };
+  });
+  return { islands, islandOf };
+}
+
+export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
+  const built = islandCircuits(compiled, res);
+  const solutions = built.islands.map((entry): IslandSolution => {
+    const { island, names } = entry;
+    const result = solveDC(entry.circuit);
     const voltage = new Map<string, number>();
     const elements = new Map<string, DCSolved['elements'][string]>();
     if (result.status === 'ok') {
@@ -591,14 +789,14 @@ export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
     }
     return {
       nodes: island.nodes,
-      reference: ref.node,
-      referenceBy: ref.by,
+      reference: entry.reference,
+      referenceBy: entry.referenceBy,
       result,
       voltage,
       elements,
     };
   });
-  return { islands: solutions, islandOf };
+  return { islands: solutions, islandOf: built.islandOf };
 }
 
 /** A solved island, or undefined for a node that is in none or whose island did not solve. */

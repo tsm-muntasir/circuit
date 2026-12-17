@@ -32,6 +32,8 @@ export interface Graph {
 }
 
 export interface GraphOptions {
+  /** Leave out the tie of the earthed jacks to the earth of the bench, to see what each is on by itself. */
+  withoutEarthTie?: boolean;
   /** Keep a lead and the strip it is in apart, for a bench whose contacts have a resistance. */
   separateLeads?: boolean;
 }
@@ -119,7 +121,8 @@ export function buildGraph(doc: BenchDocument, options: GraphOptions = {}): Grap
   for (const instrument of doc.instruments) {
     for (const jack of objectDef(instrument.type)?.terminals ?? []) {
       const vertex = jackVertex(instrument.id, jack.name);
-      if (jack.earth === true && vertices.has(vertex)) link(vertex, EARTH_VERTEX, 'earth');
+      if (jack.earth === true && vertices.has(vertex) && options.withoutEarthTie !== true)
+        link(vertex, EARTH_VERTEX, 'earth');
     }
   }
   return { vertices, edges, contacts };

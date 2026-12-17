@@ -110,7 +110,7 @@ export function randomBench(seed: number): BenchDocument {
       type: 'setParam',
       target: { kind: 'instrument', id },
       key: 'mode',
-      value: pick(['vdc', 'vdc', 'madc', 'adc', 'ohm', 'cont', 'off']),
+      value: pick(['vdc', 'vdc', 'vac', 'madc', 'maac', 'adc', 'aac', 'ohm', 'cont', 'off']),
     });
   }
 
@@ -243,7 +243,7 @@ describe('random benches', () => {
             Math.abs(o.volts - display.volts) <= 1e-6 * (1 + Math.abs(display.volts)),
             `seed ${seed}: ${id} volts`,
           );
-        } else {
+        } else if (display.kind === 'dmm') {
           const o = other as typeof display;
           assert.equal(o.state, display.state, `seed ${seed}: ${id} state`);
           assert.equal(o.text, display.text, `seed ${seed}: ${id} text`);

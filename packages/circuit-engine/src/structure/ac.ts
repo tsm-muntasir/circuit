@@ -4,6 +4,7 @@ import { DisjointSets } from '../compile/dsu.ts';
 import { createDiagnostic } from '../diagnostics/diagnostics.ts';
 import type { Diagnostic } from '../diagnostics/diagnostics.ts';
 import { COMPONENT_DEFS } from '../model/elements.ts';
+import { isSinusoidal } from '../model/waveform.ts';
 import { LINEAR_SUPPORTED_TYPES } from '../mna/linear.ts';
 
 type Pair = readonly [NodeId, NodeId];
@@ -219,4 +220,27 @@ export function checkAcStructure(circuit: Circuit): Diagnostic[] {
     );
   }
   return diagnostics;
+}
+
+/**
+ * A phasor describes a sine and nothing else. Refuse a source with another waveform, rather than read
+ * its amplitude as if it were a sine; the transient analysis solves those.
+ */
+export function checkSinusoidalSources(circuit: Circuit): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  for (const element of circuit.elements) {
+    if (element.type !== 'ac_voltage' && element.type !== 'ac_current') continue;
+    if (isSinusoidal(element.params)) continue;
+    out.push(
+      createDiagnostic(
+        'E_UNSUPPORTED_ELEMENT',
+        `${element.id} is a ${String(element.params['shape'])} wave, and a phasor analysis describes sine waves only.`,
+        {
+          elementIds: [element.id],
+          suggestion: 'Use the transient analysis, or set the waveform to sine.',
+        },
+      ),
+    );
+  }
+  return out;
 }
