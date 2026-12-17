@@ -128,16 +128,27 @@ test('an experiment is done in assessment mode: no hints or checks, then handed 
   await expect(page.getByText('It joins up as the reference says.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hand in' })).toHaveCount(0);
 
-  // The result, with its marks, its table of readings and the mistakes, passes axe in both themes.
+  // The result, with its marks, its table of readings and the mistakes, passes axe in both themes. Colours fade
+  // between themes, so axe is asked until the page has settled, and says what it found if it never does.
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    await page.waitForTimeout(400);
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze();
-    expect(
-      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' ')}`),
-    ).toEqual([]);
+    await expect
+      .poll(
+        async () => {
+          const results = await new AxeBuilder({ page })
+            .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+            .analyze();
+          return results.violations.map(
+            (v) =>
+              `${colorScheme} ${v.id}: ${v.nodes
+                .slice(0, 3)
+                .map((n) => `${n.target.join(' ')} ${n.any[0]?.message ?? ''}`)
+                .join(' | ')}`,
+          );
+        },
+        { timeout: 8000 },
+      )
+      .toEqual([]);
   }
 
   // The report is also a PDF.
