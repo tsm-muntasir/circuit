@@ -164,7 +164,9 @@ describe('the experiment beside the bench', () => {
       instrument: 'DMM1',
     });
     expect(
-      screen.getByRole('button', { name: 'Record: Voltage across R1 with the supply at 3 V' }),
+      screen.getByRole('button', {
+        name: 'Record again: Voltage across R1 with the supply at 3 V',
+      }),
     ).toHaveTextContent('Record again');
     expect(
       within(screen.getByRole('log', { name: 'Bench log' })).getByText(/Recorded .* V from DMM1\./),

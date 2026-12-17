@@ -138,7 +138,11 @@ export function ExperimentPanel() {
                 type="button"
                 className="btn btn-sm btn-outline-primary"
                 disabled={!item.read.ok || submission !== undefined}
-                aria-label={t('vlab.exp.recordLabel', { task: item.task.label })}
+                // The name of the button starts with the words on it, so that a person who speaks the name can find it.
+                aria-label={t(
+                  item.record === undefined ? 'vlab.exp.recordLabel' : 'vlab.exp.recordAgainLabel',
+                  { task: item.task.label },
+                )}
                 onClick={() => {
                   if (item.read.ok) edit({ type: 'record', observation: item.read.observation });
                 }}

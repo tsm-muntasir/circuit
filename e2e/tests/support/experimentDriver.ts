@@ -73,7 +73,11 @@ export async function playStep(
     }
     case 'record': {
       const task = experiment.tasks.find((t) => t.id === step.task)!;
-      const button = page.getByRole('button', { name: `Record: ${task.label}` });
+      // Its name starts with the words on it, "Record" and then "Record again", so it is found by either.
+      const escaped = task.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const button = page.getByRole('button', {
+        name: new RegExp(`^Record( again)?: ${escaped}$`),
+      });
       // The bench is calculated in a worker, so the button is enabled when the answer has come.
       await expect(button).toBeEnabled();
       await button.click();

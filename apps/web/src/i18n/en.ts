@@ -1016,6 +1016,7 @@ export const en = {
   'vlab.exp.record': 'Record',
   'vlab.exp.recordAgain': 'Record again',
   'vlab.exp.recordLabel': 'Record: {task}',
+  'vlab.exp.recordAgainLabel': 'Record again: {task}',
   'vlab.exp.outside': 'Outside the tolerance of the reading.',
   'vlab.exp.checks': 'Checks against the circuit',
   'vlab.exp.noFindings': 'The circuit joins up as the experiment says.',
