@@ -261,7 +261,7 @@ test('the generator is put into the scope and the meter, and what they show is m
   // The generator: 2 V peak, 1 kHz sine, output on.
   await page.getByRole('button', { name: 'Function generator', exact: true }).focus();
   await page.keyboard.press('Enter');
-  const amplitude = page.getByLabel(/^Amplitude/);
+  const amplitude = page.getByRole('textbox', { name: /^Amplitude \(peak\)/ });
   await amplitude.fill('2');
   await amplitude.press('Enter');
   await page.getByRole('button', { name: 'Output off' }).click();
