@@ -542,7 +542,7 @@ The experiment diagrams (`apps/web/src/features/virtual-lab/experiments/DiagramS
 - The accessibility work listed above, and a check with a screen reader.
 - Range checks of parameters in the API.
 
-## Phase 8D: digital electronics. Built in part, CI result below.
+## Phase 8D: digital electronics. Built in part, CI green on `ced1db8`. The first run failed on one web test that said the Digital group was not listed; it is listed now.
 
 The kernel of `04` section 10 is built, with eight parts and four experiments. The way it is built (in the settle loop of the DC solve, with memory in the settings of the part) is written at the end of `04` section 10.
 
@@ -556,6 +556,18 @@ The kernel of `04` section 10 is built, with eight parts and four experiments. T
 | Findings             | `lab-core` `simulate.ts`; web `ConnectionsPanel.tsx`                                     | `IC_NOT_POWERED` for logic parts too, `IC_SUPPLY_OUT_OF_RANGE`, `LOGIC_LEVEL_UNDEFINED`, `OUTPUT_CONTENTION`. The last three count as mistakes in assessment mode.                                                                                  |
 | Four experiments     | `lab-experiments` `nand-truth-table`, `half-adder`, `toggle-flip-flop`, `binary-counter` | The truth table of a NAND gate, a half adder from an XOR and an AND gate, a flip-flop that toggles on the rising edge of a switch, and a four-bit counter read at two counts by four meters. 14 experiments in all.                                 |
 | The part on the page | web `PartArt.tsx`, `names.ts`                                                            | The part number is printed on the chip.                                                                                                                                                                                                             |
+
+### Tests, at this commit (CI, `ced1db8`)
+
+| Package           | Tests                                                                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `circuit-engine`  | 534 (unchanged)                                                                                                                                                        |
+| `lab-core`        | 369 (45 new: `logic.test.ts` 25, `digital.test.ts` 20)                                                                                                                 |
+| `lab-experiments` | 122 (24 new, the four experiments in the contract and results tests)                                                                                                   |
+| `schemas`         | 75                                                                                                                                                                     |
+| `api`             | 324 (unchanged)                                                                                                                                                        |
+| `web`             | 544 (unchanged)                                                                                                                                                        |
+| browser           | 242 passed on Chromium, Firefox and WebKit, with mobile (the four experiments are played through the page); 1 flaky, the password-reset journey, which passed on retry |
 
 ### Where the expected value comes from
 
