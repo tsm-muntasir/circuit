@@ -541,3 +541,41 @@ The experiment diagrams (`apps/web/src/features/virtual-lab/experiments/DiagramS
 - A performance test of dragging, in a browser.
 - The accessibility work listed above, and a check with a screen reader.
 - Range checks of parameters in the API.
+
+## Phase 8D: digital electronics. Built in part, CI result below.
+
+The kernel of `04` section 10 is built, with eight parts and four experiments. The way it is built (in the settle loop of the DC solve, with memory in the settings of the part) is written at the end of `04` section 10.
+
+### What was built
+
+| Part                 | Where                                                                                    | What it does                                                                                                                                                                                                                                        |
+| -------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The kernel           | `lab-core` `logic.ts`                                                                    | Three-valued levels, the thresholds and output levels of the 74LS family, the supply modes, the truth tables of 7400, 7402, 7404, 7408, 7432, 7486, the 7474 dual D flip-flop with clear and preset, and the 7493 four-bit counter with its resets. |
+| On the bench         | `lab-core` `netlist.ts`, `simulate.ts`, `catalogue.ts`                                   | The 14-pin IC takes a `device`. Its pins read the circuit, its outputs are sources in it, and its supply current is drawn from the supply. Settled gate by gate; a latch settles and a ring of inverters reports that it does not.                  |
+| Memory               | `lab-core` `simulate.ts` (`withLogic`); web `benchStore.ts`                              | What a flip-flop or counter holds is written into the part as each solution arrives, and is saved with the bench.                                                                                                                                   |
+| Findings             | `lab-core` `simulate.ts`; web `ConnectionsPanel.tsx`                                     | `IC_NOT_POWERED` for logic parts too, `IC_SUPPLY_OUT_OF_RANGE`, `LOGIC_LEVEL_UNDEFINED`, `OUTPUT_CONTENTION`. The last three count as mistakes in assessment mode.                                                                                  |
+| Four experiments     | `lab-experiments` `nand-truth-table`, `half-adder`, `toggle-flip-flop`, `binary-counter` | The truth table of a NAND gate, a half adder from an XOR and an AND gate, a flip-flop that toggles on the rising edge of a switch, and a four-bit counter read at two counts by four meters. 14 experiments in all.                                 |
+| The part on the page | web `PartArt.tsx`, `names.ts`                                                            | The part number is printed on the chip.                                                                                                                                                                                                             |
+
+### Where the expected value comes from
+
+The framework solves an expected reading from an analog diagram. For a digital experiment the diagram is the output of the part as a circuit (a source of the level's voltage, 100 Ω, the 10 MΩ of the meter), and the voltage of each task is written in the task from the truth table: 3.4 V for a 1 and 0.25 V for a 0. The contract test then runs the scripted solution on the bench, with the real kernel, and compares each reading with that. A wrong truth table in the kernel, or a flip-flop that does not count an edge, fails the contract test. What it does not check is that 3.4 V and 0.25 V are the right levels: they are the figures of a 74LS part and are the same constants in `logic.ts`.
+
+### Tests
+
+`logic.test.ts` has the truth tables, the edges, the clear and preset, and the counter. `digital.test.ts` has them on the bench: every row of a NAND gate read as a voltage, an input left alone, an LED driven from a low and from a high output, a chain of two and of eighteen inverters, a latch set, reset and holding, a ring that does not settle, two outputs in contention, supplies of 0 V, 3.5 V and 9 V, an input pulled down through 4.7 kΩ and through 330 Ω, a flip-flop that toggles on rising edges only and not at power-up, a counter that goes 0 to 15 and round, and the same bench again when solved again. The four experiments pass the contract test, with the readings of each within tolerance of the table.
+
+### Where this differs from the specification, and why
+
+1. **No propagation delay and no clock from the generator.** The bench is solved as a DC circuit, so a gate answers at once, and a clock has to be a switch. An experiment that shows the delay of a gate on the scope, or counts a generator's pulses, is not possible.
+2. **Memory is in the settings of the part.** Two numbers, `state` and `clock`, which a student can see and change in the properties of the IC. A student who sets them is presetting the part, which is allowed.
+3. **A 74LS input is a 10 kΩ pull-up.** An input left alone reads high, which is what a 74LS input does. The voltage it floats to on a real part is about 1.4 V, not the supply.
+4. **Power-up state is zero.** A real flip-flop powers up in a state that cannot be known.
+5. **A part's damage is not modelled.** A supply of 9 V gives `IC_SUPPLY_OUT_OF_RANGE` and an undefined output, and the part does not fail.
+6. **The first solution, before any instrument changed the circuit, has the gates undriven.** The check for an ammeter across a source reads that first solution, so a bench of logic with an ammeter across a gate output may be judged by it. Not tried.
+
+### Known limits
+
+- Eight parts of the 74 series: no shift registers, decoders, multiplexers, seven-segment display, 555 or logic probe.
+- A chain of gates deeper than about 55 does not settle in the 60 passes of the loop.
+- None of the new interface was looked at in a browser by me. The page-driven test of each experiment has to play a pulse (a switch closed and opened) with a pause between the two so that the bench is solved between them. A person cannot close and open a switch inside the 30 ms the bench waits before it solves, but a script can, and the test pauses for that reason.

@@ -16,3 +16,4 @@ export * from './scope.ts';
 export * from './semiconductors.ts';
 export * from './opamp.ts';
 export * from './ratings.ts';
+export * from './logic.ts';

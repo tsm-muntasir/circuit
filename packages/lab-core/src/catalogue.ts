@@ -1,4 +1,5 @@
 import { PITCH } from './geometry.ts';
+import { LOGIC_DEVICE_NAMES } from './logic.ts';
 import type { Point, Size } from './geometry.ts';
 
 /**
@@ -295,7 +296,17 @@ const DEFS: readonly ObjectDef[] = [
     refPrefix: 'U',
     size: { w: 18, h: 8.8 },
     terminals: dip(14),
-    params: [{ key: 'device', kind: 'choice', default: 'generic', choices: ['generic'] }],
+    params: [
+      {
+        key: 'device',
+        kind: 'choice',
+        default: 'generic',
+        choices: ['generic', ...LOGIC_DEVICE_NAMES],
+      },
+      // What a flip-flop or a counter remembers, kept here so that it is saved with the bench (logic.ts).
+      { key: 'state', kind: 'number', unit: '', default: 0, min: 0, max: 15 },
+      { key: 'clock', kind: 'number', unit: '', default: 0, min: 0, max: 31 },
+    ],
     modelPhase: 8,
     seatable: true,
   },

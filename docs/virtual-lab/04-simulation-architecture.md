@@ -260,7 +260,7 @@ The last two are **reference comparison** rules. They compare the student's nets
 
 A finding is: `{ code, severity, objects[], explanation, evidence (numbers), fix, hint?, phase }`. Explanation and fix text come from the i18n catalogue with the evidence as parameters, so wording is reviewable and translatable, and never generated.
 
-## 10. Digital electronics (designed, built after the analog phases)
+## 10. Digital electronics (designed; built as Phase 8D, see the end of this section)
 
 Combinational and sequential logic need a different simulator. The design:
 
@@ -270,6 +270,15 @@ Combinational and sequential logic need a different simulator. The design:
 - **Verification.** The digital part has its own invariants: no output is driven by two active outputs without a contention finding, and every part is checked against its truth table in tests.
 
 This is why the digital experiments are scheduled after Phase 8 and are not part of the first accepted release.
+
+**As built (Phase 8D).** The design above is followed in what it says about pins, supply and levels. It differs in how time and memory are done, because the bench is solved as a DC circuit and not stepped.
+
+- _Kernel._ `packages/lab-core/src/logic.ts` is the logic apart from the circuit: three-valued levels (`0`, `1`, `X`), the truth tables of the gates, the flip-flop and the counter, and the supply modes. It knows nothing of nets.
+- _Coupling._ In the netlist (`netlist.ts`) an IC contributes a resistance across its supply pins for its supply current, a 10 kΩ resistor from each input to the supply (an input left alone reads high, as a 74LS input does, and an input pulled down through more than about 2 kΩ is not a low), and for each output a voltage source and a resistance: 1.6 V below the supply through 100 Ω when high, 0.25 V through 12 Ω when low, 1.5 V through 500 Ω when undefined, and nothing with no supply. An input reads low below 0.8 V and high above 2.0 V, against the ground pin of the IC; between the two it is `X`.
+- _Settling._ The logic is the first step of the settle loop (`settleLogic` in `simulate.ts`). Each pass reads the levels from the last solution, gives each output what its part says, and solves again. A chain of gates settles one gate deeper on each pass, so a chain can be about 55 gates deep before the 60 passes of the loop are used. Outputs that should change change together. When a state comes round again (two cross-coupled gates set at the same moment, a ring of inverters) outputs are changed one at a time, in the order of the references, which settles a latch to one of its two states, the same each time, and leaves a ring with no rest, which the bench reports as not settled.
+- _Memory and edges._ A flip-flop or a counter remembers in two numbers in the settings of the part (`state`, `clock`), so it is saved with the bench and the next solution starts from it. When every output is at rest the clock inputs are read, all against the same solution, and compared with the level each had last time: the 7474 takes its data on a rising edge, the 7493 counts on a falling one. The numbers are written into the bench as each solution arrives (`withLogic`, like a blown fuse), and the next solution then finds nothing more to write. A part that has not been looked at since it was powered takes the clock levels as they are, so that the supply coming on is not an edge.
+- _Findings._ `IC_NOT_POWERED` (under 2.5 V across the supply pins), `IC_SUPPLY_OUT_OF_RANGE` (outside 4.5 V to 5.5 V; the part's outputs are then undefined), `LOGIC_LEVEL_UNDEFINED` (an input between 0.8 V and 2.0 V) and `OUTPUT_CONTENTION` (two outputs joined that drive different levels).
+- _Not built._ Propagation delay, set-up and hold times, and so a clock from the function generator in a time solve: in a scope or an AC solve a logic output is held at the level the bench settled to. The state a real part powers up in (here, zero). Damage to a logic part from too high a supply. Combinational 74-series parts beyond the eight above, shift registers, decoders, a seven-segment display, the 555 and a logic probe.
 
 ## 11. Execution
 

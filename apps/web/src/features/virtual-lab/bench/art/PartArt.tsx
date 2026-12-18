@@ -243,7 +243,7 @@ function Transistor() {
   );
 }
 
-function Dip({ type }: { type: string }) {
+function Dip({ type, device }: { type: string; device: string }) {
   const def = objectDef(type)!;
   return (
     <g>
@@ -262,6 +262,12 @@ function Dip({ type }: { type: string }) {
         fill="#555"
       />
       <circle cx={-def.size.w / 2 + 1.5} cy={2} r={0.4} fill="#777" />
+      {device !== 'generic' && (
+        // What is printed on the package: the part number, as it is written on the chip.
+        <text x={1} y={0.7} fontSize={2} textAnchor="middle" fill="#ddd">
+          {device}
+        </text>
+      )}
       {def.terminals.map((t) => (
         <rect
           key={t.name}
@@ -377,7 +383,7 @@ function PartArtBase({
       return <Transistor />;
     case 'ic-dip8':
     case 'ic-dip14':
-      return <Dip type={type} />;
+      return <Dip type={type} device={String(params['device'] ?? 'generic')} />;
     case 'switch':
       return <Switch />;
     case 'push-button':

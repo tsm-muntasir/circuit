@@ -17,6 +17,9 @@ export const MISTAKE_NAME: Record<string, MessageKey> = {
   PART_FAILED: 'vlab.mistake.PART_FAILED',
   LED_REVERSED: 'vlab.mistake.LED_REVERSED',
   IC_NOT_POWERED: 'vlab.mistake.IC_NOT_POWERED',
+  IC_SUPPLY_OUT_OF_RANGE: 'vlab.mistake.IC_SUPPLY_OUT_OF_RANGE',
+  LOGIC_LEVEL_UNDEFINED: 'vlab.mistake.LOGIC_LEVEL_UNDEFINED',
+  OUTPUT_CONTENTION: 'vlab.mistake.OUTPUT_CONTENTION',
   SCOPE_GROUND_LOOP: 'vlab.mistake.SCOPE_GROUND_LOOP',
 };
 

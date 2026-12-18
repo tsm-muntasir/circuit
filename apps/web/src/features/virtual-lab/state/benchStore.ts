@@ -19,6 +19,7 @@ import {
   seatLabel,
   undo,
   withDamage,
+  withLogic,
   withMistakes,
   zoomAround,
 } from '@eee/lab-core';
@@ -443,8 +444,12 @@ function adopt(key: string, solution: BenchSolution, by?: 'worker' | 'page'): vo
         );
   };
   // In assessment mode the mistakes the bench shows are noted in it as it is solved, once each.
+  // What flip-flops and counters remember is written into them in the same way, so that it is saved and solved from.
   const damaged = withMistakes(
-    withDamage(doc, solution.damage, solution.trips, solution.partDamage),
+    withLogic(
+      withDamage(doc, solution.damage, solution.trips, solution.partDamage),
+      solution.logic,
+    ),
     solution.findings,
   );
   if (damaged === doc) {

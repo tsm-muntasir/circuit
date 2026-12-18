@@ -1254,6 +1254,24 @@ export const en = {
   'vlab.mistake.IC_NOT_POWERED': 'An IC with no supply',
   'vlab.mistake.SCOPE_GROUND_LOOP': 'Scope clips on two points',
   'vlab.report.pdf': 'Download PDF',
+
+  // Virtual Lab: logic parts
+  'vlab.param.state': 'Stored state',
+  'vlab.param.clock': 'Clock memory',
+  'vlab.finding.icSupplyOutOfRange':
+    '{ref} has {volts} between its supply pins. A 74LS part works from 4.5 V to 5.5 V. Outside that its outputs are undefined, and above 7 V it can be damaged.',
+  'vlab.finding.icSupplyOutOfRange.fix': 'Set the supply to 5 V.',
+  'vlab.finding.logicLevelUndefined':
+    'Pin {pin} of {ref} is at {volts}. That is neither a low (below 0.8 V) nor a high (above 2 V), so the part cannot tell which it is.',
+  'vlab.finding.logicLevelUndefined.fix':
+    'Drive the pin firmly: to ground through no more than a few hundred ohms, or to the supply. An input left alone reads high.',
+  'vlab.finding.outputContention':
+    'The outputs of {refs} drive one point to different levels, so current passes between them and the voltage there is neither.',
+  'vlab.finding.outputContention.fix':
+    'Take one of the outputs off that point. Outputs are joined to inputs, never to each other.',
+  'vlab.mistake.IC_SUPPLY_OUT_OF_RANGE': 'An IC on a supply outside its range',
+  'vlab.mistake.LOGIC_LEVEL_UNDEFINED': 'A logic input at an undefined level',
+  'vlab.mistake.OUTPUT_CONTENTION': 'Two logic outputs joined together',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

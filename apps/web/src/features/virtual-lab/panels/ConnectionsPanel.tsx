@@ -42,6 +42,9 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   SHORT_CIRCUIT: 'vlab.finding.short',
   LED_REVERSED: 'vlab.finding.ledReversed',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered',
+  IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange',
+  LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined',
+  OUTPUT_CONTENTION: 'vlab.finding.outputContention',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded',
   PART_FAILED: 'vlab.finding.partFailed',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop',
@@ -68,6 +71,9 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   SHORT_CIRCUIT: 'vlab.finding.short.fix',
   LED_REVERSED: 'vlab.finding.ledReversed.fix',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered.fix',
+  IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange.fix',
+  LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined.fix',
+  OUTPUT_CONTENTION: 'vlab.finding.outputContention.fix',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded.fix',
   PART_FAILED: 'vlab.finding.partFailed.fix',
   SCOPE_GROUND_LOOP: 'vlab.finding.scopeGroundLoop.fix',
@@ -128,6 +134,8 @@ export function describeFinding(
       break;
     case 'LED_REVERSED':
     case 'IC_NOT_POWERED':
+    case 'IC_SUPPLY_OUT_OF_RANGE':
+    case 'LOGIC_LEVEL_UNDEFINED':
       p['volts'] = amount(p['volts'], 'V');
       break;
     case 'RATING_EXCEEDED': {

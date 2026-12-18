@@ -51,7 +51,9 @@ export function check(ctx: Context, c: Check): boolean {
       return part !== undefined && (c.on !== 'board' || part.seating !== undefined);
     }
     case 'partValue': {
-      const value = doc.parts.find((p) => p.ref === c.ref)?.params[c.key];
+      const held = doc.parts.find((p) => p.ref === c.ref)?.params[c.key];
+      // A setting that is on or off is 1 or 0, so that a switch that is closed is asked for as `within: [1, 1]`.
+      const value = typeof held === 'boolean' ? Number(held) : held;
       return typeof value === 'number' && value >= c.within[0] && value <= c.within[1];
     }
     case 'instrumentPlaced':

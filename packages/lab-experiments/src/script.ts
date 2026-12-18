@@ -1,4 +1,4 @@
-import { applyEdit, createBench, parseSeatLabel } from '@eee/lab-core';
+import { applyEdit, createBench, parseSeatLabel, simulate, withLogic } from '@eee/lab-core';
 import type { BenchDocument, Edit, Seat } from '@eee/lab-core';
 import { contextOf } from './checks.ts';
 import { readTask } from './progress.ts';
@@ -34,11 +34,29 @@ function targetOf(doc: BenchDocument, ref: string) {
 
 const sameSeat = (a: Seat, b: Seat): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * A step, and then what the memories of the bench hold after it. The page writes them into the bench as each solution
+ * arrives, so a flip-flop has counted the edge that a step made by the time the next step is taken. A bench with no logic
+ * on it is not solved here. This solves, so it is for the tests and for a bench that is not on a page: the page starts an
+ * experiment with `startBench`, which does not.
+ */
 export function applyStep(
   experiment: Experiment,
   doc: BenchDocument,
   step: SolutionStep,
 ): BenchDocument {
+  const next = applyRaw(experiment, doc, step);
+  if (!next.parts.some((p) => p.type === 'ic-dip14')) return next;
+  let settled = next;
+  for (let i = 0; i < 4; i += 1) {
+    const written = withLogic(settled, simulate(settled).logic);
+    if (written === settled) break;
+    settled = written;
+  }
+  return settled;
+}
+
+function applyRaw(experiment: Experiment, doc: BenchDocument, step: SolutionStep): BenchDocument {
   try {
     switch (step.do) {
       case 'part': {
@@ -164,5 +182,7 @@ export function startBench(
 ): BenchDocument {
   let doc = createBench(id, experiment.title, now, seed);
   doc = run(doc, { type: 'setExperiment', slug: experiment.slug });
-  return applySteps(experiment, doc, experiment.start);
+  // The table is only set out: nothing is seated or switched on, so there is nothing to solve, and the page's main thread
+  // does not solve.
+  return experiment.start.reduce((next, step) => applyRaw(experiment, next, step), doc);
 }

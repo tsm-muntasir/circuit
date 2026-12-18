@@ -59,6 +59,8 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   colour: 'vlab.param.colour',
   model: 'vlab.param.model',
   device: 'vlab.param.device',
+  state: 'vlab.param.state',
+  clock: 'vlab.param.clock',
   closed: 'vlab.param.closed',
   breakdownVoltage: 'vlab.param.breakdownVoltage',
   damaged: 'vlab.param.damaged',

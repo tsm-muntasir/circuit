@@ -158,7 +158,7 @@ Default: ideal contacts (zero resistance). A bench setting, off by default, adds
 | LM741, LM358           | Macro-model: differential input resistance, finite open-loop gain, a dominant pole (gain-bandwidth), output resistance, rail clamps from supply minus saturation margin. No offset, slew rate or bias current in v1, and the datasheet figures actually modelled are shown on the part.   |
 | 555 timer              | Behavioural: two comparators at 1/3 and 2/3 of Vcc, an SR latch, output stage with source and sink resistance, discharge transistor. State is updated once per time step, so the step is limited to a fraction of the shortest expected interval and the simulator refuses a larger step. |
 | 7805, 7812             | Three-terminal regulator: reference, pass element with dropout voltage, current limit. Line and load regulation as parameters. No thermal model.                                                                                                                                          |
-| Logic gates, 74-series | Digital kernel (Phase 9 of the plan, see `04` section 10)                                                                                                                                                                                                                                 |
+| Logic gates, 74-series | **Built (Phase 8D).** 7400, 7402, 7404, 7408, 7432, 7486, 7474 and 7493 on the 14-pin IC, by the digital kernel in `lab-core` `logic.ts` (`04` section 10). 74LS levels and supply, no propagation delay.                                                                                 |
 
 ### 5.5 Electromechanical
 

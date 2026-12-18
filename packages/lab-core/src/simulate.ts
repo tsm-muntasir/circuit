@@ -21,8 +21,19 @@ import {
   roundToStep,
 } from './instruments.ts';
 import type { Range } from './instruments.ts';
+import {
+  LOGIC_DEVICES,
+  VCC_ABSOLUTE,
+  clocked,
+  drivesOfMemory,
+  evaluate,
+  memoryEqual,
+  powerMode,
+  readLevel,
+} from './logic.ts';
+import type { Level, Levels, LogicDevice } from './logic.ts';
 import { compile, fuseKey, isModelled, islandFor, solveCompiled } from './netlist.ts';
-import type { Compiled, MeterWiring, SimState, Solved } from './netlist.ts';
+import type { Compiled, LogicRun, MeterWiring, SimState, Solved } from './netlist.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
 import { scopeDisplays } from './scopeSolve.ts';
 import type { ScopeDisplay } from './scope.ts';
@@ -49,6 +60,9 @@ export type SimFindingCode =
   | 'RATING_EXCEEDED'
   | 'LED_REVERSED'
   | 'IC_NOT_POWERED'
+  | 'IC_SUPPLY_OUT_OF_RANGE'
+  | 'LOGIC_LEVEL_UNDEFINED'
+  | 'OUTPUT_CONTENTION'
   | 'PART_FAILED'
   | 'SCOPE_GROUND_LOOP'
   | 'SCOPE_NO_GROUND'
@@ -186,6 +200,8 @@ export interface BenchSolution {
   references: Record<string, 'earth' | 'supply' | 'first'>;
   /** The current through each LED that is in the circuit, in amperes into its anode, by part. The drawing's brightness is read from it. */
   leds: Record<string, number>;
+  /** What each flip-flop and counter on the bench remembers, by part id: the numbers that `withLogic` writes into the part. */
+  logic: Record<string, { state: number; clock: number }>;
 }
 
 export const MAX_PASSES = 60;
@@ -208,7 +224,11 @@ interface Settling {
     limiting: Set<string>;
     tripped: Set<string>;
     range: Map<string, number>;
+    logic: Map<string, LogicRun>;
   };
+  /** The states the logic has been in while settling, to see that it has come round to one again, and whether it is now changed one output at a time. */
+  seen: Set<string>;
+  oneAtATime: boolean;
   /** Supplies that sit on the edge between the two modes, held in constant-voltage mode. */
   held: Set<string>;
   damage: DamageEvent[];
@@ -236,7 +256,193 @@ function neededRange(ranges: readonly Range[], value: number): number {
   return autoRange(ranges, value) ?? ranges.length - 1;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Logic
+
+const numberOr = (v: unknown, fallback: number, max: number): number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : fallback;
+
+/** What each logic part on the bench starts from: its memory as saved, and what that memory shows. A gate drives nothing yet. */
+function initialLogic(doc: BenchDocument): Map<string, LogicRun> {
+  const out = new Map<string, LogicRun>();
+  for (const part of doc.parts) {
+    if (part.type !== 'ic-dip14') continue;
+    const device = LOGIC_DEVICES[String(part.params['device'])];
+    if (device === undefined) continue;
+    const memory = {
+      state: numberOr(part.params['state'], 0, 15),
+      clock: numberOr(part.params['clock'], 0, 31),
+    };
+    out.set(part.id, { drives: drivesOfMemory(device, memory), ...memory, mode: 'ok' });
+  }
+  return out;
+}
+
+interface LogicRead {
+  partId: string;
+  ref: string;
+  device: LogicDevice;
+  levels: Levels;
+  volts: Record<string, number>;
+  supply: number;
+}
+
+/**
+ * What is wrong with the logic parts of a bench: a part with no supply, or with one outside what it works on, an input at a
+ * voltage that is neither a low nor a high, and two outputs that drive one conductor to different levels.
+ */
+function logicFindings(compiled: Compiled, solved: Solved, state: SimState): SimFinding[] {
+  const out: SimFinding[] = [];
+  const driven = new Map<string, { level: 'H' | 'L'; partId: string }[]>();
+  for (const r of readLogic(compiled, solved)) {
+    const run = state.logic.get(r.partId);
+    const wiring = compiled.logic.get(r.partId);
+    if (run === undefined || wiring === undefined) continue;
+    const objects: ObjectRef[] = [{ kind: 'part', id: r.partId }];
+    if (run.mode === 'off') {
+      out.push({
+        code: 'IC_NOT_POWERED',
+        severity: 'warning',
+        objects,
+        params: { ref: r.ref, volts: r.supply },
+      });
+      continue;
+    }
+    if (run.mode === 'range' || r.supply > VCC_ABSOLUTE) {
+      out.push({
+        code: 'IC_SUPPLY_OUT_OF_RANGE',
+        severity: 'warning',
+        objects,
+        params: { ref: r.ref, volts: r.supply, over: r.supply > VCC_ABSOLUTE ? 1 : 0 },
+      });
+    }
+    for (const pin of r.device.inputs) {
+      if (r.levels[pin] === 'X' && r.volts[pin] !== undefined) {
+        out.push({
+          code: 'LOGIC_LEVEL_UNDEFINED',
+          severity: 'warning',
+          objects,
+          params: { ref: r.ref, pin, volts: r.volts[pin]! },
+        });
+      }
+    }
+    for (const pin of r.device.outputs) {
+      const drive = run.drives[pin];
+      const node = wiring.nodes[pin];
+      if (node === undefined || (drive !== 'H' && drive !== 'L')) continue;
+      driven.set(node, [...(driven.get(node) ?? []), { level: drive, partId: r.partId }]);
+    }
+  }
+  for (const group of driven.values()) {
+    if (!group.some((g) => g.level === 'H') || !group.some((g) => g.level === 'L')) continue;
+    const ids = [...new Set(group.map((g) => g.partId))];
+    out.push({
+      code: 'OUTPUT_CONTENTION',
+      severity: 'warning',
+      objects: ids.map((id) => ({ kind: 'part' as const, id })),
+      params: { refs: ids.map((id) => compiled.logic.get(id)?.ref ?? id).join(', ') },
+    });
+  }
+  return out;
+}
+
+/** The voltage of each input pin against the ground pin of the part, read as a level, and the supply across the part. */
+function readLogic(compiled: Compiled, solved: Solved): LogicRead[] {
+  return [...compiled.logic.values()]
+    .sort((a, b) => naturalOrder(a.ref, b.ref))
+    .map((wiring) => {
+      const device = LOGIC_DEVICES[wiring.device]!;
+      const gnd = wiring.nodes[device.gnd]!;
+      const levels: Record<string, Level> = {};
+      const volts: Record<string, number> = {};
+      for (const pin of device.inputs) {
+        const v = between(solved, wiring.nodes[pin]!, gnd);
+        if (v !== undefined) volts[pin] = v;
+        levels[pin] = v === undefined ? 'X' : readLevel(v);
+      }
+      return {
+        partId: wiring.partId,
+        ref: wiring.ref,
+        device,
+        levels,
+        volts,
+        supply: between(solved, wiring.nodes[device.vcc]!, gnd) ?? 0,
+      };
+    });
+}
+
+const naturalOrder = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
+
+const sameRun = (a: LogicRun, b: LogicRun): boolean =>
+  a.mode === b.mode &&
+  a.state === b.state &&
+  a.clock === b.clock &&
+  Object.keys(b.drives).every((pin) => a.drives[pin] === b.drives[pin]);
+
+const logicKey = (logic: ReadonlyMap<string, LogicRun>): string =>
+  JSON.stringify([...logic.entries()].sort(([a], [b]) => a.localeCompare(b)));
+
+/**
+ * 0. The logic parts. What each output drives follows from the levels its part reads, and each level is read from the
+ *    circuit the outputs were last given, so a chain of gates settles one gate further on each pass. Outputs that
+ *    should change change together; a state that comes round again (a latch that two gates set at the same moment,
+ *    a ring of inverters) is then changed one output at a time, in the order of the references, which settles a latch and
+ *    leaves a ring with no rest, which is told as the bench not settling. Only when every output is at rest are the clock
+ *    inputs looked at, all of them against the same solution, so that a counter that clocks another counts once.
+ */
+function settleLogic(compiled: Compiled, solved: Solved, s: Settling): boolean {
+  const reads = readLogic(compiled, solved);
+  if (reads.length === 0) return false;
+  const changes: [string, LogicRun][] = [];
+  for (const r of reads) {
+    const run = s.state.logic.get(r.partId);
+    if (run === undefined) continue;
+    const mode = powerMode(r.supply);
+    const ev = evaluate(r.device, run, r.levels, mode);
+    const next: LogicRun = {
+      drives: ev.drives,
+      state: ev.memory.state,
+      clock: ev.memory.clock,
+      mode,
+    };
+    if (!sameRun(run, next)) changes.push([r.partId, next]);
+  }
+  if (changes.length === 0) {
+    for (const r of reads) {
+      const run = s.state.logic.get(r.partId);
+      if (run === undefined) continue;
+      const memory = clocked(r.device, run, r.levels, run.mode);
+      if (!memoryEqual(run, memory))
+        changes.push([r.partId, { ...run, state: memory.state, clock: memory.clock }]);
+    }
+    if (changes.length === 0) return false;
+    for (const [id, run] of changes) s.state.logic.set(id, run);
+    return true;
+  }
+  if (s.oneAtATime) {
+    // One output pin, the first of the first part that has a change; a part whose only change is not a pin changes whole.
+    const [id, next] = changes[0]!;
+    const run = s.state.logic.get(id)!;
+    const pin = Object.keys(next.drives)
+      .sort((a, b) => Number(a) - Number(b))
+      .find((p) => next.drives[p] !== run.drives[p]);
+    s.state.logic.set(
+      id,
+      pin === undefined ? next : { ...run, drives: { ...run.drives, [pin]: next.drives[pin]! } },
+    );
+  } else {
+    for (const [id, run] of changes) s.state.logic.set(id, run);
+  }
+  const key = logicKey(s.state.logic);
+  if (s.seen.has(key) && !s.oneAtATime) s.oneAtATime = true;
+  s.seen.add(key);
+  return true;
+}
+
 function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: Settling): boolean {
+  // 0. Logic settles first, so that nothing below is decided on a circuit whose gates are still on their way.
+  if (settleLogic(compiled, solved, s)) return true;
+
   // 1. A supply that would give more than its limit limits instead. A supply that limits and then finds its output
   //    above its setting has two answers, and is held at constant voltage with a note.
   for (const instrument of doc.instruments) {
@@ -710,7 +916,10 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
       limiting: new Set(),
       tripped: new Set(),
       range: new Map(),
+      logic: initialLogic(doc),
     },
+    seen: new Set(),
+    oneAtATime: false,
     held: new Set(),
     damage: [],
     partDamage: [],
@@ -737,6 +946,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
       limiting: new Set<string>(),
       tripped: new Set(s.state.tripped),
       range: new Map<string, number>(),
+      logic: new Map(s.state.logic),
     },
   };
   let passes = 1;
@@ -930,6 +1140,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
       });
     }
   }
+  findings.push(...logicFindings(compiled, solved, state));
   for (const stress of partStresses(doc, solved, state.failed)) {
     if (stress.ratio < 1) continue;
     findings.push({
@@ -1058,6 +1269,9 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     unverifiedNets,
     references,
     leds,
+    logic: Object.fromEntries(
+      [...state.logic].map(([id, run]) => [id, { state: run.state, clock: run.clock }]),
+    ),
   };
 }
 
@@ -1239,6 +1453,26 @@ export function withDamage(
 }
 
 /**
+ * The bench with what its flip-flops and counters remember written into their settings, so that it is saved with the bench
+ * and the next solution starts from it. The same document when nothing changed, which is also what makes a bench that has
+ * settled settle the same way again.
+ */
+export function withLogic(
+  doc: BenchDocument,
+  logic: Readonly<Record<string, { state: number; clock: number }>>,
+): BenchDocument {
+  let changed = false;
+  const parts = doc.parts.map((p) => {
+    const memory = logic[p.id];
+    if (memory === undefined) return p;
+    if (p.params['state'] === memory.state && p.params['clock'] === memory.clock) return p;
+    changed = true;
+    return { ...p, params: { ...p.params, state: memory.state, clock: memory.clock } };
+  });
+  return changed ? { ...doc, parts } : doc;
+}
+
+/**
  * The findings that are mistakes of the student's, as against what the solver reports about itself, or what a setting makes
  * normal (a supply that limits its current is doing its job).
  */
@@ -1254,6 +1488,9 @@ export const MISTAKE_CODES: ReadonlySet<SimFindingCode> = new Set<SimFindingCode
   'PART_FAILED',
   'LED_REVERSED',
   'IC_NOT_POWERED',
+  'IC_SUPPLY_OUT_OF_RANGE',
+  'LOGIC_LEVEL_UNDEFINED',
+  'OUTPUT_CONTENTION',
   'SCOPE_GROUND_LOOP',
 ]);
 

@@ -18,6 +18,17 @@ import {
   scopePanel,
 } from './instruments.ts';
 import type { ScopeChannelKey } from './instruments.ts';
+import {
+  HIGH_DROP,
+  HIGH_RESISTANCE,
+  INPUT_PULL_UP,
+  LOGIC_DEVICES,
+  LOW_RESISTANCE,
+  LOW_VOLTS,
+  UNDEFINED_RESISTANCE,
+  UNDEFINED_VOLTS,
+} from './logic.ts';
+import type { Drive } from './logic.ts';
 import { OPAMP_MODELS, opampElements } from './opamp.ts';
 import {
   BJT_MODELS,
@@ -46,6 +57,16 @@ export interface SimState {
   tripped: ReadonlySet<string>;
   /** The range chosen by auto-range, by multimeter. It only goes up while settling. */
   range: ReadonlyMap<string, number>;
+  /** What each logic part drives and remembers, by part id. */
+  logic: ReadonlyMap<string, LogicRun>;
+}
+
+/** The state of one logic part while the bench settles: what each output pin drives, its memory, and its supply. */
+export interface LogicRun {
+  drives: Readonly<Record<string, Drive>>;
+  state: number;
+  clock: number;
+  mode: 'off' | 'range' | 'ok';
 }
 
 export const fuseKey = (instrumentId: string, fuse: 'fuseMa' | 'fuseA'): string =>
@@ -129,6 +150,16 @@ export interface Compiled {
   supplies: Map<string, PsuWiring>;
   /** Parts that are in the circuit but have no model yet. */
   notModelled: PlacedPart[];
+  /** The logic parts in the circuit, with the node of each of their pins. */
+  logic: Map<string, LogicWiring>;
+}
+
+export interface LogicWiring {
+  partId: string;
+  ref: string;
+  device: string;
+  /** The node of each pin of the package, by pin name. */
+  nodes: Record<string, string>;
 }
 
 export interface CompileOptions {
@@ -157,15 +188,19 @@ const MODELLED = new Set([
   'transistor-pnp',
   'mosfet-n',
 ]);
-/** An 8-pin IC is in the calculation when it is an op-amp; the generic one is only a shape. */
+/** An IC is in the calculation when it is an op-amp (8 pins) or a logic part (14 pins); the generic one is only a shape. */
 export const isModelled = (
   type: string,
   params?: Record<string, number | string | boolean>,
-): boolean =>
-  MODELLED.has(type) ||
-  (type === 'ic-dip8' &&
-    typeof params?.['device'] === 'string' &&
-    params['device'] in OPAMP_MODELS);
+): boolean => {
+  if (MODELLED.has(type)) return true;
+  const device = params?.['device'];
+  if (typeof device !== 'string') return false;
+  return (
+    (type === 'ic-dip8' && device in OPAMP_MODELS) ||
+    (type === 'ic-dip14' && device in LOGIC_DEVICES)
+  );
+};
 
 /** The internal resistance of the 9 V battery, a default of the teaching bench. */
 export const BATTERY_RESISTANCE = 1;
@@ -227,6 +262,7 @@ export function compile(
   const elements: SimElement[] = [];
   const notModelled: PlacedPart[] = [];
   const batteries: Compiled['batteries'] = new Map();
+  const logic: Compiled['logic'] = new Map();
 
   for (const part of doc.parts) {
     const def = objectDef(part.type);
@@ -411,6 +447,51 @@ export function compile(
         });
         break;
       }
+      case 'ic-dip14': {
+        const device = LOGIC_DEVICES[String(part.params['device'])];
+        if (device === undefined) break;
+        const pins = def.terminals.map((t) => t.name);
+        logic.set(part.id, {
+          partId: part.id,
+          ref: part.ref,
+          device: device.name,
+          nodes: Object.fromEntries(pins.map((pin) => [pin, node(pin)])),
+        });
+        const vcc = node(device.vcc);
+        const gnd = node(device.gnd);
+        // The supply current: a resistance across the supply pins that takes it at five volts.
+        if (vcc !== gnd)
+          elements.push(resistor(`${part.ref}.Rq`, vcc, gnd, 5 / device.supplyCurrent, owner));
+        // An input left alone is pulled to the supply, and reads high.
+        for (const pin of device.inputs) {
+          if (node(pin) !== vcc)
+            elements.push(resistor(`${part.ref}.Ri${pin}`, node(pin), vcc, INPUT_PULL_UP, owner));
+        }
+        // An output is a source and a resistance. What it is depends on what the pin drives.
+        const run = state.logic.get(part.id);
+        for (const pin of device.outputs) {
+          const drive = run?.drives[pin] ?? 'Z';
+          if (drive === 'Z') continue;
+          const inner = `x:${part.ref}.o${pin}`;
+          const source =
+            drive === 'H'
+              ? { P: vcc, N: inner, volts: HIGH_DROP, ohms: HIGH_RESISTANCE }
+              : drive === 'L'
+                ? { P: inner, N: gnd, volts: LOW_VOLTS, ohms: LOW_RESISTANCE }
+                : { P: inner, N: gnd, volts: UNDEFINED_VOLTS, ohms: UNDEFINED_RESISTANCE };
+          elements.push({
+            element: {
+              id: `${part.ref}.Vo${pin}`,
+              type: 'dc_voltage',
+              nodes: { P: source.P, N: source.N },
+              params: { voltage: source.volts },
+            },
+            owner,
+          });
+          elements.push(resistor(`${part.ref}.Ro${pin}`, inner, node(pin), source.ohms, owner));
+        }
+        break;
+      }
       case 'battery-9v': {
         const plus = node('+');
         const minus = node('-');
@@ -471,7 +552,7 @@ export function compile(
   }
 
   addTestSources(doc, state, elements, meters);
-  return { elements, generators, scopes, batteries, meters, supplies, notModelled };
+  return { elements, generators, scopes, batteries, meters, supplies, notModelled, logic };
 }
 
 function compilePsu(

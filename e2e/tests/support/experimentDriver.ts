@@ -41,6 +41,13 @@ export async function playStep(
         await expect(button).toHaveAttribute('aria-pressed', String(step.value === true));
       } else if (step.key === 'mode') {
         await page.getByLabel('Function').selectOption(String(step.value));
+      } else if (typeof step.value === 'boolean') {
+        // A setting that is on or off is a box to tick: the switch of a part is Closed.
+        await page.getByLabel(step.key === 'closed' ? /^Closed$/ : step.key).setChecked(step.value);
+        // A flip-flop or a counter sees an edge only in a bench that was solved. The next step is taken when this one has been.
+        await page.waitForTimeout(150);
+        await pick(page, 'DMM1');
+        await expect(page.locator('.vlab-readout[aria-busy="false"]').first()).toBeVisible();
       } else {
         const label =
           step.key === 'voltage'
