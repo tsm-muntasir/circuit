@@ -51,7 +51,7 @@ describe('the list of experiments', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Experiments' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Basic circuits' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Circuit theorems' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Digital' })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Digital' })).toBeInTheDocument();
     for (const e of EXPERIMENTS)
       expect(screen.getByRole('link', { name: e.title })).toHaveAttribute(
         'href',
