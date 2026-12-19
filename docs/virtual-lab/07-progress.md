@@ -624,7 +624,7 @@ This finishes the regulator half of the Phase 8 criterion "op-amp and regulator 
 | `web`             | 544 (unchanged)                                               |
 | browser           | 246 passed on Chromium, Firefox and WebKit, with mobile       |
 
-## The four rules left after Phase 9. Built, CI result below.
+## The four rules left after Phase 9. Built, CI green on `f5bd4c3`.
 
 | Rule                    | Where                          | What it does                                                                                                                          |
 | ----------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -636,3 +636,5 @@ This finishes the regulator half of the Phase 8 criterion "op-amp and regulator 
 They are worded in `en.ts` and shown in the experiment panel (the first three, as comparison findings, which cost 5 marks each in assessment mode, as the others do) and in the Connections tab (the last). A test builds each mistake from the scripted solution of an experiment and checks that it is the only finding.
 
 Limits: `NO_GROUND` is only for a supply whose minus is unconnected; `IC_REVERSED` does not know where pin 1 should be, because the digital experiments have no reference circuit to compare with. A regulator put in backwards is not named. A rule of `04` section 9 about bias outside the active region (`TRANSISTOR_PINS_WRONG`) is not built.
+
+Tests at this commit (CI): `lab-core` 380, `lab-experiments` 133, `web` 544, the others unchanged, and 246 in the browser on Chromium, Firefox and WebKit. The first two runs failed on a web test that expected the old "needs PSU1.NEG joined to R1.B" text for a supply minus that goes nowhere, which is `NO_GROUND` now, and on `NO_GROUND` taking out a missing lead at the plus along with the one at the minus.
