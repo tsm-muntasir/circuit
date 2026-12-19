@@ -592,7 +592,7 @@ The framework solves an expected reading from an analog diagram. For a digital e
 - A chain of gates deeper than about 55 does not settle in the 60 passes of the loop.
 - None of the new interface was looked at in a browser by me. The page-driven test of each experiment has to play a pulse (a switch closed and opened) with a pause between the two so that the bench is solved between them. A person cannot close and open a switch inside the 30 ms the bench waits before it solves, but a script can, and the test pauses for that reason.
 
-## Regulators: the 7805 and 7812. Built, CI result below.
+## Regulators: the 7805 and 7812. Built, CI green on `2f650f3`.
 
 This finishes the regulator half of the Phase 8 criterion "op-amp and regulator macro-models, with their limits shown", which the Phase 8 section above recorded as not built.
 
@@ -611,3 +611,15 @@ This finishes the regulator half of the Phase 8 criterion "op-amp and regulator 
 - No line regulation, no ripple rejection, no current limit, no thermal shutdown. A load that asks for more than a 7805 can give is not refused.
 - Below an input of 2 V the two clamps of the model leave the output within 0.2 V of zero, not exactly at zero.
 - The expected values of the experiment are written in it (the output is the smaller of 5 V and the input less 2 V), and are the figures of the model. They are not read from a part.
+
+### Tests, at this commit (CI, `2f650f3`)
+
+| Package           | Tests                                                         |
+| ----------------- | ------------------------------------------------------------- |
+| `circuit-engine`  | 534 (unchanged)                                               |
+| `lab-core`        | 377 (8 new in `regulator.test.ts`)                            |
+| `lab-experiments` | 128 (6 new: the experiment in the contract and results tests) |
+| `schemas`         | 75                                                            |
+| `api`             | 324 (unchanged)                                               |
+| `web`             | 544 (unchanged)                                               |
+| browser           | 246 passed on Chromium, Firefox and WebKit, with mobile       |
