@@ -69,6 +69,53 @@ function Transistor({ component, doc }: { component: SchematicComponent; doc: Sc
   );
 }
 
+/** An ideal op-amp: a triangle with its inputs, marked + and −, on the side of the base and its output at the apex. */
+function OpAmp({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
+  const grid = doc.settings.gridSize;
+  const inp = terminalPosition(component, 'INP', grid);
+  const inn = terminalPosition(component, 'INN', grid);
+  const out = terminalPosition(component, 'OUT', grid);
+  if (inp === undefined || inn === undefined || out === undefined) return null;
+  const middle = { x: (inp.x + inn.x) / 2, y: (inp.y + inn.y) / 2 };
+  const along = unit(middle, out);
+  const across = unit(inn, inp);
+  const half = Math.hypot(inp.x - inn.x, inp.y - inn.y) / 2 + grid * 0.5;
+  const base = { x: middle.x + along.x * grid, y: middle.y + along.y * grid };
+  const a = { x: base.x + across.x * half, y: base.y + across.y * half };
+  const b = { x: base.x - across.x * half, y: base.y - across.y * half };
+  // Each input lead runs to the base along the direction of the output, and the mark sits inside the triangle beside it.
+  const reach = (p: { x: number; y: number }) => ({
+    x: p.x + along.x * grid,
+    y: p.y + along.y * grid,
+  });
+  const plus = reach(inp);
+  const minus = reach(inn);
+  const label = { x: middle.x + along.x * grid * 2, y: Math.min(a.y, b.y) - 8 };
+  return (
+    <g stroke="currentColor" strokeWidth={2} fill="none">
+      <line x1={inp.x} y1={inp.y} x2={plus.x} y2={plus.y} />
+      <line x1={inn.x} y1={inn.y} x2={minus.x} y2={minus.y} />
+      <polygon points={`${a.x},${a.y} ${b.x},${b.y} ${out.x},${out.y}`} strokeLinejoin="round" />
+      <text x={plus.x + 4} y={plus.y + 4} fontSize={12} fill="currentColor" stroke="none">
+        +
+      </text>
+      <text x={minus.x + 4} y={minus.y + 4} fontSize={12} fill="currentColor" stroke="none">
+        −
+      </text>
+      <text
+        x={label.x}
+        y={label.y}
+        fontSize={13}
+        textAnchor="middle"
+        fill="currentColor"
+        stroke="none"
+      >
+        {component.ref}
+      </text>
+    </g>
+  );
+}
+
 function Part({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
   const grid = doc.settings.gridSize;
   if (component.type === 'ground') {
@@ -84,6 +131,7 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
   }
   if (component.type === 'bjt_npn' || component.type === 'bjt_pnp')
     return <Transistor component={component} doc={doc} />;
+  if (component.type === 'opamp_ideal') return <OpAmp component={component} doc={doc} />;
   const diode = DIODES.has(component.type);
   const names = diode
     ? (['A', 'K'] as const)
