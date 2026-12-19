@@ -182,16 +182,29 @@ describe('the experiment beside the bench', () => {
     expect(within(table).getByText(/^2\.9\d\d V$/)).toBeInTheDocument();
   });
 
-  it('names a lead that is missing, with what to do about it, and nothing before anything is joined', () => {
+  it('names a supply minus that goes nowhere, with what to do about it, and nothing before anything is joined', () => {
     progressTo(ohms, 0);
     show('/virtual-lab');
     expect(screen.getByText('The circuit joins up as the experiment says.')).toBeInTheDocument();
-    // Everything but the lead from the supply minus.
+    // Everything but the lead from the supply minus: there is no ground, which is said instead of the connection it lacks.
     const upTo = ohms.solution.findIndex((s) => s.do === 'lead' && s.from === 'PSU1.NEG');
     progressTo(ohms, upTo);
     expect(
       screen.getByText(
-        /The circuit needs (R1\.B joined to PSU1\.NEG|PSU1\.NEG joined to R1\.B), and it is not\./,
+        /The minus of PSU1 is not connected to anything, so the circuit has no return path/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Connect the minus of the supply to the circuit/)).toBeInTheDocument();
+  });
+
+  it('names a lead that is missing between two parts, with what to do about it', () => {
+    // Everything but the lead from the ammeter's common to R1.
+    const upTo = ohms.solution.findIndex((s) => s.do === 'lead' && s.from === 'DMM2.COM');
+    progressTo(ohms, upTo);
+    show('/virtual-lab');
+    expect(
+      screen.getByText(
+        /The circuit needs (PSU1\.POS joined to R1\.A|R1\.A joined to PSU1\.POS), and it is not\./,
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Add the lead or the wire that joins them\./)).toBeInTheDocument();
