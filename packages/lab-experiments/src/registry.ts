@@ -6,6 +6,7 @@ import { zenerRegulator } from './experiments/zener-regulator.ts';
 import { halfAdder } from './experiments/half-adder.ts';
 import { kclNode } from './experiments/kcl-node.ts';
 import { nandTruthTable } from './experiments/nand-truth-table.ts';
+import { nonInvertingAmplifier } from './experiments/non-inverting-amplifier.ts';
 import { ohmsLaw } from './experiments/ohms-law.ts';
 import { parallelCircuit } from './experiments/parallel-circuit.ts';
 import { regulator7805 } from './experiments/regulator-7805.ts';
@@ -32,6 +33,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
   toggleFlipFlop,
   binaryCounter,
   regulator7805,
+  nonInvertingAmplifier,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>
