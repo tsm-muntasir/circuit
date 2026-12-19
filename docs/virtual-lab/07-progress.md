@@ -623,3 +623,16 @@ This finishes the regulator half of the Phase 8 criterion "op-amp and regulator 
 | `api`             | 324 (unchanged)                                               |
 | `web`             | 544 (unchanged)                                               |
 | browser           | 246 passed on Chromium, Firefox and WebKit, with mobile       |
+
+## The four rules left after Phase 9. Built, CI result below.
+
+| Rule                    | Where                          | What it does                                                                                                                          |
+| ----------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `PSU_POLARITY_REVERSED` | `lab-experiments` `compare.ts` | The supply's plus is where the reference has its minus and the other way round. One finding, not one for each connection it breaks.   |
+| `NO_GROUND`             | `lab-experiments` `compare.ts` | The supply's plus is connected and its minus goes nowhere. Replaces the connection it lacks.                                          |
+| `TRANSISTOR_PINS_WRONG` | `lab-experiments` `compare.ts` | Two or more leads of a transistor on the nets of other leads of it (collector and emitter, or drain and source, swapped).             |
+| `IC_REVERSED`           | `lab-core` `simulate.ts`       | An op-amp or logic IC with its supply the wrong way round: named instead of "no supply". Also counts as a mistake in assessment mode. |
+
+They are worded in `en.ts` and shown in the experiment panel (the first three, as comparison findings, which cost 5 marks each in assessment mode, as the others do) and in the Connections tab (the last). A test builds each mistake from the scripted solution of an experiment and checks that it is the only finding.
+
+Limits: `NO_GROUND` is only for a supply whose minus is unconnected; `IC_REVERSED` does not know where pin 1 should be, because the digital experiments have no reference circuit to compare with. A regulator put in backwards is not named. A rule of `04` section 9 about bias outside the active region (`TRANSISTOR_PINS_WRONG`) is not built.

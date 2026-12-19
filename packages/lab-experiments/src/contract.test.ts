@@ -308,11 +308,34 @@ describe('a wrong circuit', () => {
   });
 
   it('a lead that is missing is a connection that the circuit lacks, named by its two ends', () => {
-    const missing = built(base.filter((s) => !(s.do === 'lead' && s.from === 'PSU1.NEG')));
+    const missing = built(base.filter((s) => !(s.do === 'lead' && s.from === 'DMM2.COM')));
     const found = findings(missing);
     assert.equal(found.length, 1);
     assert.equal(found[0]!.code, 'MISSING_CONNECTION');
-    assert.deepEqual([found[0]!.params['a'], found[0]!.params['b']].sort(), ['PSU1.NEG', 'R1.B']);
+    assert.deepEqual([found[0]!.params['a'], found[0]!.params['b']].sort(), ['PSU1.POS', 'R1.A']);
+  });
+
+  it('a supply whose minus goes nowhere has no ground, and that is said instead of the connection it lacks', () => {
+    const found = findings(built(base.filter((s) => !(s.do === 'lead' && s.from === 'PSU1.NEG'))));
+    assert.deepEqual(
+      found.map((f) => [f.code, f.params['supply']]),
+      [['NO_GROUND', 'PSU1']],
+    );
+  });
+
+  it('a supply with its plus and minus the wrong way round is named, once, and not as every connection it breaks', () => {
+    const swapped = base.map((s) =>
+      s.do === 'lead' && s.from === 'PSU1.POS'
+        ? { ...s, from: 'PSU1.NEG' }
+        : s.do === 'lead' && s.from === 'PSU1.NEG'
+          ? { ...s, from: 'PSU1.POS' }
+          : s,
+    );
+    const found = findings(built(swapped));
+    assert.deepEqual(
+      found.map((f) => [f.code, f.params['supply']]),
+      [['PSU_POLARITY_REVERSED', 'PSU1']],
+    );
   });
 
   it('a lead that should not be there joins what the circuit keeps apart', () => {
@@ -392,5 +415,40 @@ describe('a wrong circuit', () => {
   it('the seat of a part in the scripts is the same hole the reference sees: a lead names an unknown place', () => {
     assert.equal(parseSeatLabel(startBench(ohms, 't', NOW), 'PSU1.POS')?.kind, 'jack');
     assert.throws(() => built([{ do: 'lead', from: 'PSU1.POS', to: 'nowhere' }]), /not a place/);
+  });
+});
+
+describe('a transistor on the wrong pins', () => {
+  const bias = EXPERIMENTS.find((e) => e.slug === 'transistor-bias')!;
+  const built = (steps: readonly SolutionStep[]): BenchDocument =>
+    applySteps(bias, startBench(bias, 't', NOW), steps);
+  const findings = (doc: BenchDocument) => evaluateProgress(bias, contextOf(doc)).findings;
+  const right: SolutionStep[] = [
+    { do: 'seat', ref: 'Q1', at: 'e10' },
+    { do: 'seat', ref: 'R1', at: 'a11' },
+    { do: 'seat', ref: 'R2', at: 'a12' },
+    { do: 'lead', from: 'PSU1.POS', to: 'b15' },
+    { do: 'lead', from: 'c15', to: 'c16' },
+    { do: 'lead', from: 'PSU1.NEG', to: 'a10' },
+  ];
+
+  it('the right circuit has no findings', () => {
+    assert.deepEqual(findings(built(right)), []);
+  });
+
+  it('a collector and an emitter that are the wrong way round are one finding, naming the transistor', () => {
+    const swapped = built([
+      { do: 'seat', ref: 'Q1', at: 'e10' },
+      { do: 'seat', ref: 'R1', at: 'a11' },
+      { do: 'seat', ref: 'R2', at: 'a10' },
+      { do: 'lead', from: 'PSU1.POS', to: 'b15' },
+      { do: 'lead', from: 'c15', to: 'c14' },
+      { do: 'lead', from: 'PSU1.NEG', to: 'a12' },
+    ]);
+    const found = findings(swapped);
+    assert.deepEqual(
+      found.map((f) => [f.code, f.params['ref']]),
+      [['TRANSISTOR_PINS_WRONG', 'Q1']],
+    );
   });
 });

@@ -10,13 +10,19 @@ import type { Experiment } from './types.ts';
  * right circuit in a different layout is right.
  */
 
-export type ComparisonCode = 'MISSING_CONNECTION' | 'UNEXPECTED_CONNECTION' | 'OPEN_CIRCUIT';
+export type ComparisonCode =
+  | 'MISSING_CONNECTION'
+  | 'UNEXPECTED_CONNECTION'
+  | 'OPEN_CIRCUIT'
+  | 'NO_GROUND'
+  | 'PSU_POLARITY_REVERSED'
+  | 'TRANSISTOR_PINS_WRONG';
 
 export interface ComparisonFinding {
   code: ComparisonCode;
   severity: 'warning';
   objects: ObjectRef[];
-  /** The two terminals it is about, or the supply for an open circuit. */
+  /** The two terminals it is about, the supply for an open circuit, no ground or a reversed supply, and the part for transistor pins. */
   params: Record<string, string>;
 }
 
@@ -138,6 +144,72 @@ export function compareWithReference(experiment: Experiment, ctx: Context): Comp
           severity: 'warning',
           objects: [first.object, other.object],
           params: { a: first.bench, b: other.bench },
+        });
+      }
+    }
+  }
+
+  // Some of what is missing or unexpected has a name of its own, which says more than the two ends it joins or lacks. The
+  // findings it explains are taken out, so that one mistake is one finding.
+  const about = (f: ComparisonFinding, prefix: string): boolean =>
+    [f.params['a'], f.params['b']].some((x) => x?.startsWith(`${prefix}.`));
+  const explained = (prefix: string): void => {
+    for (let i = out.length - 1; i >= 0; i -= 1) if (about(out[i]!, prefix)) out.splice(i, 1);
+  };
+  const others = (entry: (typeof present)[number], owner: string) =>
+    present.filter((t) => t.net === entry.net && t !== entry && !t.bench.startsWith(`${owner}.`));
+
+  for (const element of reference.circuit.elements) {
+    // A supply: its minus is not connected, or its plus and minus are where the other's should be.
+    const instrumentRef = experiment.bench[element.id];
+    if (element.type === 'dc_voltage' && instrumentRef !== undefined) {
+      const pos = present.find((t) => t.id === `${element.id}.P`);
+      const neg = present.find((t) => t.id === `${element.id}.N`);
+      if (pos === undefined || neg === undefined) continue;
+      if (pos.wired && !neg.wired) {
+        explained(instrumentRef);
+        out.push({
+          code: 'NO_GROUND',
+          severity: 'warning',
+          objects: [neg.object],
+          params: { supply: instrumentRef },
+        });
+      } else if (pos.wired && neg.wired && pos.node !== neg.node) {
+        const onPlus = others(pos, instrumentRef).map((t) => t.node);
+        const onMinus = others(neg, instrumentRef).map((t) => t.node);
+        if (
+          onPlus.length > 0 &&
+          onMinus.length > 0 &&
+          onPlus.every((n) => n === neg.node) &&
+          onMinus.every((n) => n === pos.node)
+        ) {
+          explained(instrumentRef);
+          out.push({
+            code: 'PSU_POLARITY_REVERSED',
+            severity: 'warning',
+            objects: [pos.object],
+            params: { supply: instrumentRef },
+          });
+        }
+      }
+    }
+    // A transistor with two or more leads on the nets of other leads: collector and emitter, or drain and source, swapped.
+    const pins = present.filter((t) => t.id.startsWith(`${element.id}.`));
+    if (pins.length === 3 && /^[QM]/.test(element.id)) {
+      const wrong = pins.filter((p) => {
+        if (!p.wired) return false;
+        const nodes = new Set(others(p, element.id).map((t) => t.node));
+        return (
+          nodes.size > 0 && !nodes.has(p.node) && pins.some((q) => q !== p && nodes.has(q.node))
+        );
+      });
+      if (wrong.length >= 2) {
+        explained(element.id);
+        out.push({
+          code: 'TRANSISTOR_PINS_WRONG',
+          severity: 'warning',
+          objects: [wrong[0]!.object],
+          params: { ref: element.id },
         });
       }
     }

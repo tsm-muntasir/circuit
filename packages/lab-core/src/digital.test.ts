@@ -387,3 +387,35 @@ describe('a deep chain of gates', () => {
     assert.deepEqual(codes(s), []);
   });
 });
+
+describe('an IC put in the wrong way round', () => {
+  it('a 7400 with its supply pins swapped is named as reversed, and not as an IC with no supply', () => {
+    const b = new Bench();
+    const supply = b.psu({ voltage: 5 });
+    b.part('ic-dip14', 'f1', { device: '7400' });
+    b.lead(supply, 'POS', 'T+1');
+    b.lead(supply, 'NEG', 'T-1');
+    // Plus on pin 7 and minus on pin 14: the IC is the wrong way round.
+    b.jumper('T+2', 'g7');
+    b.jumper('T-2', 'a1');
+    const s = b.run();
+    assert.ok(codes(s).includes('IC_REVERSED'), codes(s).join());
+    assert.ok(!codes(s).includes('IC_NOT_POWERED'));
+  });
+
+  it('an op-amp with its supply pins swapped is named the same', () => {
+    const b = new Bench();
+    const supply = b.psu({ voltage: 9 });
+    b.part('ic-dip8', 'f1', { device: 'LM741' });
+    b.lead(supply, 'POS', 'g4');
+    b.lead(supply, 'NEG', 'a2');
+    const s = b.run();
+    assert.ok(codes(s).includes('IC_REVERSED'), codes(s).join());
+  });
+
+  it('with no supply at all it is still an IC with no supply', () => {
+    const b = new Bench();
+    b.part('ic-dip14', 'f1', { device: '7400' });
+    assert.ok(!codes(b.run()).includes('IC_REVERSED'));
+  });
+});

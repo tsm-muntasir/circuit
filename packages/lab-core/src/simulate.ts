@@ -61,6 +61,7 @@ export type SimFindingCode =
   | 'RATING_EXCEEDED'
   | 'LED_REVERSED'
   | 'IC_NOT_POWERED'
+  | 'IC_REVERSED'
   | 'IC_SUPPLY_OUT_OF_RANGE'
   | 'REGULATOR_DROPOUT'
   | 'LOGIC_LEVEL_UNDEFINED'
@@ -208,6 +209,19 @@ export interface BenchSolution {
 
 export const MAX_PASSES = 60;
 
+/** A supply of the wrong sign by more than this is an IC the wrong way round. A supply that is limiting its current falls short of its setting, so the sign is what is looked at, not the size. */
+const REVERSED_VOLTS = 0.3;
+
+/** Whether a supply post of the bench has its plus where the minus pin of an IC is and its minus where the plus pin is. */
+const reversedOnSupply = (
+  compiled: Compiled,
+  vcc: string | undefined,
+  gnd: string | undefined,
+): boolean =>
+  vcc !== undefined &&
+  gnd !== undefined &&
+  [...compiled.supplies.values()].some((p) => p.pos === gnd && p.neg === vcc && p.pos !== p.neg);
+
 const EPS = 1e-12;
 
 function failureText(result: DCResult): string {
@@ -303,7 +317,12 @@ function logicFindings(compiled: Compiled, solved: Solved, state: SimState): Sim
     const objects: ObjectRef[] = [{ kind: 'part', id: r.partId }];
     if (run.mode === 'off') {
       out.push({
-        code: 'IC_NOT_POWERED',
+        // A supply of the wrong sign is not a part with no supply: it is a part put in the wrong way round.
+        code:
+          r.supply < -REVERSED_VOLTS ||
+          reversedOnSupply(compiled, wiring.nodes[r.device.vcc], wiring.nodes[r.device.gnd])
+            ? 'IC_REVERSED'
+            : 'IC_NOT_POWERED',
         severity: 'warning',
         objects,
         params: { ref: r.ref, volts: r.supply },
@@ -1135,7 +1154,11 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
       nodes[0] === undefined ? undefined : between(solved, nodes[0], nodes[1] ?? nodes[0]);
     if (nodes[0] === undefined || nodes[1] === undefined || high === undefined || high < 3) {
       findings.push({
-        code: 'IC_NOT_POWERED',
+        code:
+          (high !== undefined && high < -REVERSED_VOLTS) ||
+          reversedOnSupply(compiled, nodes[0], nodes[1])
+            ? 'IC_REVERSED'
+            : 'IC_NOT_POWERED',
         severity: 'warning',
         objects: [{ kind: 'part', id: part.id }],
         params: { ref: part.ref, volts: high ?? 0 },
@@ -1510,6 +1533,7 @@ export const MISTAKE_CODES: ReadonlySet<SimFindingCode> = new Set<SimFindingCode
   'PART_FAILED',
   'LED_REVERSED',
   'IC_NOT_POWERED',
+  'IC_REVERSED',
   'IC_SUPPLY_OUT_OF_RANGE',
   'LOGIC_LEVEL_UNDEFINED',
   'OUTPUT_CONTENTION',

@@ -19,12 +19,18 @@ export const COMPARISON_KEY: Record<ComparisonFinding['code'], MessageKey> = {
   MISSING_CONNECTION: 'vlab.exp.finding.missing',
   UNEXPECTED_CONNECTION: 'vlab.exp.finding.unexpected',
   OPEN_CIRCUIT: 'vlab.exp.finding.open',
+  NO_GROUND: 'vlab.exp.finding.noGround',
+  PSU_POLARITY_REVERSED: 'vlab.exp.finding.polarity',
+  TRANSISTOR_PINS_WRONG: 'vlab.exp.finding.transistorPins',
 };
 
 export const COMPARISON_FIX: Record<ComparisonFinding['code'], MessageKey> = {
   MISSING_CONNECTION: 'vlab.exp.finding.missing.fix',
   UNEXPECTED_CONNECTION: 'vlab.exp.finding.unexpected.fix',
   OPEN_CIRCUIT: 'vlab.exp.finding.open.fix',
+  NO_GROUND: 'vlab.exp.finding.noGround.fix',
+  PSU_POLARITY_REVERSED: 'vlab.exp.finding.polarity.fix',
+  TRANSISTOR_PINS_WRONG: 'vlab.exp.finding.transistorPins.fix',
 };
 
 /** What is wrong with the circuit as compared with the reference, and what to do about it, in a sentence or two. */
@@ -33,6 +39,7 @@ export function comparisonText(t: ReturnType<typeof useT>, f: ComparisonFinding)
     a: f.params['a'] ?? '',
     b: f.params['b'] ?? '',
     supply: f.params['supply'] ?? '',
+    ref: f.params['ref'] ?? '',
   });
   return `${main} ${t(COMPARISON_FIX[f.code])}`;
 }

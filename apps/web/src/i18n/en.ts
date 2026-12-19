@@ -1279,6 +1279,24 @@ export const en = {
     '{ref} has {vin} at its input, which is too little to hold {nominal} at its output. The output has fallen to {vout}, and follows the input.',
   'vlab.finding.regulatorDropout.fix':
     'Raise the input to at least 2 V above the output the regulator is meant to give.',
+
+  // Virtual Lab: rules that compare with the reference
+  'vlab.exp.finding.noGround':
+    'The minus of {supply} is not connected to anything, so the circuit has no return path and no ground.',
+  'vlab.exp.finding.noGround.fix':
+    'Connect the minus of the supply to the circuit: it is the ground that every voltage is measured from.',
+  'vlab.exp.finding.polarity':
+    '{supply} is connected the wrong way round: its plus is where its minus should be, and its minus where its plus should be.',
+  'vlab.exp.finding.polarity.fix': 'Swap the two leads of the supply.',
+  'vlab.exp.finding.transistorPins':
+    'The leads of {ref} are on the wrong points of the circuit: two of its three pins are swapped.',
+  'vlab.exp.finding.transistorPins.fix':
+    'Look up the order of the pins of the transistor, from the flat side, and turn it round or move its leads.',
+  'vlab.finding.icReversed':
+    '{ref} has its supply the wrong way round: {volts} between its supply pins, with the plus on the pin that should be the minus.',
+  'vlab.finding.icReversed.fix':
+    'Turn the IC round so that pin 1 is at the other end, or swap the two supply leads. The notch marks the end with pin 1.',
+  'vlab.mistake.IC_REVERSED': 'An IC with its supply the wrong way round',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

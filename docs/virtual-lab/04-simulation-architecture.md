@@ -256,6 +256,13 @@ A rule is a function `(doc, graph, nets, netlist, results) -> Finding[]`. Rules 
 | `UNEXPECTED_CONNECTION`                                                                                 | nets, reference      | a connection that is not in the reference and joins nets the reference keeps apart                                                            |
 | `MISSING_CONNECTION`                                                                                    | nets, reference      | two terminals the reference joins are on different nets                                                                                       |
 
+**As built, the four rules that were left after Phase 9.** They are made as follows, and differ from the table in what they read.
+
+- `PSU_POLARITY_REVERSED` (`lab-experiments` `compare.ts`): every terminal on the net of the supply's plus is, in the reference, on the net of its minus, and the other way round. It takes the place of the connections it breaks, so one mistake is one finding. It does not look at whether polarised parts are present.
+- `NO_GROUND` (`compare.ts`): the supply's plus is connected and its minus is connected to nothing. It takes the place of the missing connection to the minus. A circuit with an earth clip and no supply minus is not looked at: no experiment of this release uses one.
+- `TRANSISTOR_PINS_WRONG` (`compare.ts`): at least two of the three leads of a transistor are on the nets that the reference gives to other leads of it. It does not look at bias.
+- `IC_REVERSED` (`lab-core` `simulate.ts`): an op-amp or a logic IC whose supply pins are on the posts of a supply the wrong way round, or are at a voltage of the wrong sign. It is not read from the reference, so it does not know where pin 1 should be: a reversed IC is found only because its supply is.
+
 The last two are **reference comparison** rules. They compare the student's nets to the experiment's reference **by terminal identity** (for example `R1.B` with `R2.A`), not by hole position, so any valid layout on the board passes. A student who builds the right circuit in a different layout is correct.
 
 A finding is: `{ code, severity, objects[], explanation, evidence (numbers), fix, hint?, phase }`. Explanation and fix text come from the i18n catalogue with the evidence as parameters, so wording is reviewable and translatable, and never generated.

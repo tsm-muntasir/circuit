@@ -42,6 +42,7 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   SHORT_CIRCUIT: 'vlab.finding.short',
   LED_REVERSED: 'vlab.finding.ledReversed',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered',
+  IC_REVERSED: 'vlab.finding.icReversed',
   IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange',
   REGULATOR_DROPOUT: 'vlab.finding.regulatorDropout',
   LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined',
@@ -72,6 +73,7 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   SHORT_CIRCUIT: 'vlab.finding.short.fix',
   LED_REVERSED: 'vlab.finding.ledReversed.fix',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered.fix',
+  IC_REVERSED: 'vlab.finding.icReversed.fix',
   IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange.fix',
   REGULATOR_DROPOUT: 'vlab.finding.regulatorDropout.fix',
   LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined.fix',
@@ -136,6 +138,7 @@ export function describeFinding(
       break;
     case 'LED_REVERSED':
     case 'IC_NOT_POWERED':
+    case 'IC_REVERSED':
     case 'IC_SUPPLY_OUT_OF_RANGE':
     case 'LOGIC_LEVEL_UNDEFINED':
       p['volts'] = amount(p['volts'], 'V');
