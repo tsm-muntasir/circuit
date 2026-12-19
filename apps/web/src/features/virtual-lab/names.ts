@@ -19,6 +19,7 @@ export const OBJECT_NAME: Record<ObjectType, MessageKey> = {
   'transistor-npn': 'vlab.part.transistorNpn',
   'transistor-pnp': 'vlab.part.transistorPnp',
   'mosfet-n': 'vlab.part.mosfetN',
+  regulator: 'vlab.part.regulator',
   'ic-dip8': 'vlab.part.icDip8',
   'ic-dip14': 'vlab.part.icDip14',
   switch: 'vlab.part.switch',

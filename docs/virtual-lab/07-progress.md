@@ -591,3 +591,23 @@ The framework solves an expected reading from an analog diagram. For a digital e
 - Eight parts of the 74 series: no shift registers, decoders, multiplexers, seven-segment display, 555 or logic probe.
 - A chain of gates deeper than about 55 does not settle in the 60 passes of the loop.
 - None of the new interface was looked at in a browser by me. The page-driven test of each experiment has to play a pulse (a switch closed and opened) with a pause between the two so that the bench is solved between them. A person cannot close and open a switch inside the 30 ms the bench waits before it solves, but a script can, and the test pauses for that reason.
+
+## Regulators: the 7805 and 7812. Built, CI result below.
+
+This finishes the regulator half of the Phase 8 criterion "op-amp and regulator macro-models, with their limits shown", which the Phase 8 section above recorded as not built.
+
+### What was built
+
+| Part          | Where                                                   | What it does                                                                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The model     | `lab-core` `regulator.ts`, `netlist.ts`, `catalogue.ts` | A part `regulator` with leads IN, COM and OUT and a `model` of 7805 or 7812. Built of the engine's parts like the op-amp: a reference, a clamp 2 V below the input, a buffer, an output resistance (20 mΩ and 40 mΩ) and 5 mA of quiescent current at 10 V. |
+| A finding     | `lab-core` `simulate.ts`; web `ConnectionsPanel.tsx`    | `REGULATOR_DROPOUT` (information) when the input is more than 1 V and the output is below 98% of its nominal value.                                                                                                                                         |
+| On the page   | web `PartArt.tsx`, `names.ts`, `en.ts`                  | A TO-220 part with its number printed on it, in the Integrated circuits group.                                                                                                                                                                              |
+| An experiment | `lab-experiments` `regulator-7805`                      | The output at inputs of 12, 9, 7.5, 6 and 5 V into 100 Ω: 5, 5, 5, 4 and 3 V. 15 experiments in all.                                                                                                                                                        |
+
+### Limits of the model
+
+- The output is 5.00 V and 12.00 V exactly, not the 4.8 V to 5.2 V of a real part. The dropout is 2 V at any load.
+- No line regulation, no ripple rejection, no current limit, no thermal shutdown. A load that asks for more than a 7805 can give is not refused.
+- Below an input of 2 V the two clamps of the model leave the output within 0.2 V of zero, not exactly at zero.
+- The expected values of the experiment are written in it (the output is the smaller of 5 V and the input less 2 V), and are the figures of the model. They are not read from a part.

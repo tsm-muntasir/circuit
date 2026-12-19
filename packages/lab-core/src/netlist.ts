@@ -30,6 +30,7 @@ import {
 } from './logic.ts';
 import type { Drive } from './logic.ts';
 import { OPAMP_MODELS, opampElements } from './opamp.ts';
+import { REGULATOR_MODELS, regulatorElements } from './regulator.ts';
 import {
   BJT_MODELS,
   DIODE_MODELS,
@@ -187,6 +188,7 @@ const MODELLED = new Set([
   'transistor-npn',
   'transistor-pnp',
   'mosfet-n',
+  'regulator',
 ]);
 /** An IC is in the calculation when it is an op-amp (8 pins) or a logic part (14 pins); the generic one is only a shape. */
 export const isModelled = (
@@ -445,6 +447,16 @@ export function compile(
           ))
             elements.push({ element, owner });
         });
+        break;
+      }
+      case 'regulator': {
+        const model = REGULATOR_MODELS[String(part.params['model'])] ?? REGULATOR_MODELS['7805']!;
+        for (const element of regulatorElements(
+          part.ref,
+          { inp: node('IN'), com: node('COM'), out: node('OUT') },
+          model,
+        ))
+          elements.push({ element, owner });
         break;
       }
       case 'ic-dip14': {

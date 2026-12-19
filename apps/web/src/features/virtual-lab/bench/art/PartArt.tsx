@@ -243,6 +243,36 @@ function Transistor() {
   );
 }
 
+/** A regulator in a TO-220 package: the black body with its metal tab, and the part number printed on it. */
+function Regulator({ model }: { model: string }) {
+  return (
+    <g>
+      {[-PITCH, 0, PITCH].map((x) => lead(x, 0, 3, String(x)))}
+      <rect
+        x={-3.2}
+        y={-6.2}
+        width={6.4}
+        height={2}
+        fill="#9a9a9a"
+        stroke="#000"
+        strokeWidth={0.2}
+      />
+      <rect
+        x={-3.2}
+        y={-4.2}
+        width={6.4}
+        height={4.6}
+        fill="#222"
+        stroke="#000"
+        strokeWidth={0.2}
+      />
+      <text x={0} y={-1.6} fontSize={1.5} textAnchor="middle" fill="#ddd">
+        {model}
+      </text>
+    </g>
+  );
+}
+
 function Dip({ type, device }: { type: string; device: string }) {
   const def = objectDef(type)!;
   return (
@@ -381,6 +411,8 @@ function PartArtBase({
     case 'transistor-pnp':
     case 'mosfet-n':
       return <Transistor />;
+    case 'regulator':
+      return <Regulator model={String(params['model'] ?? '7805')} />;
     case 'ic-dip8':
     case 'ic-dip14':
       return <Dip type={type} device={String(params['device'] ?? 'generic')} />;

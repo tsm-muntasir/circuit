@@ -43,6 +43,7 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   LED_REVERSED: 'vlab.finding.ledReversed',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered',
   IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange',
+  REGULATOR_DROPOUT: 'vlab.finding.regulatorDropout',
   LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined',
   OUTPUT_CONTENTION: 'vlab.finding.outputContention',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded',
@@ -72,6 +73,7 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   LED_REVERSED: 'vlab.finding.ledReversed.fix',
   IC_NOT_POWERED: 'vlab.finding.icNotPowered.fix',
   IC_SUPPLY_OUT_OF_RANGE: 'vlab.finding.icSupplyOutOfRange.fix',
+  REGULATOR_DROPOUT: 'vlab.finding.regulatorDropout.fix',
   LOGIC_LEVEL_UNDEFINED: 'vlab.finding.logicLevelUndefined.fix',
   OUTPUT_CONTENTION: 'vlab.finding.outputContention.fix',
   RATING_EXCEEDED: 'vlab.finding.ratingExceeded.fix',
@@ -137,6 +139,11 @@ export function describeFinding(
     case 'IC_SUPPLY_OUT_OF_RANGE':
     case 'LOGIC_LEVEL_UNDEFINED':
       p['volts'] = amount(p['volts'], 'V');
+      break;
+    case 'REGULATOR_DROPOUT':
+      p['vin'] = amount(p['vin'], 'V');
+      p['vout'] = amount(p['vout'], 'V');
+      p['nominal'] = amount(p['nominal'], 'V');
       break;
     case 'RATING_EXCEEDED': {
       const unit = p['quantity'] === 'power' ? 'W' : 'A';

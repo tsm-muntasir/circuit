@@ -32,6 +32,7 @@ import {
   readLevel,
 } from './logic.ts';
 import type { Level, Levels, LogicDevice } from './logic.ts';
+import { REGULATOR_MODELS } from './regulator.ts';
 import { compile, fuseKey, isModelled, islandFor, solveCompiled } from './netlist.ts';
 import type { Compiled, LogicRun, MeterWiring, SimState, Solved } from './netlist.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
@@ -61,6 +62,7 @@ export type SimFindingCode =
   | 'LED_REVERSED'
   | 'IC_NOT_POWERED'
   | 'IC_SUPPLY_OUT_OF_RANGE'
+  | 'REGULATOR_DROPOUT'
   | 'LOGIC_LEVEL_UNDEFINED'
   | 'OUTPUT_CONTENTION'
   | 'PART_FAILED'
@@ -1141,6 +1143,26 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     }
   }
   findings.push(...logicFindings(compiled, solved, state));
+  // A regulator whose input is within its dropout of its output has stopped regulating: its output follows its input down.
+  for (const part of doc.parts) {
+    const model =
+      part.type === 'regulator' ? REGULATOR_MODELS[String(part.params['model'])] : undefined;
+    if (model === undefined || part.params['damaged'] === true) continue;
+    const [i, c, o] = ['IN', 'COM', 'OUT'].map((pin) =>
+      nets.netOf.get(terminalVertex(part.id, pin)),
+    );
+    if (i === undefined || c === undefined || o === undefined) continue;
+    const vin = between(solved, i, c);
+    const vout = between(solved, o, c);
+    if (vin !== undefined && vout !== undefined && vin > 1 && vout < 0.98 * model.outputVoltage) {
+      findings.push({
+        code: 'REGULATOR_DROPOUT',
+        severity: 'info',
+        objects: [{ kind: 'part', id: part.id }],
+        params: { ref: part.ref, vin, vout, nominal: model.outputVoltage },
+      });
+    }
+  }
   for (const stress of partStresses(doc, solved, state.failed)) {
     if (stress.ratio < 1) continue;
     findings.push({

@@ -1272,6 +1272,13 @@ export const en = {
   'vlab.mistake.IC_SUPPLY_OUT_OF_RANGE': 'An IC on a supply outside its range',
   'vlab.mistake.LOGIC_LEVEL_UNDEFINED': 'A logic input at an undefined level',
   'vlab.mistake.OUTPUT_CONTENTION': 'Two logic outputs joined together',
+
+  // Virtual Lab: regulators
+  'vlab.part.regulator': 'Voltage regulator (78xx)',
+  'vlab.finding.regulatorDropout':
+    '{ref} has {vin} at its input, which is too little to hold {nominal} at its output. The output has fallen to {vout}, and follows the input.',
+  'vlab.finding.regulatorDropout.fix':
+    'Raise the input to at least 2 V above the output the regulator is meant to give.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

@@ -8,6 +8,7 @@ import { kclNode } from './experiments/kcl-node.ts';
 import { nandTruthTable } from './experiments/nand-truth-table.ts';
 import { ohmsLaw } from './experiments/ohms-law.ts';
 import { parallelCircuit } from './experiments/parallel-circuit.ts';
+import { regulator7805 } from './experiments/regulator-7805.ts';
 import { seriesKvl } from './experiments/series-kvl.ts';
 import { toggleFlipFlop } from './experiments/toggle-flip-flop.ts';
 import { transistorBias } from './experiments/transistor-bias.ts';
@@ -30,6 +31,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
   halfAdder,
   toggleFlipFlop,
   binaryCounter,
+  regulator7805,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>
