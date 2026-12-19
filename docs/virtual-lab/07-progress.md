@@ -639,10 +639,12 @@ Limits: `NO_GROUND` is only for a supply whose minus is unconnected; `IC_REVERSE
 
 Tests at this commit (CI): `lab-core` 380, `lab-experiments` 133, `web` 545, the others unchanged, and 246 in the browser on Chromium, Firefox and WebKit. The first two runs failed on a web test that expected the old "needs PSU1.NEG joined to R1.B" text for a supply minus that goes nowhere, which is `NO_GROUND` now, and on `NO_GROUND` taking out a missing lead at the plus along with the one at the minus.
 
-## An amplifier experiment: the non-inverting amplifier. Built, CI result below.
+## An amplifier experiment: the non-inverting amplifier. Built, CI green.
 
 This is the amplifier half of the Phase 8 criterion "rectifier and amplifier experiments", in a DC setting, which the Phase 8 section recorded as not built. It is possible now because an experiment takes its readings by the pins of the bench (`U1.6`) and its expected values from the reference by the ids of the diagram (`U1.OUT`): the two do not have to share names, and the experiment does not compare with the reference (`compare: false`).
 
 - **The experiment** (`lab-experiments` `non-inverting-amplifier`): an LM741 on 9 V with a 10 kΩ and a 1 kΩ resistor, gain 11, an input from a second supply at 0.2, 0.4, 0.6 and 1.0 V. The expected output is read from the ideal op-amp of the reference (2.2, 4.4 and 6.6 V) and, for the last, written in the experiment as the 7.5 V the model stops at (the supply less 1.5 V). 16 experiments in all.
 - **What it shows:** the output follows the gain, then stops at the limit of the supply: the amplifier is saturated.
 - **Limit:** the gain is the DC gain, read with a multimeter. An AC amplifier, a frequency response, or a rectifier needs a reading of a waveform, which the experiment framework does not take. **No rectifier experiment is built.** The 7.5 V is a figure of the model (`opamp.ts`), as the 3.4 V and 0.25 V of the digital experiments are.
+
+CI green on `3fa9d1f`: 16 experiments, and the diagram of the amplifier draws the ideal op-amp (the first run failed on the diagram test, which found the op-amp undrawn).
