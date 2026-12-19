@@ -649,7 +649,7 @@ This is the amplifier half of the Phase 8 criterion "rectifier and amplifier exp
 
 CI green on `3fa9d1f`: 16 experiments, and the diagram of the amplifier draws the ideal op-amp (the first run failed on the diagram test, which found the op-amp undrawn).
 
-## The circuit in the PDF report. Built, CI result below.
+## The circuit in the PDF report. Built, CI green on `9d51805` (146 tests in `lab-experiments`).
 
 The PDF of Phase 9 was text and tables only. It has the drawing of the circuit now, under its own heading, as vector graphics.
 
