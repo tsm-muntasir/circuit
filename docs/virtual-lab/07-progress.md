@@ -648,3 +648,12 @@ This is the amplifier half of the Phase 8 criterion "rectifier and amplifier exp
 - **Limit:** the gain is the DC gain, read with a multimeter. An AC amplifier, a frequency response, or a rectifier needs a reading of a waveform, which the experiment framework does not take. **No rectifier experiment is built.** The 7.5 V is a figure of the model (`opamp.ts`), as the 3.4 V and 0.25 V of the digital experiments are.
 
 CI green on `3fa9d1f`: 16 experiments, and the diagram of the amplifier draws the ideal op-amp (the first run failed on the diagram test, which found the op-amp undrawn).
+
+## The circuit in the PDF report. Built, CI result below.
+
+The PDF of Phase 9 was text and tables only. It has the drawing of the circuit now, under its own heading, as vector graphics.
+
+- `lab-experiments` `pdfDiagram.ts` reads the SVG that the page makes for the HTML report (`DiagramSvg`, already in the report as `diagramSvg`) and writes it as PDF operators: lines, polylines, polygons, rectangles and circles (four curves each), groups that are moved and turned, strokes and fills in black, and text in Helvetica. `pdf.ts` puts it after the objective, scaled to the width of the text and held to 230 points in height, and paginates around it.
+- Nothing is rasterised and no library is used. The page needed no change: the report already carried the markup.
+- Tests (`pdfDiagram.test.ts`): the viewBox, transforms in order, the scaling and the box, one operator for each shape, a rectangle that turns with its group, every point inside the box, the escaping of brackets in text, and a PDF whose streams are as long as they say and whose table of objects is where it says.
+- Limits: it draws what `DiagramSvg` draws and nothing else of SVG. No colours (the page's theme is not in a report), no gradients, no clip paths. A text is placed by an estimate of its width (half its size for each character), which is right enough for the labels of a diagram and not for anything longer. Ω is written as "ohm" there as in the rest of the PDF. I did not look at the PDF in a viewer: the test reads the operators, not the picture.

@@ -1,10 +1,11 @@
+import { drawingOf } from './pdfDiagram.ts';
+import type { Drawing } from './pdfDiagram.ts';
 import type { Report, ReportLabels } from './report.ts';
 
 /**
  * The report as a PDF file, written here and not by a library: text and tables in the standard fonts of the format, on
- * A4 pages. It carries the same words as the HTML page. It does not carry the drawing of the circuit, and it writes the
- * characters that the standard fonts do not have in their nearest plain form (Ω as "ohm"). The HTML page, printed from
- * the browser, is the one that has the drawing.
+ * A4 pages. It carries the same words as the HTML page, and the drawing of the circuit (`pdfDiagram.ts`). It writes the
+ * characters that the standard fonts do not have in their nearest plain form (Ω as "ohm").
  */
 
 const PAGE = { width: 595, height: 842, margin: 56 } as const;
@@ -16,6 +17,8 @@ interface Line {
   size: number;
   /** Space left above the line, in points. */
   before: number;
+  /** A drawing in place of text: the line is as high as it. */
+  drawing?: Drawing;
 }
 
 const REPLACE: Record<string, string> = {
@@ -100,6 +103,15 @@ function layout(report: Report, labels: ReportLabels): Line[] {
   heading(labels.objective);
   paragraph(report.objective);
 
+  const drawing =
+    report.diagramSvg === undefined
+      ? undefined
+      : drawingOf(report.diagramSvg, PAGE.width - 2 * PAGE.margin, 230, pdfText);
+  if (drawing !== undefined) {
+    heading(labels.circuit);
+    lines.push({ text: '', font: 'F1', size: drawing.height / 1.35, before: 4, drawing });
+  }
+
   heading(labels.procedure);
   for (const step of report.steps) {
     const wrapped = wrap(pdfText(step.text), 86);
@@ -170,16 +182,18 @@ function paginate(lines: readonly Line[]): Line[][] {
 
 function content(page: readonly Line[]): string {
   let y = PAGE.height - PAGE.margin;
-  const out: string[] = ['BT'];
-  let last = { x: 0, y: 0 };
+  const out: string[] = [];
   for (const line of page) {
-    y -= line.size * 1.35 + line.before;
-    out.push(`/${line.font} ${line.size} Tf`);
-    out.push(`${PAGE.margin - last.x} ${(y - last.y).toFixed(2)} Td`);
-    last = { x: PAGE.margin, y };
-    out.push(`(${escape(line.text)}) Tj`);
+    const top = y - line.before;
+    y = top - line.size * 1.35;
+    if (line.drawing !== undefined) {
+      out.push(line.drawing.draw(PAGE.margin, top));
+      continue;
+    }
+    out.push(
+      `BT /${line.font} ${line.size} Tf ${PAGE.margin} ${y.toFixed(2)} Td (${escape(line.text)}) Tj ET`,
+    );
   }
-  out.push('ET');
   return out.join('\n');
 }
 
