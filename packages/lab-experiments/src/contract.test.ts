@@ -323,6 +323,15 @@ describe('a wrong circuit', () => {
     );
   });
 
+  it('a lead missing at the plus is still named when the minus goes nowhere as well', () => {
+    const found = findings(
+      built(
+        base.filter((s) => !(s.do === 'lead' && (s.from === 'PSU1.NEG' || s.from === 'DMM2.COM'))),
+      ),
+    );
+    assert.deepEqual(found.map((f) => f.code).sort(), ['MISSING_CONNECTION', 'NO_GROUND']);
+  });
+
   it('a supply with its plus and minus the wrong way round is named, once, and not as every connection it breaks', () => {
     const swapped = base.map((s) =>
       s.do === 'lead' && s.from === 'PSU1.POS'

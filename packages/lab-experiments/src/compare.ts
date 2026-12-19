@@ -167,7 +167,9 @@ export function compareWithReference(experiment: Experiment, ctx: Context): Comp
       const neg = present.find((t) => t.id === `${element.id}.N`);
       if (pos === undefined || neg === undefined) continue;
       if (pos.wired && !neg.wired) {
-        explained(instrumentRef);
+        // Only what is said about the minus: a lead lacking elsewhere, at the plus, is still lacking.
+        for (let i = out.length - 1; i >= 0; i -= 1)
+          if ([out[i]!.params['a'], out[i]!.params['b']].includes(neg.bench)) out.splice(i, 1);
         out.push({
           code: 'NO_GROUND',
           severity: 'warning',
