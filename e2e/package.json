@@ -12,6 +12,6 @@
     "@axe-core/playwright": "^4.10.0",
     "@eee/lab-experiments": "workspace:*",
     "@playwright/test": "^1.49.0",
-    "@types/node": "^24.0.0"
+    "@types/node": "^26.6.12"
   }
 }
