@@ -37,7 +37,7 @@
     "@eee/schemas": "workspace:*",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "@types/supertest": "^6.0.3",
     "@vitest/coverage-v8": "4.1.12",
     "dotenv-cli": "^8.0.0",
