@@ -35,8 +35,11 @@ export const LOW_RESISTANCE = 12;
 /** An undefined output sits here, through this resistance, so that what reads it finds an undefined level too. */
 export const UNDEFINED_VOLTS = 1.5;
 export const UNDEFINED_RESISTANCE = 500;
-/** Each input is tied to the supply through this resistance, so that an input left alone reads high, as a 74LS input does. */
-export const INPUT_PULL_UP = 10_000;
+/**
+ * Each input is tied to the supply through this resistance, so that an input left alone reads high, as a 74LS input does.
+ * 12.5 kΩ gives 0.37 mA out of an input held at 0.4 V on 5 V, inside the data sheet's limit of 0.4 mA (IIL, SN74LS00).
+ */
+export const INPUT_PULL_UP = 12_500;
 
 export function readLevel(volts: number): Level {
   if (volts <= V_IL) return 0;

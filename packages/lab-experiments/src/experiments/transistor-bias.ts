@@ -2,7 +2,7 @@ import { Sketch } from '../sketch.ts';
 import type { Experiment, Step, Task } from '../types.ts';
 
 /** The 2N3904 as the engine's transistor: the figures the bench part has. */
-const NPN = { saturationCurrent: 6.7e-15, betaForward: 300, betaReverse: 6 };
+const NPN = { saturationCurrent: 6.7e-15, betaForward: 200, betaReverse: 6 };
 
 const diagram = (() => {
   const s = new Sketch('transistor-bias', 'The transistor biased through a resistor');
@@ -78,7 +78,7 @@ const steps: Step[] = [
   {
     id: 'wire',
     text: 'Join the supply plus to R1 and R2, the other end of R1 to the base of Q1, the other end of R2 to the collector, and the emitter to the supply minus.',
-    why: 'R1 sets the current into the base. The transistor lets about 300 times that current through R2.',
+    why: 'R1 sets the current into the base. The transistor lets about 200 times that current through R2.',
     hint: 'R1 and R2 are in columns 11 and 12: their other ends are in columns 15 and 16, which a jumper joins to each other. Leads are added in the Connections tab.',
     done: {
       kind: 'all',
@@ -176,7 +176,7 @@ export const transistorBias: Experiment = {
       id: 'q1',
       text: 'From the voltage across R1 and its resistance, work out the base current. How many times larger is the collector current?',
       answer:
-        'R1 has about 9.35 V across it, so the base current is about 9.3 µA, and the collector current is about 2.8 mA: about 300 times as large, which is the gain of the transistor.',
+        'R1 has about 9.35 V across it, so the base current is about 9.3 µA, and the collector current is about 1.9 mA: about 200 times as large, which is the gain of the transistor.',
     },
     {
       id: 'q2',

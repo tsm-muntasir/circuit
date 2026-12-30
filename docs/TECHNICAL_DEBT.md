@@ -29,6 +29,26 @@ Evidence is from commit `95219a2`. Finding numbers (F1 to F10) are those of [`PR
 | TD-19 | P3  | One language                                                                     | `i18n/locales.ts`: `en` and a pseudo-locale                                                                                           | M per language |
 | TD-20 | P3  | No mail provider is configured; the log mailer is the default                    | `mail/mailer.ts`                                                                                                                      | S              |
 
+## Status after Phase 2
+
+| ID    | Now                         | What changed                                                                                                                                                                                                                                |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TD-1  | **Mostly done**, one gap    | The engine solves nonlinear circuits in the Designer's paths (`solveOperatingPoint`, small-signal AC, time domain), and the web and API call sites use it. **No web or API test with a device, and the page was not looked at** (new TD-24) |
+| TD-6  | Partly                      | A data sheet envelope suite now exists (`lab-core/src/datasheet.reference.test.ts`). The parameters are still in six files                                                                                                                  |
+| TD-7  | Half done                   | Small-signal AC is built. The relay still has no model                                                                                                                                                                                      |
+| TD-10 | **Done**                    | 200 diodes 273 ms to 63 ms, 400 diodes 540 ms to 170 ms (the Newton iterations were being verified one by one). A CI benchmark gates it                                                                                                     |
+| TD-4  | Not started for experiments | The devices have independent checks now; the nine experiments still take their expected values from the engine or the model's constants                                                                                                     |
+
+New debts found during Phase 2:
+
+| ID    | P   | Debt                                                                                               | Evidence                                                                                            | Effort |
+| ----- | --- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------ |
+| TD-21 | P3  | A transient assembles the whole system at every step, though only the right-hand side changes      | Profile: 19% in `assembleLinear`, 46% in the dense solve with refinement                            | M      |
+| TD-22 | P2  | The data sheet limits were entered by the author and their revisions are not recorded              | `datasheet.reference.test.ts` header                                                                | S      |
+| TD-23 | P2  | The engine's circuit has no operating limits, so a Designer circuit is not checked against ratings | `compile/circuit.ts`; ratings are in `lab-core/ratings.ts`                                          | M      |
+| TD-24 | P1  | No web or API test with a nonlinear part in the analysis path                                      | `analysis/logic/run.ts`, `analysis/jobs.ts` changed; their suites are linear only                   | S      |
+| TD-25 | P3  | A floating part on the bench is read as 0 V (the bench turns the structure check off)              | `lab-core/netlist.ts` passes `checkStructure: false`; there is no finding for an IC input left open | S      |
+
 ## Detail
 
 ### TD-1. Nonlinear parts in the Designer (P0, L)

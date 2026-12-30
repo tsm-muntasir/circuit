@@ -14,6 +14,8 @@ import { assembleLinear, linearTerminalCurrents } from '../mna/linear.ts';
 import type { LinearSystem, ReactivePolicy } from '../mna/linear.ts';
 import { COMPONENT_DEFS } from '../model/elements.ts';
 import { checkAcStructure, checkSinusoidalSources } from '../structure/ac.ts';
+import { isNonlinear } from '../nonlinear/devices.ts';
+import { smallSignalCircuit } from '../nonlinear/smallSignal.ts';
 import { NOISE_FLOOR, TOLERANCE, checkRelative, makeReport } from '../verify/report.ts';
 import type { VerificationCheck } from '../verify/report.ts';
 import { ENGINE_VERSION } from '../version.ts';
@@ -296,6 +298,12 @@ export function buildAcResults(
  * `verification.verified` is true only if all of them pass.
  */
 export function solveAC(circuit: Circuit, options: ACOptions = {}): ACResult {
+  // A circuit with devices is solved for the small signal about its operating point (docs/SIMULATION_ENGINE.md 4.3).
+  if (circuit.elements.some(isNonlinear)) {
+    const linear = smallSignalCircuit(circuit);
+    if (!linear.ok) return failed(linear.diagnostics);
+    return solveAC(linear.circuit, options);
+  }
   const structural = [...checkAcStructure(circuit), ...checkSinusoidalSources(circuit)];
   if (structural.length > 0) return failed(structural);
 

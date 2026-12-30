@@ -581,7 +581,7 @@ The framework solves an expected reading from an analog diagram. For a digital e
 
 1. **No propagation delay and no clock from the generator.** The bench is solved as a DC circuit, so a gate answers at once, and a clock has to be a switch. An experiment that shows the delay of a gate on the scope, or counts a generator's pulses, is not possible.
 2. **Memory is in the settings of the part.** Two numbers, `state` and `clock`, which a student can see and change in the properties of the IC. A student who sets them is presetting the part, which is allowed.
-3. **A 74LS input is a 10 kΩ pull-up.** An input left alone reads high, which is what a 74LS input does. The voltage it floats to on a real part is about 1.4 V, not the supply.
+3. **A 74LS input is a 12.5 kΩ pull-up (changed from 10 kΩ by the data sheet check of Phase 2: IIL at 0.4 V is 0.37 mA, inside the limit of 0.4 mA).** An input left alone reads high, which is what a 74LS input does. The voltage it floats to on a real part is about 1.4 V, not the supply.
 4. **Power-up state is zero.** A real flip-flop powers up in a state that cannot be known.
 5. **A part's damage is not modelled.** A supply of 9 V gives `IC_SUPPLY_OUT_OF_RANGE` and an undefined output, and the part does not fail.
 6. **The first solution, before any instrument changed the circuit, has the gates undriven.** The check for an ammeter across a source reads that first solution, so a bench of logic with an ammeter across a gate output may be judged by it. Not tried.

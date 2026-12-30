@@ -18,6 +18,14 @@ function failed(diagnostics: Diagnostic[]): DCResult {
   return { status: 'failed', diagnostics, engineVersion: ENGINE_VERSION };
 }
 
+export interface DCOptions {
+  /**
+   * `false` leaves out the verification of the result, for the solves that are steps of another solve. The report then says
+   * that it was not checked and is never `verified`. Default `true`.
+   */
+  check?: boolean;
+}
+
 /**
  * DC operating point by Modified Nodal Analysis.
  *
@@ -26,7 +34,7 @@ function failed(diagnostics: Diagnostic[]): DCResult {
  * satisfying their definitions, power balance, the linear-system residual and the
  * condition number. `verification.verified` is true only if all of them pass.
  */
-export function solveDC(circuit: Circuit): DCResult {
+export function solveDC(circuit: Circuit, options: DCOptions = {}): DCResult {
   const structural = checkDcStructure(circuit);
   if (structural.length > 0) return failed(structural);
 
@@ -105,11 +113,22 @@ export function solveDC(circuit: Circuit): DCResult {
     else absorbed += power;
   }
 
-  const report = makeReport(
-    verify(circuit, elements, nodeVoltages, relativeResidual, condition.value),
-  );
+  // An iteration of a larger solve (the Newton loop) is checked once, at the end, against the exact device equations. Checking
+  // each iteration repeats the work of the whole solve (it was 60% of the time of a circuit of 200 diodes) for a result nobody reads.
+  const report =
+    options.check === false
+      ? makeReport([
+          {
+            id: 'not-checked',
+            label: 'Not checked: one step of a larger solve, which is checked as a whole',
+            passed: false,
+            error: Number.NaN,
+            tolerance: 0,
+          },
+        ])
+      : makeReport(verify(circuit, elements, nodeVoltages, relativeResidual, condition.value));
   const diagnostics: Diagnostic[] = [];
-  if (!report.verified) {
+  if (!report.verified && options.check !== false) {
     const failedChecks = report.checks.filter((c) => !c.passed).map((c) => c.label);
     diagnostics.push(
       createDiagnostic(

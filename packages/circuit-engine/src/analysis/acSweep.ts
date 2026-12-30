@@ -4,6 +4,8 @@ import { abs, arg, div, sub } from '../complex/complex.ts';
 import type { Complex } from '../complex/complex.ts';
 import { createDiagnostic } from '../diagnostics/diagnostics.ts';
 import type { Diagnostic } from '../diagnostics/diagnostics.ts';
+import { isNonlinear } from '../nonlinear/devices.ts';
+import { smallSignalCircuit } from '../nonlinear/smallSignal.ts';
 import { checkAcStructure, checkSinusoidalSources } from '../structure/ac.ts';
 import { makeReport } from '../verify/report.ts';
 import type { VerificationCheck, VerificationReport } from '../verify/report.ts';
@@ -151,6 +153,12 @@ export function solveACSweep(circuit: Circuit, options: ACSweepOptions): ACSweep
   if (points > 1 && stopHz === startHz)
     return invalid('A sweep with several points needs a stop frequency above the start frequency.');
 
+  // A circuit with devices is swept for the small signal about its operating point (docs/SIMULATION_ENGINE.md 4.3).
+  if (circuit.elements.some(isNonlinear)) {
+    const linear = smallSignalCircuit(circuit);
+    if (!linear.ok) return failed(linear.diagnostics);
+    return solveACSweep(linear.circuit, options);
+  }
   const structural = [...checkAcStructure(circuit), ...checkSinusoidalSources(circuit)];
   if (structural.length > 0) return failed(structural);
 

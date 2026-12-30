@@ -15,6 +15,7 @@ import {
   controlVoltages,
   deviceCurrents,
   isNonlinear,
+  overdriven,
   skeleton,
 } from '../nonlinear/devices.ts';
 import { GMIN, NEWTON_DEFAULTS, limitControls, solveOperatingPoint } from '../nonlinear/newton.ts';
@@ -398,6 +399,9 @@ function simulate(
   // With nonlinear devices every solve is a Newton iteration on linear elements that stand for them (docs/virtual-lab/04
   // section 7.2); without them it is the one linear solve, with its matrix kept for the next step of the same length.
   const devices = circuit.elements.filter(isNonlinear);
+  const memoryless = !circuit.elements.some(
+    (e) => e.type === 'capacitor' || e.type === 'inductor' || e.type === 'coupled_inductors',
+  );
   const fixed =
     devices.length === 0 ? circuit.elements : circuit.elements.filter((e) => !isNonlinear(e));
   const gmins: Element[] =
@@ -479,6 +483,33 @@ function simulate(
           converged = false;
       }
       if (converged) {
+        // A junction that the circuit drives past what its equation can give has no current worth reporting: refuse it, as the
+        // operating point does, rather than integrate a made-up number.
+        // A circuit with a capacitor or an inductor remembers: the inrush into a capacitor from a source is bounded by the step,
+        // and the estimate of the integration error says whether the step was fine enough. Without one the circuit is a DC
+        // problem at every instant, and the DC rule applies.
+        const driven = memoryless
+          ? devices.filter((d) => overdriven(d, controlVoltages(d, at)))
+          : [];
+        if (driven.length > 0) {
+          return {
+            ok: false,
+            failure: {
+              ok: false,
+              diagnostics: [
+                createDiagnostic(
+                  'E_NO_CONVERGENCE',
+                  `${driven.map((d) => d.id).join(', ')} would carry a current beyond what its equation can give: its junction is driven by the circuit with nothing to limit the current.`,
+                  {
+                    elementIds: driven.map((d) => d.id),
+                    suggestion:
+                      'Put a resistance in series with it, or limit the current of the source that drives it.',
+                  },
+                ),
+              ],
+            },
+          };
+        }
         warm = next;
         return { ok: true, system, ...solved };
       }
@@ -905,6 +936,18 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
     elementCurrents[element.id] = [];
   }
 
+  // The elements that touch each node, found once: the current law is checked at every node of every output sample, and
+  // looking through every element for every node made that check the larger part of the run (a ladder of 100 sections).
+  const incidence = new Map<NodeId, { element: Element; terminal: string }[]>();
+  const byId = new Map(circuit.elements.map((e) => [e.id, e]));
+  for (const element of circuit.elements) {
+    for (const [terminal, at] of Object.entries(element.nodes)) {
+      const list = incidence.get(at);
+      if (list === undefined) incidence.set(at, [{ element, terminal }]);
+      else list.push({ element, terminal });
+    }
+  }
+
   let worstKcl = 0;
   let runLargest = 0;
   const candidates: { sum: number; magnitude: number; roundoff: number }[] = [];
@@ -933,7 +976,6 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
 
     const voltage = (node: NodeId): Complex => c(valueAt(system, x, node));
     const branch = (key: string): Complex => c(x[system.branchIndex.get(key)!]!);
-    const byId = new Map(circuit.elements.map((e) => [e.id, e]));
     const firstTerminal = (element: Element): string => COMPONENT_DEFS[element.type].terminals[0]!;
     const controllerValue = (id: ElementId): Complex => {
       const controller = byId.get(id)!;
@@ -979,20 +1021,17 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
       // A resistor's current is (Va - Vb) / R, and each voltage is only known to a rounding error: where two voltages
       // agree to the last digit, the current is that rounding divided by R (the same allowance the DC solve makes).
       let roundoff = 0;
-      for (const element of circuit.elements) {
-        for (const [terminal, at] of Object.entries(element.nodes)) {
-          if (at !== node) continue;
-          const value = currentsByElement.get(element.id)![terminal]?.re ?? 0;
-          sum += value;
-          magnitude += Math.abs(value);
-          if (element.type === 'resistor') {
-            roundoff +=
-              (16 *
-                Number.EPSILON *
-                (Math.abs(valueAt(system, x, element.nodes['A']!)) +
-                  Math.abs(valueAt(system, x, element.nodes['B']!)))) /
-              (element.params['resistance'] as number);
-          }
+      for (const { element, terminal } of incidence.get(node) ?? []) {
+        const value = currentsByElement.get(element.id)![terminal]?.re ?? 0;
+        sum += value;
+        magnitude += Math.abs(value);
+        if (element.type === 'resistor') {
+          roundoff +=
+            (16 *
+              Number.EPSILON *
+              (Math.abs(valueAt(system, x, element.nodes['A']!)) +
+                Math.abs(valueAt(system, x, element.nodes['B']!)))) /
+            (element.params['resistance'] as number);
         }
       }
       if (hasDevices) {

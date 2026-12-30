@@ -14,7 +14,7 @@ import {
   createDiagnostic,
   solveAC,
   solveACSweep,
-  solveDC,
+  solveOperatingPoint,
   solveFundamental,
   solveMethod,
   solveProblem,
@@ -137,7 +137,7 @@ export function runJob(job: AnalysisJob, limits: JobLimits): JobResults[Analysis
       };
     }
     case 'dc':
-      return withCircuit(job.document, limits, (c) => solveDC(c));
+      return withCircuit(job.document, limits, (c) => solveOperatingPoint(c));
     case 'ac':
       return withCircuit(job.document, limits, (c) => solveAC(c, job.options));
     case 'acSweep':

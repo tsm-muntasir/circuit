@@ -33,6 +33,8 @@ The brief is yours; this is how it is divided. Each item ends with a test, not w
 | 2.6  | **Performance**: profile assembly, factorisation, Newton and the time stepping; add benchmarks for nonlinear and transient; optimise only what a profile shows                                                                                                                                                                                  | A benchmark table with budgets enforced in CI                                         |
 | 2.7  | **Document** equations, assumptions, methods and limits in `docs/SIMULATION_ENGINE.md`                                                                                                                                                                                                                                                          | The document and the tests say the same thing                                         |
 
+**Status.** Tasks 2.2 to 2.5, 2.6 and 2.7 are done, and 2.3 and 2.1 in part; see [`SIMULATION_ENGINE.md`](SIMULATION_ENGINE.md) and the report that goes with it. Not done: operating limits as data on the circuit (2.1), web and API tests with a device (TD-24), sparse factorisation and incremental assembly (2.6), data sheet revisions (TD-22).
+
 Exit criteria (yours): existing experiments still work; DC and AC pass independent tests; transient waveforms are
 plausible and checked; non-convergent circuits give meaningful errors; instruments read real solver outputs; no hardcoded
 readings.

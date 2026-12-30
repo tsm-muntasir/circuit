@@ -1005,7 +1005,8 @@ export function solveCompiled(compiled: Compiled, res: NetResolution): Solved {
   const built = islandCircuits(compiled, res);
   const solutions = built.islands.map((entry): IslandSolution => {
     const { island, names } = entry;
-    const result = solveOperatingPoint(entry.circuit);
+    // A part with its inputs left open is normal on a bench: it is read as 0 V through the conductance of every node.
+    const result = solveOperatingPoint(entry.circuit, { checkStructure: false });
     const voltage = new Map<string, number>();
     const elements = new Map<string, DCSolved['elements'][string]>();
     if (result.status === 'ok') {

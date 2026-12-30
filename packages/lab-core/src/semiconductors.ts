@@ -55,7 +55,8 @@ export function ledModel(colour: string): DiodeModel {
 export const BJT_MODELS: Readonly<
   Record<string, { saturationCurrent: number; betaForward: number; betaReverse: number }>
 > = {
-  '2N3904': { saturationCurrent: 6.7e-15, betaForward: 300, betaReverse: 6 },
+  // hFE of the 2N3904 is 100 to 300 at 10 mA and 1 V on the data sheet (onsemi): 200 is the middle of it, and keeps the Early effect inside the limit.
+  '2N3904': { saturationCurrent: 6.7e-15, betaForward: 200, betaReverse: 6 },
   BC547: { saturationCurrent: 7e-15, betaForward: 400, betaReverse: 7 },
   '2N3906': { saturationCurrent: 1.4e-15, betaForward: 180, betaReverse: 4 },
   BC557: { saturationCurrent: 2e-14, betaForward: 250, betaReverse: 5 },

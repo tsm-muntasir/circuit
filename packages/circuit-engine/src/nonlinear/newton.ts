@@ -3,6 +3,7 @@ import type { Circuit, Element, ElementId, NodeId } from '../compile/circuit.ts'
 import { createDiagnostic } from '../diagnostics/diagnostics.ts';
 import type { Diagnostic } from '../diagnostics/diagnostics.ts';
 import { solveDC } from '../analysis/dc.ts';
+import { checkDcStructure } from '../structure/dc.ts';
 import type { DCResult, DCSolved, ElementResult } from '../analysis/types.ts';
 import { NOISE_FLOOR, checkRelative, makeReport } from '../verify/report.ts';
 import type { VerificationCheck } from '../verify/report.ts';
@@ -16,6 +17,7 @@ import {
   deviceTerminals,
   isNonlinear,
   overdriven,
+  skeleton,
 } from './devices.ts';
 
 /**
@@ -39,9 +41,20 @@ export interface NewtonOptions {
   /** Absolute tolerance on a node voltage, in volts. */
   vntol?: number;
   maxIterations?: number;
+  /**
+   * Check the structure of the circuit (a floating part, a loop of sources, a cut-set of current sources) before iterating,
+   * with each device standing for its junctions as a resistance. Default `true`. A bench leaves it out, because a part with
+   * its inputs left open is a normal thing on a bench and is read as 0 V through the conductance that every node has.
+   */
+  checkStructure?: boolean;
 }
 
-export const NEWTON_DEFAULTS = { reltol: 1e-6, vntol: 1e-6, maxIterations: 100 } as const;
+export const NEWTON_DEFAULTS = {
+  reltol: 1e-6,
+  vntol: 1e-6,
+  maxIterations: 100,
+  checkStructure: true,
+} as const;
 /** The conductance from every node to ground that the final solution keeps, as SPICE does. */
 export const GMIN = 1e-12;
 const GMIN_STAGES = [1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, GMIN];
@@ -228,7 +241,10 @@ function stage(
       controls.set(device.id, limited);
       companionElements.push(...companions(device, limited));
     }
-    const solved = solveDC({ ...circuit, elements: [...base, ...companionElements] });
+    const solved = solveDC(
+      { ...circuit, elements: [...base, ...companionElements] },
+      { check: false },
+    );
     if (solved.status !== 'ok') {
       return {
         ok: false,
@@ -290,7 +306,17 @@ function failedResult(diagnostics: Diagnostic[]): DCResult {
 export function solveOperatingPoint(circuit: Circuit, options: NewtonOptions = {}): DCResult {
   const devices = circuit.elements.filter(isNonlinear);
   if (devices.length === 0) return solveDC(circuit);
+  // The conductance to ground that the iteration puts on every node would hide a part with no connection to the rest, as a
+  // node at 0 V. So the structure is checked first, with each device standing for its junctions as a resistance: a floating
+  // part, a loop of sources or a cut-set of current sources is reported as such, as the linear solver reports it.
   const o: Required<NewtonOptions> = { ...NEWTON_DEFAULTS, ...options };
+  if (o.checkStructure) {
+    const structural = checkDcStructure({
+      ...circuit,
+      elements: circuit.elements.flatMap((e) => (isNonlinear(e) ? skeleton(e) : [e])),
+    });
+    if (structural.length > 0) return failedResult(structural);
+  }
   const linear = circuit.elements.filter((e) => !isNonlinear(e));
 
   let attempt = stage(circuit, linear, devices, GMIN, 1, new Map(), undefined, o);

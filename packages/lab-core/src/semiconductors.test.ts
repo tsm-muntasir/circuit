@@ -107,7 +107,7 @@ describe('the transistors on the bench', () => {
     assert.ok(collector !== undefined, `collector voltage not found among ${vc}`);
     const ic = (10 - collector) / 1000;
     const ib = (10 - 0.66) / 930e3;
-    near(ic / ib, 300 * (1 + collector / 100), 0.06, 'current gain');
+    near(ic / ib, 200 * (1 + collector / 100), 0.06, 'current gain');
   });
 
   it('an NMOS on a gate voltage of 3 V in 100 Ω: the drain current of the level-1 equation, with channel-length modulation', () => {

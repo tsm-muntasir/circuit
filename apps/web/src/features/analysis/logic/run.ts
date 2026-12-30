@@ -4,7 +4,7 @@ import {
   formatValue,
   solveAC,
   solveACSweep,
-  solveDC,
+  solveOperatingPoint,
   solveFundamental,
   solveMethod,
   solveTheorem,
@@ -40,7 +40,8 @@ export type AnalysisOutcome =
 export function runAnalysis(circuit: Circuit, request: AnalysisRequest): AnalysisOutcome {
   switch (request.kind) {
     case 'dc':
-      return { kind: 'dc', result: solveDC(circuit) };
+      // A circuit with devices is solved by Newton's method; one without them by the linear solver, unchanged.
+      return { kind: 'dc', result: solveOperatingPoint(circuit) };
     case 'theorem':
       return { kind: 'theorem', result: solveTheorem(circuit, request.request) };
     case 'method':

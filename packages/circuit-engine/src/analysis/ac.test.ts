@@ -524,16 +524,34 @@ describe('AC: refusals and diagnostics', () => {
     assert.equal(result.verification.verified, true);
   });
 
-  it('refuses parts it cannot model', () => {
+  it('refuses parts it cannot model: a relay has no model yet, and says so', () => {
+    const relay: Element = {
+      id: 'RLY1',
+      type: 'relay',
+      nodes: { COILP: 'a', COILN: '0', COM: 'b', NO: 'c', NC: 'd' },
+      params: {
+        coilResistance: 400,
+        coilInductance: 0.1,
+        pickupCurrent: 0.02,
+        dropoutCurrent: 0.01,
+      },
+    };
+    const result = solveAC(circuit(VAC('V1', 'a', '0', 1, 50), relay));
+    assert.equal(result.status, 'failed');
+    assert.equal(result.diagnostics[0]!.code, 'E_UNSUPPORTED_ELEMENT');
+  });
+
+  it('a diode is no longer refused: it is solved for the small signal about its operating point (see reference/smallSignal)', () => {
     const diode: Element = {
       id: 'D1',
       type: 'diode',
-      nodes: { A: 'a', K: '0' },
+      nodes: { A: 'b', K: '0' },
       params: { saturationCurrent: 1e-14, emissionCoefficient: 1 },
     };
-    const result = solveAC(circuit(VAC('V1', 'a', '0', 1, 50), diode));
-    assert.equal(result.status, 'failed');
-    assert.equal(result.diagnostics[0]!.code, 'E_UNSUPPORTED_ELEMENT');
+    const result = solveAC(
+      circuit(VAC('V1', 'a', '0', 0.01, 50, 0, 5), R('R1', 'a', 'b', 1000), diode),
+    );
+    assert.equal(result.status, 'ok');
   });
 
   it('never calls an exactly resonant lossless parallel LC verified', () => {

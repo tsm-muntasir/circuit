@@ -26,3 +26,5 @@ export {
   solveOperatingPoint,
 } from './newton.ts';
 export type { NewtonInfo, NewtonMethod, NewtonOptions, NonlinearSolved } from './newton.ts';
+export { smallSignalCircuit } from './smallSignal.ts';
+export type { SmallSignal } from './smallSignal.ts';
