@@ -425,3 +425,10 @@ node --test "packages/circuit-engine/src/reference/*.test.ts"       only the ind
 ```
 
 The data sheet suite is in `packages/lab-core`: `pnpm --filter @eee/lab-core test`.
+
+## 12. Results at the Phase 2 commit
+
+CI on commit `017be9f`, green (lint, type checks, format, dependency audit, Prisma validate, coverage gates, benchmark, the Docker
+stack and Playwright on three engines): engine 594 tests (96.7% lines, 90.9% branches, 94.4% functions), `lab-core` 407
+(99.2%, 93.2%, 97.1%), `lab-experiments` 146, `calculators` 107, `content` 28, `schemas` 75, API 324, web 545, browser 249. The tests the engine had before Phase 2 pass unchanged except for one, which expected a diode to be refused by the AC solver
+and now expects a relay to be (a diode is solved for the small signal).
