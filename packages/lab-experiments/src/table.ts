@@ -51,6 +51,7 @@ export function buildTable(
             task.tolerance,
             record.value,
             expectedValue(experiment, task),
+            task.signed === true,
           );
           return { text: record.text, value: record.value, state: outcome.within ? 'ok' : 'off' };
         }
@@ -68,6 +69,7 @@ export function buildTable(
             task.tolerance,
             record.value,
             expectedValue(experiment, task),
+            task.signed === true,
           );
           const percent = outcome.error * 100;
           vars[column.id] = percent;
@@ -99,6 +101,8 @@ export function buildTable(
                 },
                 abs: (x) => Math.abs(Number(x)),
                 sqrt: (x) => Math.sqrt(Number(x)),
+                ln: (x) => Math.log(Number(x)),
+                hypot: (a, b) => Math.hypot(Number(a), Number(b)),
               },
             });
             if (!Number.isFinite(value)) return EMPTY;

@@ -46,6 +46,28 @@ export interface GridRequest {
   circuits: readonly Circuit[];
   /** Elements whose time constants the grid does not have to follow: the scope's own input capacitance. */
   ignore?: ReadonlySet<string>;
+  /**
+   * Resistors of the instruments that measure (the input resistance of a scope or a meter, which are not part of the circuit's
+   * dynamics): taken out of the circuit when its time constants are worked out. With them in, an inductor in a series loop with a
+   * capacitor has the 1 megohm of a probe for the resistance it sees, which gives it a time constant of ten nanoseconds that is
+   * not in the circuit at all.
+   */
+  loads?: ReadonlySet<string>;
+}
+
+/** The input resistances and other loads of the instruments in a compiled bench: every resistor they own but the output resistance of a source. */
+export function measuringLoads(compiled: Compiled): Set<string> {
+  return new Set(
+    compiled.elements
+      .filter(
+        (e) =>
+          e.owner.kind === 'instrument' &&
+          e.element.type === 'resistor' &&
+          !e.element.id.endsWith('.Rout') &&
+          !e.element.id.endsWith('.Rtest'),
+      )
+      .map((e) => e.element.id),
+  );
 }
 
 export type GridPlan =
@@ -85,10 +107,18 @@ export function alignStep(
 }
 
 /** The time constants of the circuits, whose parts the grid has to follow. */
-function shortestTimeConstant(circuits: readonly Circuit[], ignore: ReadonlySet<string>): number {
+function shortestTimeConstant(
+  circuits: readonly Circuit[],
+  ignore: ReadonlySet<string>,
+  loads: ReadonlySet<string>,
+): number {
   let shortest = Infinity;
   for (const circuit of circuits) {
-    const suggestion = suggestTransientSettings(circuit);
+    const bare =
+      loads.size === 0
+        ? circuit
+        : { ...circuit, elements: circuit.elements.filter((e) => !loads.has(e.id)) };
+    const suggestion = suggestTransientSettings(bare);
     for (const tc of suggestion?.timeConstants ?? [])
       if (!ignore.has(tc.elementId) && tc.seconds > 0 && Number.isFinite(tc.seconds))
         shortest = Math.min(shortest, tc.seconds);
@@ -112,7 +142,8 @@ export function planGrid(request: GridRequest): GridPlan {
 
   const hDisplay = timeDiv / SCOPE_MODEL.samplesPerDivision;
   const hSignal = fastest > 0 ? 1 / fastest / 200 : Infinity;
-  const hTau = shortestTimeConstant(circuits, request.ignore ?? new Set()) / 20;
+  const hTau =
+    shortestTimeConstant(circuits, request.ignore ?? new Set(), request.loads ?? new Set()) / 20;
   const base = Math.min(hDisplay, hSignal);
   let step = base;
   let limited = false;
@@ -177,12 +208,7 @@ const warmed = new WeakMap<Circuit, Circuit>();
 
 function warmStartOnce(circuit: Circuit): Circuit {
   const sources = circuit.elements.filter(isSource);
-  if (
-    sources.length === 0 ||
-    !circuit.elements.some(isNonlinear) ||
-    !circuit.elements.some(hasMemory)
-  )
-    return circuit;
+  if (sources.length === 0 || !circuit.elements.some(hasMemory)) return circuit;
   const slowest = Math.min(...sources.map((s) => waveformOf(s.params).frequency));
   if (!(slowest > 0)) return circuit;
   const period = 1 / slowest;
@@ -219,9 +245,17 @@ function warmStartOnce(circuit: Circuit): Circuit {
   };
 }
 
-/** Solves one island from switch-on, on a grid. All sources are off before t = 0 and on from it. */
-export function solveWindow(circuit: Circuit, stopTime: number, step: number): TransientOutcome {
-  const warm = warmStart(circuit);
+/**
+ * Solves one island on a grid. By default from its steady state (see `warmStart`); with `steady` false from switch-on: all sources
+ * are off before t = 0 and on from it.
+ */
+export function solveWindow(
+  circuit: Circuit,
+  stopTime: number,
+  step: number,
+  steady = true,
+): TransientOutcome {
+  const warm = steady ? warmStart(circuit) : circuit;
   const result = solveTransient(warm, {
     stopTime,
     timeStep: step,
@@ -301,6 +335,8 @@ export function chooseMethod(
 ): { method: 'none' } | { method: 'phasor'; frequency: number } | { method: 'transient' } {
   const sources = circuit.elements.filter(isSource);
   if (sources.length === 0) return { method: 'none' };
+  // The phasor solve is linear: a diode in the circuit is linearised about its DC point, which is not what a rectifier does.
+  if (circuit.elements.some(isNonlinear)) return { method: 'transient' };
   const waves = sources.map((s) => waveformOf(s.params));
   const frequency = waves[0]!.frequency;
   const same = waves.every(
@@ -372,7 +408,11 @@ export function planMeasure(circuit: Circuit): MeasurePlan | { refused: true; st
   const constants = (suggestTransientSettings(circuit)?.timeConstants ?? []).map((t) => t.seconds);
   const longest = constants.length > 0 ? Math.max(...constants) : 0;
   const shortest = constants.length > 0 ? Math.min(...constants) : Infinity;
-  const settle = Math.ceil(Math.max(5 * longest, 3 * longPeriod) / longPeriod) * longPeriod;
+  // A circuit that has been run up to its steady state (`warmStart`) has settled when the window begins.
+  const warmed = warmStart(circuit) !== circuit;
+  const settle = warmed
+    ? 2 * longPeriod
+    : Math.ceil(Math.max(5 * longest, 3 * longPeriod) / longPeriod) * longPeriod;
   const window = 10 * longPeriod;
   const hSignal = 1 / fastest / 200;
   const aligned = alignStep(sources, Math.max(Math.min(hSignal, shortest / 20), hSignal / 10));

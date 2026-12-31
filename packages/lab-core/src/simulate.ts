@@ -819,6 +819,17 @@ function dmmDisplay(
 
   switch (panel.mode) {
     case 'vdc': {
+      // The mean of a waveform that a rectifier made: from a solve in time, when the circuit needs one.
+      if (ac?.mean === true)
+        return ac.failed
+          ? invalid('failed')
+          : shows(
+              ac.value,
+              'V',
+              'base',
+              { method: ac.method, unverified: base.unverified || !ac.verified },
+              panel.range === 'auto' ? neededRange(ranges, ac.value) : index,
+            );
       const v = between(solved, wiring.vohm, wiring.com);
       return v === undefined ? invalid('failed') : shows(v, 'V', 'base');
     }
@@ -853,6 +864,20 @@ function dmmDisplay(
       const plugged = panel.mode === 'madc' ? wiring.plugged.ma : wiring.plugged.a10;
       const shunt = panel.mode === 'madc' ? DMM_MODEL.milliampShunt : DMM_MODEL.ampShunt;
       if (!plugged) return shows(0, 'A', panel.mode === 'madc' ? 'milli' : 'base');
+      if (ac?.mean === true && element !== undefined)
+        return ac.failed
+          ? invalid('failed')
+          : shows(
+              ac.value,
+              'A',
+              panel.mode === 'madc' ? 'milli' : 'base',
+              {
+                burden: Math.abs(ac.value) * shunt,
+                method: ac.method,
+                unverified: base.unverified || !ac.verified,
+              },
+              panel.range === 'auto' ? neededRange(ranges, ac.value) : index,
+            );
       // A blown fuse is an open circuit: the meter reads nothing, and the console says why.
       const current = element === undefined ? 0 : shuntCurrent(solved, element, node);
       if (current === undefined) return invalid('failed');

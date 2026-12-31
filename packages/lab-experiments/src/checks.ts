@@ -1,14 +1,15 @@
 import {
   connected,
   dmmPanel,
+  electricalKey,
   jackVertex,
   parseSeatLabel,
   psuPanel,
   resolveNets,
   simulate,
 } from '@eee/lab-core';
-import type { BenchDocument, BenchSolution, NetResolution } from '@eee/lab-core';
-import type { Check } from './types.ts';
+import type { BenchDocument, BenchSolution, NetResolution, ScopeDisplay } from '@eee/lab-core';
+import type { Check, ScopeQuantity } from './types.ts';
 
 /**
  * What is true of a student's bench, asked of the bench and nothing else. The nets are read from what is seated
@@ -22,13 +23,29 @@ export interface Context {
   solution: () => BenchSolution;
 }
 
+/**
+ * The last few solutions, by the electrical content of the bench. Recording a reading, or moving a part on the table, changes the
+ * document and not what is solved; a circuit with a rectifier takes a second to solve, so it is not done again for those.
+ */
+const SOLVED = new Map<string, BenchSolution>();
+const SOLVED_KEPT = 6;
+
 export function contextOf(doc: BenchDocument, known?: BenchSolution): Context {
   const res = resolveNets(doc);
   let solved = known;
   return {
     doc,
     res,
-    solution: () => (solved ??= simulate(doc, res)),
+    solution: () => {
+      if (solved !== undefined) return solved;
+      const key = electricalKey(doc);
+      const kept = SOLVED.get(key);
+      if (kept !== undefined) return (solved = kept);
+      solved = simulate(doc, res);
+      SOLVED.set(key, solved);
+      if (SOLVED.size > SOLVED_KEPT) SOLVED.delete(SOLVED.keys().next().value as string);
+      return solved;
+    },
   };
 }
 
@@ -41,6 +58,18 @@ export function joined(ctx: Context, a: string, b: string): boolean {
 export function pluggedJack(ctx: Context, instrumentRef: string, jack: string): boolean {
   const instrument = ctx.doc.instruments.find((i) => i.ref === instrumentRef);
   return instrument !== undefined && ctx.res.netOf.has(jackVertex(instrument.id, jack));
+}
+
+/** One number of what a scope shows: a measurement of a channel, or the phase of channel 2 ahead of channel 1. */
+export function scopeQuantity(
+  display: ScopeDisplay,
+  quantity: ScopeQuantity,
+  channel: 'ch1' | 'ch2',
+): number | undefined {
+  if (quantity === 'phase') return display.phase;
+  const shown = display.channels[channel === 'ch1' ? 0 : 1];
+  if (!shown.on || !shown.connected) return undefined;
+  return shown.measurements?.[quantity];
 }
 
 export function check(ctx: Context, c: Check): boolean {
@@ -75,6 +104,17 @@ export function check(ctx: Context, c: Check): boolean {
     case 'setting': {
       const value = doc.instruments.find((i) => i.ref === c.instrument)?.panel[c.key];
       return typeof value === 'number' && value >= c.within[0] && value <= c.within[1];
+    }
+    case 'settingIs': {
+      const value = doc.instruments.find((i) => i.ref === c.instrument)?.panel[c.key];
+      return value === c.value;
+    }
+    case 'scope': {
+      const scope = doc.instruments.find((i) => i.ref === c.instrument);
+      const display = scope === undefined ? undefined : ctx.solution().displays[scope.id];
+      if (display?.kind !== 'scope' || display.state !== 'ok') return false;
+      const value = scopeQuantity(display, c.quantity, c.channel ?? 'ch1');
+      return value !== undefined && value >= c.within[0] && value <= c.within[1];
     }
     case 'outputEnabled': {
       const supply = doc.instruments.find((i) => i.ref === c.instrument);

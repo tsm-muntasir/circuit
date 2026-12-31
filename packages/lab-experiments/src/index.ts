@@ -9,4 +9,5 @@ export * from './report.ts';
 export * from './assess.ts';
 export * from './pdf.ts';
 export * from './script.ts';
+export { acFns, AC_FUNCTION_NAMES } from './acFns.ts';
 export { EXPERIMENTS, findExperiment } from './registry.ts';

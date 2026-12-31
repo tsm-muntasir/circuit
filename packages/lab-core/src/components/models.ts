@@ -165,22 +165,26 @@ export function transformerCtElements(c: PartContext): Element[] {
   const ct = c.node('CT');
   const s2 = c.node('S2');
   const out: Element[] = [];
-  const pIn = rp > 0 ? `x:${c.ref}.p` : p1;
+  // The primary's resistance is in front of both copies. The second copy has a tenth of an ohm of its own: without it a DC solve, in
+  // which an inductor is a wire, would see two wires in parallel across the supply, a loop of ideal voltage sources.
+  const pA = rp > 0 ? `x:${c.ref}.p` : p1;
+  const pB = `x:${c.ref}.pb`;
   const aIn = rs > 0 ? `x:${c.ref}.a` : s1;
   const bIn = rs > 0 ? `x:${c.ref}.b` : s2;
-  if (rp > 0) out.push(resistor(`${c.ref}.Rp`, p1, pIn, rp));
+  if (rp > 0) out.push(resistor(`${c.ref}.Rp`, p1, pA, rp));
+  out.push(resistor(`${c.ref}.Rpb`, pA, pB, 0.1));
   if (rs > 0) {
     out.push(resistor(`${c.ref}.Ra`, s1, aIn, rs));
     out.push(resistor(`${c.ref}.Rb`, s2, bIn, rs));
   }
   out.push(...isolationElements(c, p2, ct, c.ref));
-  const half = (id: string, from: string, to: string): Element => ({
+  const half = (id: string, primary: string, from: string, to: string): Element => ({
     id: `${c.ref}.${id}`,
     type: 'coupled_inductors',
-    nodes: { A1: pIn, B1: p2, A2: from, B2: to },
+    nodes: { A1: primary, B1: p2, A2: from, B2: to },
     params: { inductance1: 2 * lp, inductance2: (2 * lp) / (ratio * ratio), coupling: k },
   });
-  out.push(half('La', aIn, ct), half('Lb', ct, bIn));
+  out.push(half('La', pA, aIn, ct), half('Lb', pB, ct, bIn));
   return out;
 }
 

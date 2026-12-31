@@ -1,4 +1,4 @@
-import { jackVertex, parseSeatLabel, terminalVertex } from '@eee/lab-core';
+import { EARTH_VERTEX, jackVertex, objectDef, parseSeatLabel, terminalVertex } from '@eee/lab-core';
 import type { ObjectRef } from '@eee/lab-core';
 import type { Context } from './checks.ts';
 import { referenceOf, solveReference } from './reference.ts';
@@ -26,13 +26,26 @@ export interface ComparisonFinding {
   params: Record<string, string>;
 }
 
-/** The name of a reference terminal on the bench: `V1.P` is the `POS` socket of `PSU1`. */
+/** The sockets of the instruments that a source of the reference is: the plus and the minus of each kind. */
+const SOURCE_JACKS: Readonly<Record<string, { P: string; N: string }>> = {
+  psu: { P: 'POS', N: 'NEG' },
+  fgen: { P: 'OUT', N: 'GND' },
+  mains: { P: 'L', N: 'N' },
+};
+
+/** The name of a reference terminal on the bench: `V1.P` is the `POS` socket of `PSU1`, and `K1.A1` is `T1.P1` where the experiment says so. */
 export function benchName(experiment: Experiment, id: string): string {
+  const alias = experiment.names?.[id];
+  if (alias !== undefined) return alias;
   const dot = id.lastIndexOf('.');
   const element = id.slice(0, dot);
   const terminal = id.slice(dot + 1);
   const instrument = experiment.bench[element];
   if (instrument === undefined) return id;
+  const type = experiment.start.find((s) => s.do === 'instrument' && s.ref === instrument);
+  const jacks = type?.do === 'instrument' ? SOURCE_JACKS[type.type] : undefined;
+  if (jacks !== undefined && (terminal === 'P' || terminal === 'N'))
+    return `${instrument}.${jacks[terminal]}`;
   return `${instrument}.${terminal === 'P' ? 'POS' : terminal === 'N' ? 'NEG' : terminal}`;
 }
 
@@ -87,7 +100,12 @@ export function compareWithReference(experiment: Experiment, ctx: Context): Comp
       vertex = terminalVertex(seat.partId, seat.terminal);
       object = { kind: 'part', id: seat.partId };
     } else if (seat.kind === 'jack') {
-      vertex = jackVertex(seat.instrumentId, seat.jack);
+      // The earth post of a generator is the chassis, which is where its output returns whether or not a lead is in it.
+      const instrument = doc.instruments.find((i) => i.id === seat.instrumentId);
+      const earthed =
+        objectDef(instrument?.type ?? '')?.terminals.find((t) => t.name === seat.jack)?.earth ===
+        true;
+      vertex = earthed ? EARTH_VERTEX : jackVertex(seat.instrumentId, seat.jack);
       object = { kind: 'instrument', id: seat.instrumentId };
     } else continue;
     const net = res.netOf.get(vertex);
@@ -219,7 +237,7 @@ export function compareWithReference(experiment: Experiment, ctx: Context): Comp
 
   // A circuit that is all there, joined as it should be, with its supply on and no current in it, has a break the
   // joins do not show: a part that is not in its holes the way the leads suggest, or a switch that is open.
-  if (out.length === 0) {
+  if (out.length === 0 && experiment.reference !== 'topology') {
     const solved = solveReference(experiment);
     for (const element of reference.circuit.elements) {
       if (element.type !== 'dc_voltage' || experiment.bench[element.id] === undefined) continue;

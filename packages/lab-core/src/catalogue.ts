@@ -135,6 +135,8 @@ export const SCOPE_SLOPES = ['rising', 'falling'] as const;
 export const SCOPE_TRIGGER_MODES = ['auto', 'normal', 'single'] as const;
 /** How many of the screens before the present one stay drawn, faint: none, a few, many. */
 export const SCOPE_PERSISTENCE = ['off', 'short', 'long'] as const;
+/** What the screen begins from: the circuit as it is after it has been running (steady), or as the sources are switched on. */
+export const SCOPE_STARTUPS = ['steady', 'switch-on'] as const;
 
 const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
 const earthJack = (name: string, x: number, y: number): TerminalDef => ({
@@ -469,6 +471,7 @@ const DEFS: readonly ObjectDef[] = [
       number('trigLevel', 'V', 0, -1000, 1000),
       { key: 'trigMode', kind: 'choice', default: 'auto', choices: SCOPE_TRIGGER_MODES },
       { key: 'persistence', kind: 'choice', default: 'off', choices: SCOPE_PERSISTENCE },
+      { key: 'startup', kind: 'choice', default: 'steady', choices: SCOPE_STARTUPS },
       { key: 'cursors', kind: 'boolean', default: false },
       { key: 'cursorSource', kind: 'choice', default: 'ch1', choices: SCOPE_CHANNELS },
       number('cursorA', 'div', 3, 0, 10),

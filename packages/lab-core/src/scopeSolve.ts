@@ -2,7 +2,14 @@ import { EARTH_VERTEX, jackVertex, resolveNets } from './connectivity.ts';
 import type { Net } from './connectivity.ts';
 import { objectDef } from './catalogue.ts';
 import type { BenchDocument, ObjectRef, PlacedInstrument } from './document.ts';
-import { dynamicBench, nodeSeries, planGrid, solveWindow, withJumps } from './dynamic.ts';
+import {
+  dynamicBench,
+  measuringLoads,
+  nodeSeries,
+  planGrid,
+  solveWindow,
+  withJumps,
+} from './dynamic.ts';
 import type { DynamicBench } from './dynamic.ts';
 import { SCOPE_MODEL, scopePanel } from './instruments.ts';
 import type { ScopeWiring } from './netlist.ts';
@@ -79,7 +86,13 @@ function solveScope(
       .filter((e) => e.owner.id === instrument.id && e.element.type === 'capacitor')
       .map((e) => e.element.id),
   );
-  const plan = planGrid({ timeDiv: panel.timeDiv, hPosition: panel.hPosition, circuits, ignore });
+  const plan = planGrid({
+    timeDiv: panel.timeDiv,
+    hPosition: panel.hPosition,
+    circuits,
+    ignore,
+    loads: measuringLoads(bench.compiled),
+  });
   if (!plan.ok) {
     findings.push({
       code: 'SCOPE_REFUSED',
@@ -103,7 +116,12 @@ function solveScope(
     new Map(
       [...indices].map((index) => [
         index,
-        solveWindow(bench.islands[index]!.circuit, plan.stopTime, plan.grid.step / factor),
+        solveWindow(
+          bench.islands[index]!.circuit,
+          plan.stopTime,
+          plan.grid.step / factor,
+          panel.startup === 'steady',
+        ),
       ]),
     );
   let factor = 1;

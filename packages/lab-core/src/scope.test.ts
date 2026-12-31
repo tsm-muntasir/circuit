@@ -240,6 +240,8 @@ describe('AT-S2: a 1 kHz, 2 V peak sine from the generator into the scope', () =
   it('AC coupling removes the offset once its 10 ms time constant has passed, DC coupling keeps it', () => {
     const { b, scope } = sine({ offset: 2 });
     b.set('instrument', scope, 'timeDiv', 5e-3);
+    // From switch-on: the default starts from the steady state, where the coupling capacitor has long since charged.
+    b.set('instrument', scope, 'startup', 'switch-on');
     const dc = scopeOf(b.run(), scope).channels[0].measurements!;
     within(dc.mean, 2, 5e-3, 'mean with DC coupling');
     b.set('instrument', scope, 'ch1Coupling', 'ac');
@@ -298,7 +300,8 @@ describe('AT-S3: a square wave into an RC low pass', () => {
       r: 1000,
       c: 1e-7,
       panel: { shape: 'square', frequency: 1000, amplitude: 1 },
-      scope: { timeDiv: 2e-4, trigLevel: 0 },
+      // From switch-on: the closed form below starts the capacitor at 0 V.
+      scope: { timeDiv: 2e-4, trigLevel: 0, startup: 'switch-on' },
     });
     const d = scopeOf(b.run(), scope);
     assert.equal(d.state, 'ok');

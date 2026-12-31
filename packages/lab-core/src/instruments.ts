@@ -347,6 +347,8 @@ export interface ScopePanel {
   trigLevel: number;
   trigMode: 'auto' | 'normal' | 'single';
   persistence: 'off' | 'short' | 'long';
+  /** `steady`: a circuit with varying sources is run up to its steady state before the screen. `switch-on`: the screen begins as the sources are switched on. */
+  startup: 'steady' | 'switch-on';
   cursors: boolean;
   cursorSource: ScopeChannelKey;
   cursorA: number;
@@ -380,6 +382,7 @@ export function scopePanel(instrument: PlacedInstrument): ScopePanel {
     persistence: ((p: string) => (p === 'short' || p === 'long' ? p : 'off'))(
       valueOf<string>(instrument, 'persistence', 'off'),
     ),
+    startup: valueOf<string>(instrument, 'startup', 'steady') === 'switch-on' ? 'switch-on' : 'steady',
     cursors: valueOf(instrument, 'cursors', false),
     cursorSource: source('cursorSource'),
     cursorA: valueOf(instrument, 'cursorA', 3),

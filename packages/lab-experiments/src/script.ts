@@ -95,8 +95,14 @@ function applyRaw(experiment: Experiment, doc: BenchDocument, step: SolutionStep
       }
       case 'instrument': {
         const sameType = doc.instruments.filter((i) => i.type === step.type).length;
+        const fixed: Partial<Record<typeof step.type, number>> = {
+          psu: -400,
+          mains: -450,
+          fgen: 380,
+          scope: 120,
+        };
         const at = {
-          x: step.x ?? (step.type === 'psu' ? -400 : -150 + 200 * sameType),
+          x: step.x ?? fixed[step.type] ?? -150 + 200 * sameType,
           y: step.y ?? -250,
         };
         let next = run(doc, { type: 'add', objectType: step.type, ...at });

@@ -28,9 +28,23 @@ export type Check =
   | { kind: 'meterMode'; instrument: string; mode: DmmMode }
   | { kind: 'meterJack'; instrument: string; jack: string }
   | { kind: 'setting'; instrument: string; key: string; within: readonly [number, number] }
+  /** A setting that is a word: the generator on a square wave, a channel of the scope AC coupled. */
+  | { kind: 'settingIs'; instrument: string; key: string; value: Value }
+  /** What a scope shows now, between two numbers: a phase of a channel against the other, a frequency. */
+  | {
+      kind: 'scope';
+      instrument: string;
+      quantity: ScopeQuantity;
+      channel?: 'ch1' | 'ch2';
+      within: readonly [number, number];
+    }
   | { kind: 'outputEnabled'; instrument: string }
   | { kind: 'recorded'; task: string }
   | { kind: 'all'; checks: readonly Check[] };
+
+/** What the display of an oscilloscope says of a channel (or, for `phase`, of the two). */
+export type ScopeQuantity =
+  'max' | 'min' | 'peak' | 'vpp' | 'mean' | 'rms' | 'frequency' | 'period' | 'duty' | 'phase';
 
 export interface Step {
   id: string;
@@ -49,7 +63,22 @@ export type Measure =
   | { kind: 'voltage'; plus: string; minus: string }
   /** In series: one jack on `from`, COM on `to`, or the other way round. */
   | { kind: 'current'; from: string; to: string }
-  | { kind: 'resistance'; a: string; b: string };
+  | { kind: 'resistance'; a: string; b: string }
+  /** The multimeter on AC volts across two points: the true RMS of what is there. */
+  | { kind: 'acVoltage'; plus: string; minus: string }
+  /**
+   * What a channel of an oscilloscope measures at a point of the circuit: the probe on `at`, its clip on `ground`. The scope's own
+   * measurement of the waveform on the screen, not a multimeter's number.
+   */
+  | { kind: 'waveform'; channel: 'ch1' | 'ch2'; at: string; ground: string; quantity: WaveQuantity }
+  /** The two channels at once: channel 1 at `input`, channel 2 at `output`: the gain (peak to peak over peak to peak), or the phase of 2 ahead of 1. */
+  | { kind: 'transfer'; input: string; output: string; ground: string; quantity: 'gain' | 'phase' };
+
+/** The measurements of the scope that a task can ask for. */
+export type WaveQuantity =
+  'max' | 'min' | 'peak' | 'vpp' | 'mean' | 'rms' | 'frequency' | 'period' | 'duty';
+
+export type TaskUnit = 'V' | 'A' | 'Ω' | 'Hz' | 's' | '°' | '';
 
 export interface Tolerance {
   relative?: number;
@@ -62,10 +91,17 @@ export interface Task {
   instrument: string;
   measure: Measure;
   /** An expression over the reference solution: `v('R1.A','R1.B')`, `i('R1')`, `r('R1')`. */
+  /**
+   * What the reading should be. For a multimeter on DC it is an expression over the solved reference. For a reading of a waveform, or
+   * of AC volts, it is a closed form (docs/AC_LAB.md): the experiment's own equations, in the functions of `acFns.ts`, that do not
+   * call the engine.
+   */
   expected: string;
   /** Element values to set in the reference for this task, by reference id: the supply that was set to 3 V. */
   with?: Readonly<Record<string, number>>;
-  unit: 'V' | 'A' | 'Ω';
+  unit: TaskUnit;
+  /** The sign is part of the reading: a phase that lags is not one that leads. */
+  signed?: boolean;
   tolerance: Tolerance;
   /** What has to be set before the reading means anything, said in words and as checks. */
   setup?: string;
@@ -119,7 +155,7 @@ export type SolutionStep =
   | { do: 'seat'; ref: string; at: string }
   | {
       do: 'instrument';
-      type: 'psu' | 'dmm';
+      type: 'psu' | 'dmm' | 'fgen' | 'scope' | 'mains';
       ref: string;
       x?: number;
       y?: number;
@@ -146,6 +182,14 @@ export interface Experiment {
   requires: { parts: readonly string[]; instruments: readonly string[] };
   /** The circuit as it is drawn, and, compiled, the ideal circuit that expected values are solved from. */
   diagram: SchematicDocument;
+  /**
+   * `dc` (the default): the reference is solved at its operating point, and the expected values of readings come from it.
+   * `topology`: the circuit has sources that vary and parts that a DC solve does not make sense of (a transformer, a rectifier), so
+   * the diagram says only what is joined to what, and the expected values are closed forms.
+   */
+  reference?: 'dc' | 'topology';
+  /** Terminals of the diagram by the name they have on the bench, where they differ: `K1.A1` is `T1.P1`. */
+  names?: Readonly<Record<string, string>>;
   /** Reference ids that are an instrument on the bench: `V1` is `PSU1`. */
   bench: Readonly<Record<string, string>>;
   /** False when the experiment is not a circuit to be joined up (the ohmmeter on single resistors). */
@@ -157,4 +201,10 @@ export interface Experiment {
   tables: readonly TableSpec[];
   questions: readonly Question[];
   solution: readonly SolutionStep[];
+  /** What should be seen when the circuit works, said before it is built. Part of an AC experiment's sheet. */
+  expectedObservations?: readonly string[];
+  /** The equations the expected values come from, named. */
+  equations?: readonly { label: string; latex: string }[];
+  /** How to go from the readings to the result, and what to compare with what. */
+  analysis?: readonly Block[];
 }

@@ -1,3 +1,11 @@
+import { acVoltageMeasurement } from './experiments/ac-voltage-measurement.ts';
+import { rcCircuit } from './experiments/rc-circuit.ts';
+import { rlCircuit } from './experiments/rl-circuit.ts';
+import { rlcResonance } from './experiments/rlc-resonance.ts';
+import { halfWaveRectifier } from './experiments/half-wave-rectifier.ts';
+import { fullWaveRectifier } from './experiments/full-wave-rectifier.ts';
+import { bridgeRectifier } from './experiments/bridge-rectifier.ts';
+import { capacitorFilter } from './experiments/capacitor-filter.ts';
 import { binaryCounter } from './experiments/binary-counter.ts';
 import { colourCode } from './experiments/colour-code.ts';
 import { diodeDrop } from './experiments/diode-drop.ts';
@@ -34,6 +42,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
   binaryCounter,
   regulator7805,
   nonInvertingAmplifier,
+  acVoltageMeasurement,
+  rcCircuit,
+  rlCircuit,
+  rlcResonance,
+  halfWaveRectifier,
+  fullWaveRectifier,
+  bridgeRectifier,
+  capacitorFilter,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>

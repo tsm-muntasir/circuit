@@ -1,6 +1,13 @@
 import { islandFor } from '../netlist.ts';
 import type { BenchDocument, PlacedInstrument } from '../document.ts';
-import { dynamicBench, nodeSeries, planGrid, solveWindow, withJumps } from '../dynamic.ts';
+import {
+  dynamicBench,
+  measuringLoads,
+  nodeSeries,
+  planGrid,
+  solveWindow,
+  withJumps,
+} from '../dynamic.ts';
 import type { RefusalCause } from '../scope.ts';
 import type { Settled, SimFinding } from '../simulate.ts';
 import type { AnalyzerWiring } from './compile.ts';
@@ -269,7 +276,13 @@ export function analyzerDisplay(
       .filter((e) => e.owner.kind === 'instrument' && e.element.type === 'capacitor')
       .map((e) => e.element.id),
   );
-  const plan = planGrid({ timeDiv: panel.timeDiv, hPosition: 0, circuits, ignore });
+  const plan = planGrid({
+    timeDiv: panel.timeDiv,
+    hPosition: 0,
+    circuits,
+    ignore,
+    loads: measuringLoads(bench.compiled),
+  });
   if (!plan.ok) {
     return finish({
       ...emptyDisplay(panel, channels, 'refused'),

@@ -1,6 +1,7 @@
-import { ZERO, sub } from '@eee/circuit-engine';
+import { ZERO, isNonlinear, sub } from '@eee/circuit-engine';
 import type { Circuit, Complex, TransientSolved } from '@eee/circuit-engine';
-import { DMM_ACCURACY_AC, dmmPanel } from './instruments.ts';
+import { mainsPanel } from './ac/mains.ts';
+import { DMM_ACCURACY_AC, dmmPanel, fgenPanel } from './instruments.ts';
 import {
   chooseMethod,
   dynamicBench,
@@ -26,8 +27,9 @@ import type { Settled } from './simulate.ts';
 
 export interface AcReading {
   method: 'none' | 'phasor' | 'transient';
-  /** Volts or amperes RMS. */
+  /** Volts or amperes RMS, or, when `mean` is set, the mean of the waveform: what a meter in a DC mode reads of a varying signal. */
   value: number;
+  mean?: boolean;
   /** The frequency of the source, or the lowest of them. */
   frequency?: number;
   outOfBand: boolean;
@@ -37,14 +39,15 @@ export interface AcReading {
 }
 
 const isAcMode = (mode: string): boolean => mode === 'vac' || mode === 'maac' || mode === 'aac';
+const isDcMode = (mode: string): boolean => mode === 'vdc' || mode === 'madc' || mode === 'adc';
 
 /** What the meter reads: the volts between two nodes, or the current through its shunt. */
 function quantity(
   mode: string,
   wiring: MeterWiring,
 ): { node: string; between?: string; element?: string } {
-  if (mode === 'vac') return { node: wiring.vohm, between: wiring.com };
-  if (mode === 'maac')
+  if (mode === 'vac' || mode === 'vdc') return { node: wiring.vohm, between: wiring.com };
+  if (mode === 'maac' || mode === 'madc')
     return { node: wiring.ma, ...(wiring.shuntMa && { element: wiring.shuntMa }) };
   return { node: wiring.a10, ...(wiring.shuntA && { element: wiring.shuntA }) };
 }
@@ -55,11 +58,11 @@ function transientRms(
   circuit: Circuit,
   read: (result: TransientSolved) => number[] | undefined,
   plan: MeasurePlan,
-): { value: number; verified: boolean } | { error: string } {
+): { value: number; mean: number; verified: boolean } | { error: string } {
   const outcome = solveWindow(circuit, plan.stopTime, plan.step);
   if (!outcome.ok) return { error: outcome.diagnostics.map((d) => d.message).join(' ') };
   const raw = read(outcome.result);
-  if (raw === undefined) return { value: 0, verified: outcome.result.verification.verified };
+  if (raw === undefined) return { value: 0, mean: 0, verified: outcome.result.verification.verified };
   const { time, values: series } = withJumps(outcome.result.time, raw, outcome.jumps);
   const from = plan.settle;
   const to = plan.settle + plan.window;
@@ -96,12 +99,23 @@ function transientRms(
     firstHalf === 0 && secondHalf === 0
       ? true
       : Math.abs(secondHalf - firstHalf) <= 0.02 * Math.max(firstHalf, secondHalf);
-  return { value, verified: outcome.result.verification.verified && settled };
+  return { value, mean, verified: outcome.result.verification.verified && settled };
 }
 
 export function acReadings(doc: BenchDocument, settled: Settled): Map<string, AcReading> {
   const out = new Map<string, AcReading>();
-  const meters = doc.instruments.filter((i) => i.type === 'dmm' && isAcMode(dmmPanel(i).mode));
+  // A meter in a DC mode reads the mean of what it is across. That is the DC solution (the sources at their mean) unless the circuit
+  // has a device that is not linear and a source that varies: a rectifier's output is not the rectification of the mean. Only
+  // then is it read from a solve in time.
+  const varies = doc.instruments.some(
+    (i) =>
+      (i.type === 'fgen' && fgenPanel(i).output) || (i.type === 'mains' && mainsPanel(i).output),
+  );
+  const meters = doc.instruments.filter(
+    (i) =>
+      i.type === 'dmm' &&
+      (isAcMode(dmmPanel(i).mode) || (varies && isDcMode(dmmPanel(i).mode))),
+  );
   if (meters.length === 0) return out;
   const bench = dynamicBench(doc, settled);
   for (const instrument of meters) {
@@ -116,6 +130,8 @@ export function acReadings(doc: BenchDocument, settled: Settled): Map<string, Ac
       continue;
     }
     const entry = bench.islands[index]!;
+    const mean = isDcMode(panel.mode);
+    if (mean && !entry.circuit.elements.some(isNonlinear)) continue;
     const method = chooseMethod(entry.circuit);
     const sources = entry.circuit.elements.filter(
       (e) => e.type === 'ac_voltage' || e.type === 'ac_current',
@@ -196,7 +212,8 @@ export function acReadings(doc: BenchDocument, settled: Settled): Map<string, Ac
           }
         : {
             method: 'transient',
-            value: reading.value,
+            value: mean ? reading.mean : reading.value,
+            ...(mean && { mean: true }),
             ...(lowest !== undefined && { frequency: lowest }),
             outOfBand,
             verified: reading.verified,

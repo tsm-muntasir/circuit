@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { objectDef, parseSeatLabel, simulate } from '@eee/lab-core';
 import type { BenchDocument } from '@eee/lab-core';
 import { contextOf } from './checks.ts';
+import { AC_FUNCTION_NAMES } from './acFns.ts';
 import { namesIn, parse, stringsIn } from './expr.ts';
 import { evaluateProgress, expectedValue } from './progress.ts';
 import { referenceOf, solveReference } from './reference.ts';
@@ -54,11 +55,15 @@ function nameExists(experiment: Experiment, name: string): boolean {
 }
 
 const FN_EXPECTED = new Set(['v', 'i', 'r', 'abs', 'sqrt', 'min', 'max']);
-const FN_TABLE = new Set(['t', 'e', 'part', 'abs', 'sqrt']);
+/** The readings of a waveform and of AC volts are expected from closed forms, which call these and none of the reference's. */
+const FN_FORMULA = new Set([...AC_FUNCTION_NAMES, 'abs', 'sqrt', 'min', 'max']);
+const FN_TABLE = new Set(['t', 'e', 'part', 'abs', 'sqrt', 'ln', 'hypot']);
+const isFormula = (kind: string, topology: boolean): boolean =>
+  topology || ['acVoltage', 'waveform', 'transfer'].includes(kind);
 
 describe('every experiment', () => {
   it('is listed once, with a name that is a slug and ids that are its own', () => {
-    assert.equal(EXPERIMENTS.length, 16);
+    assert.equal(EXPERIMENTS.length, 24);
     assert.equal(new Set(EXPERIMENTS.map((e) => e.slug)).size, EXPERIMENTS.length);
     for (const e of EXPERIMENTS) {
       assert.match(e.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, e.slug);
@@ -80,8 +85,13 @@ describe('every experiment', () => {
   for (const experiment of EXPERIMENTS) {
     describe(experiment.slug, () => {
       it('has a reference that compiles, solves and verifies, and that every task can be expected from', () => {
-        const solved = solveReference(experiment);
-        assert.equal(solved.verification.verified, true);
+        // An experiment of the AC laboratory has a reference that says only what is joined to what: its circuit is not one that a DC
+        // solve means anything for. It has to compile, and its readings are expected from closed forms.
+        assert.ok(referenceOf(experiment).circuit.elements.length > 0);
+        if (experiment.reference !== 'topology') {
+          const solved = solveReference(experiment);
+          assert.equal(solved.verification.verified, true);
+        }
         for (const task of experiment.tasks) {
           const value = expectedValue(experiment, task);
           assert.ok(Number.isFinite(value), `${task.id}: expected is ${value}`);
@@ -121,6 +131,8 @@ describe('every experiment', () => {
             case 'instrumentPlaced':
             case 'meterMode':
             case 'setting':
+            case 'settingIs':
+            case 'scope':
             case 'outputEnabled': {
               const ref = c.kind === 'instrumentPlaced' ? c.ref : c.instrument;
               assert.ok(
@@ -140,22 +152,31 @@ describe('every experiment', () => {
           );
           const m = task.measure;
           names.push(
-            ...(m.kind === 'voltage'
+            ...(m.kind === 'voltage' || m.kind === 'acVoltage'
               ? [m.plus, m.minus]
               : m.kind === 'current'
                 ? [m.from, m.to]
-                : [m.a, m.b]),
+                : m.kind === 'resistance'
+                  ? [m.a, m.b]
+                  : m.kind === 'waveform'
+                    ? [m.at, m.ground]
+                    : [m.input, m.output, m.ground]),
           );
           const node = parse(task.expected);
           const used = namesIn(node);
           assert.deepEqual(used.vars, [], `${task.id}: names in expected`);
+          const allowed = isFormula(m.kind, experiment.reference === 'topology')
+            ? FN_FORMULA
+            : FN_EXPECTED;
           for (const fn of used.calls)
-            assert.ok(FN_EXPECTED.has(fn), `${task.id}: ${fn} is not a function`);
-          for (const s of stringsIn(node)) {
-            const known =
-              reference.node.has(s) || reference.circuit.elements.some((e) => e.id === s);
-            assert.ok(known, `${task.id}: the reference has no ${s}`);
-          }
+            assert.ok(allowed.has(fn), `${task.id}: ${fn} is not a function`);
+          // The words in the calls of a closed form are the names of what to pick ('rms', 'sine'), not terminals of the reference.
+          if (!isFormula(m.kind, experiment.reference === 'topology'))
+            for (const s of stringsIn(node)) {
+              const known =
+                reference.node.has(s) || reference.circuit.elements.some((e) => e.id === s);
+              assert.ok(known, `${task.id}: the reference has no ${s}`);
+            }
         }
         for (const name of names)
           assert.ok(nameExists(experiment, name), `${experiment.slug}: nothing is called ${name}`);
@@ -176,7 +197,7 @@ describe('every experiment', () => {
                 for (const s of stringsIn(node)) {
                   const isTask = taskIds.has(s);
                   const isPart = onTable(experiment).parts.has(s);
-                  const isKey = ['resistance'].includes(s);
+                  const isKey = ['resistance', 'capacitance', 'inductance'].includes(s);
                   assert.ok(isTask || isPart || isKey, `${table.title}: ${s} is nothing`);
                 }
               }

@@ -1,7 +1,9 @@
 import { dmmPanel } from '@eee/lab-core';
-import type { DmmDisplay, Observation } from '@eee/lab-core';
+import type { DmmDisplay, Observation, ScopeDisplay } from '@eee/lab-core';
+import { formatValue } from '@eee/circuit-engine';
 import type { DCSolved } from '@eee/circuit-engine';
-import { check, joined } from './checks.ts';
+import { acFns } from './acFns.ts';
+import { check, joined, scopeQuantity } from './checks.ts';
 import type { Context } from './checks.ts';
 import { compareWithReference } from './compare.ts';
 import type { ComparisonFinding } from './compare.ts';
@@ -33,6 +35,24 @@ const MODES: Record<Task['measure']['kind'], readonly string[]> = {
   voltage: ['vdc'],
   current: ['madc', 'adc'],
   resistance: ['ohm'],
+  acVoltage: ['vac'],
+  waveform: [],
+  transfer: [],
+};
+
+/** The readings that are of a waveform or of AC volts: expected from the closed forms of the experiment, and not from the solved reference. */
+const FORMULA_KINDS: ReadonlySet<Task['measure']['kind']> = new Set([
+  'acVoltage',
+  'waveform',
+  'transfer',
+]);
+
+const FORMULA_FNS = {
+  ...acFns,
+  abs: (x: number | string) => Math.abs(Number(x)),
+  sqrt: (x: number | string) => Math.sqrt(Number(x)),
+  min: (a: number | string, b: number | string) => Math.min(Number(a), Number(b)),
+  max: (a: number | string, b: number | string) => Math.max(Number(a), Number(b)),
 };
 
 const referenceSolutions = new WeakMap<Experiment, Map<string, DCSolved>>();
@@ -54,12 +74,85 @@ function solvedFor(experiment: Experiment, task: Task): DCSolved {
 
 /** What the reference says the task's reading should be. */
 export function expectedValue(experiment: Experiment, task: Task): number {
+  // An experiment whose diagram only gives connections (reference 'topology') has no DC solution to read from: all its expected values are closed forms.
+  if (FORMULA_KINDS.has(task.measure.kind) || experiment.reference === 'topology')
+    return evaluate(parse(task.expected), { vars: {}, fns: FORMULA_FNS });
   const solved = solvedFor(experiment, task);
   return evaluate(parse(task.expected), { vars: {}, fns: referenceFns(experiment, solved) });
 }
 
+/** What a task of a waveform reads from the scope: the instrument, and the number the display gives. */
+function readWaveform(task: Task, ctx: Context): Read {
+  const scope = ctx.doc.instruments.find((i) => i.ref === task.instrument);
+  if (scope === undefined || scope.type !== 'scope') return { ok: false, reason: 'no-instrument' };
+  const m = task.measure;
+  if (m.kind !== 'waveform' && m.kind !== 'transfer') return { ok: false, reason: 'wrong-place' };
+  const ref = scope.ref;
+  const at = (jack: string, where: string): boolean => joined(ctx, `${ref}.${jack}`, where);
+  const probes: { jack: string; clip: string; where: string }[] =
+    m.kind === 'waveform'
+      ? [
+          {
+            jack: m.channel === 'ch1' ? 'CH1' : 'CH2',
+            clip: m.channel === 'ch1' ? 'CH1G' : 'CH2G',
+            where: m.at,
+          },
+        ]
+      : [
+          { jack: 'CH1', clip: 'CH1G', where: m.input },
+          { jack: 'CH2', clip: 'CH2G', where: m.output },
+        ];
+  const ground = m.ground;
+  if (!probes.every((p) => at(p.jack, p.where) && at(p.clip, ground)))
+    return { ok: false, reason: 'wrong-place' };
+  if (!(task.requires ?? []).every((c) => check(ctx, c)))
+    return {
+      ok: false,
+      reason: 'not-ready',
+      ...(task.setup !== undefined && { detail: task.setup }),
+    };
+  const display = ctx.solution().displays[scope.id] as ScopeDisplay | undefined;
+  if (display === undefined || display.state !== 'ok') return { ok: false, reason: 'no-reading' };
+  const channels = m.kind === 'waveform' ? [m.channel] : (['ch1', 'ch2'] as const);
+  for (const channel of channels) {
+    const shown = display.channels[channel === 'ch1' ? 0 : 1];
+    if (!shown.on || !shown.connected)
+      return {
+        ok: false,
+        reason: 'not-ready',
+        detail: `Channel ${channel === 'ch1' ? 1 : 2} of ${ref} is off or has nothing on its probe.`,
+      };
+  }
+  let value: number | undefined;
+  if (m.kind === 'waveform') value = scopeQuantity(display, m.quantity, m.channel);
+  else if (m.quantity === 'phase') value = display.phase;
+  else {
+    const input = display.channels[0].measurements?.vpp;
+    const output = display.channels[1].measurements?.vpp;
+    value = input === undefined || output === undefined || input <= 0 ? undefined : output / input;
+  }
+  if (value === undefined || !Number.isFinite(value))
+    return {
+      ok: false,
+      reason: 'no-reading',
+      detail: `${ref} has nothing to measure here: it needs at least two whole periods of the signal on the screen.`,
+    };
+  return {
+    ok: true,
+    observation: {
+      task: task.id,
+      value,
+      text: formatValue(value, task.unit, { digits: 4 }),
+      unit: task.unit,
+      instrument: ref,
+    },
+  };
+}
+
 /** Whether a task can be read now, and if it can, what the reading is. */
 export function readTask(task: Task, ctx: Context): Read {
+  if (task.measure.kind === 'waveform' || task.measure.kind === 'transfer')
+    return readWaveform(task, ctx);
   const meter = ctx.doc.instruments.find((i) => i.ref === task.instrument);
   if (meter === undefined || meter.type !== 'dmm') return { ok: false, reason: 'no-instrument' };
   const panel = dmmPanel(meter);
@@ -69,7 +162,7 @@ export function readTask(task: Task, ctx: Context): Read {
   const at = (jack: string, where: string): boolean => joined(ctx, `${ref}.${jack}`, where);
   const m = task.measure;
   let placed: boolean;
-  if (m.kind === 'voltage') {
+  if (m.kind === 'voltage' || m.kind === 'acVoltage') {
     placed =
       (at('VOHM', m.plus) && at('COM', m.minus)) || (at('VOHM', m.minus) && at('COM', m.plus));
   } else if (m.kind === 'resistance') {
@@ -109,8 +202,16 @@ export interface Outcome {
 }
 
 /** A reading against what it should be. The size is compared, not the sign: the probes can be either way round. */
-export function compareReading(tolerance: Tolerance, measured: number, expected: number): Outcome {
-  const difference = Math.abs(measured) - Math.abs(expected);
+export function compareReading(
+  tolerance: Tolerance,
+  measured: number,
+  expected: number,
+  signed = false,
+  angle = false,
+): Outcome {
+  let difference = signed ? measured - expected : Math.abs(measured) - Math.abs(expected);
+  // Angles go round: 179° and −179° are 2° apart, not 358°.
+  if (angle && signed) difference = ((((difference + 180) % 360) + 360) % 360) - 180;
   const allowed = Math.max(tolerance.absolute ?? 0, (tolerance.relative ?? 0) * Math.abs(expected));
   return {
     error: expected === 0 ? (difference === 0 ? 0 : Infinity) : difference / Math.abs(expected),
@@ -148,7 +249,15 @@ export function evaluateProgress(experiment: Experiment, ctx: Context): Progress
       read: readTask(task, ctx),
       expected,
       outcome:
-        record === undefined ? undefined : compareReading(task.tolerance, record.value, expected),
+        record === undefined
+          ? undefined
+          : compareReading(
+              task.tolerance,
+              record.value,
+              expected,
+              task.signed === true,
+              task.unit === '°',
+            ),
     };
   });
   return {

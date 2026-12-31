@@ -16,6 +16,7 @@ export * from './simulate.ts';
 export * from './scope.ts';
 export * from './meters/index.ts';
 export * from './ac/mains.ts';
+export * as ac from './ac/index.ts';
 export * from './semiconductors.ts';
 export * from './opamp.ts';
 export * from './ratings.ts';
