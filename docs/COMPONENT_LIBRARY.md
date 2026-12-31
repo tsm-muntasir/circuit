@@ -221,3 +221,25 @@ These are the limits of Phase 4. They are also in each entry's data sheet in the
 Created: `packages/lab-core/src/components/{kit,defs,models,latch,readouts}.ts` and their tests `{stateless,latch,logicIcs}.test.ts`; `packages/lab-core/src/library/{types,data,index,prefs}.ts` and `library.test.ts`; `apps/web/.../bench/art/NewPartArt.tsx`; `panels/EntryDatasheet.tsx`; `state/libraryPrefs.ts`.
 
 Modified: `catalogue.ts` (17 types), `netlist.ts` (the new models and the latches), `simulate.ts` (latch settling, stress of multi-device parts, probes and segment currents, findings for the 555, LM324 and 79xx), `logic.ts` (combinational and shift devices), `opamp.ts` (LM324), `regulator.ts` (79xx), `ratings.ts`, `document.ts` (an entry can be placed by id), the library panel, the properties, the names and the messages.
+
+## 10. Results
+
+CI on `feature/foundation-and-designer`, run 52927117119, commit `63154f5` (the last code change; later commits are documents): verify and docker both green.
+
+| Suite           | Phase 3 (`36418ab`)   | Phase 4                        |
+| --------------- | --------------------- | ------------------------------ |
+| circuit-engine  | 594                   | 594                            |
+| lab-core        | 428                   | 803                            |
+| lab-experiments | 146                   | 146                            |
+| calculators     | 107                   | 107                            |
+| content         | 28                    | 28                             |
+| schemas         | 75                    | 75                             |
+| api             | 324                   | 324                            |
+| web             | 555                   | 569                            |
+| browser         | 258 passed, 2 skipped | 260 passed, 2 skipped, 1 flaky |
+
+The one flaky browser test is `virtual-lab-experiments.spec.ts` on WebKit (`transistor-bias` axe, both themes), which passed on its retry. It is not a Phase 4 test and was not touched; it is the kind of failure TD-17 records.
+
+Of the 375 new lab-core tests, 240 are the library's own (`library.test.ts`: the same pin, connectivity and invalid-connection checks run once for each of the 72 entries), 52 are the parts without memory, 40 the latching parts, and 43 the logic ICs. Fourteen new component tests in the web app cover the browser and the drawings, and three new browser tests (`virtual-lab-library.spec.ts`) cover search, the filters, a star that survives a reload, the data sheet and its accessibility scan, and a logic indicator lit through wires from the supply.
+
+What went wrong on the way: three test-writing mistakes that were not model faults (a load resistor of 100 ohm that the bench correctly opened before the part under test could show anything; a meter's own 10 megohm showing as 0.1 mV of leakage; a hole used twice), one real defect found by the tests (a transformer and an optocoupler each leave a side of the circuit with no reference, which the solver refuses, fixed by 1 gigaohm between the sides), and two CI failures: the web type check on the new tests, and the `aria-label` on the star and data sheet buttons, which made `getByLabel('Function')` in three older browser tests find the star of the function generator as well as the Function selector. The labels are now hidden text.
