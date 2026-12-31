@@ -1,19 +1,33 @@
-import { CATALOGUE, defaultParams } from '@eee/lab-core';
-import type { Category, ObjectDef, ObjectKind } from '@eee/lab-core';
+import {
+  LIBRARY_GROUPS,
+  defaultParams,
+  groupLibrary,
+  libraryEntry,
+  objectDef,
+  searchLibrary,
+} from '@eee/lab-core';
+import type { Fidelity, LibraryEntry, LibraryGroup } from '@eee/lab-core';
 import { useMemo, useState } from 'react';
 import { useT } from '../../../i18n';
 import { InstrumentArt } from '../bench/art/InstrumentArt';
 import { PartArt } from '../bench/art/PartArt';
 import { DRAG_TYPE } from '../bench/BenchCanvas';
-import { CATEGORY_NAME, CATEGORY_ORDER, OBJECT_NAME } from '../names';
+import { OBJECT_NAME } from '../names';
 import { useBenchStore } from '../state/benchStore';
+import { useLibraryPrefs } from '../state/libraryPrefs';
+import { EntryDatasheet } from './EntryDatasheet';
 
-/** A small picture of a catalogue entry, drawn from the same art as the bench. */
-function Thumbnail({ def }: { def: ObjectDef }) {
+type View = 'all' | 'favourites' | 'recent';
+const VIEWS: readonly View[] = ['all', 'favourites', 'recent'];
+const FIDELITIES: readonly Fidelity[] = ['ideal', 'datasheet-typical', 'behavioural'];
+
+/** A small picture of a library entry, drawn from the same art as the bench. */
+function Thumbnail({ entry }: { entry: LibraryEntry }) {
+  const def = objectDef(entry.type);
+  if (def === undefined) return null;
   const pad = 2;
   const w = def.size.w + pad * 2;
   const h = def.size.h + pad * 2;
-  // The instruments are large, and a pixel of the tray is wide in millimetres.
   return (
     <svg
       className="vlab-thumb"
@@ -22,7 +36,7 @@ function Thumbnail({ def }: { def: ObjectDef }) {
       focusable="false"
     >
       {def.kind === 'part' ? (
-        <PartArt type={def.type} params={defaultParams(def)} />
+        <PartArt type={def.type} params={{ ...defaultParams(def), ...entry.preset }} />
       ) : (
         <InstrumentArt type={def.type} />
       )}
@@ -31,29 +45,63 @@ function Thumbnail({ def }: { def: ObjectDef }) {
 }
 
 /**
- * The component tray: the things that can be taken to the bench. An item can be dragged onto the bench, or clicked to
- * pick it up and then clicked where it should go, or put down at once, at the keyboard cursor, with Enter.
+ * The component library. Every entry can be dragged onto the bench, clicked to pick it up and clicked again where it
+ * should go, or put down at the keyboard cursor with Enter. Beside each are a star, which keeps it under Favourites, and
+ * its data sheet. The list can be searched, shown by group, narrowed by how the part is modelled, and limited to the
+ * stars or to what was used last.
  */
 export function Tray() {
   const t = useT();
   const armed = useBenchStore((s) => s.ui.armed);
   const send = useBenchStore((s) => s.send);
+  const prefs = useLibraryPrefs((s) => s.prefs);
+  const toggleFavourite = useLibraryPrefs((s) => s.toggleFavourite);
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<View>('all');
+  const [group, setGroup] = useState<LibraryGroup | 'all'>('all');
+  const [fidelity, setFidelity] = useState<Fidelity | 'any'>('any');
+  const [canFail, setCanFail] = useState(false);
+  const [partial, setPartial] = useState(false);
+  const [inspected, setInspected] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
-  const groups = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return CATEGORY_ORDER.map((category: Category) => ({
-      category,
-      items: CATALOGUE.filter(
-        (def) =>
-          def.category === category &&
-          (needle === '' ||
-            t(OBJECT_NAME[def.type]).toLowerCase().includes(needle) ||
-            def.refPrefix.toLowerCase() === needle),
-      ),
-    })).filter((group) => group.items.length > 0);
-  }, [query, t]);
+  const name = (entry: LibraryEntry): string =>
+    entry.id === entry.type && OBJECT_NAME[entry.type] !== undefined
+      ? t(OBJECT_NAME[entry.type])
+      : entry.name;
+
+  const found = useMemo(() => {
+    const matches = searchLibrary(
+      {
+        query,
+        ...(group === 'all' ? {} : { groups: [group] }),
+        ...(fidelity === 'any' ? {} : { fidelity: [fidelity] }),
+        ...(canFail ? { canFail: true } : {}),
+        ...(partial ? { completeness: 'partial' as const } : {}),
+        ...(view === 'favourites' ? { ids: prefs.favourites } : {}),
+      },
+      (e) => e.failure.supported,
+    );
+    if (view !== 'recent') return matches;
+    const order = new Map(prefs.recent.map((id, i) => [id, i]));
+    return matches
+      .filter((e) => order.has(e.id))
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  }, [query, group, fidelity, canFail, partial, view, prefs]);
+
+  const sections: [LibraryGroup | null, LibraryEntry[]][] =
+    view === 'recent' ? [[null, found]] : groupLibrary(found);
+  const open = inspected === null ? undefined : libraryEntry(inspected);
+
+  const place = (entry: LibraryEntry): void => {
+    send({ type: 'placeAtCursor', objectType: entry.id });
+    const made = useBenchStore.getState().ui.selection[0];
+    setAnnouncement(
+      made === undefined
+        ? ''
+        : t('vlab.tray.placed', { name: name(entry), ref: refOf(made.id, made.kind) }),
+    );
+  };
 
   return (
     <section className="vlab-tray" aria-labelledby="vlab-tray-title">
@@ -74,45 +122,181 @@ export function Tray() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {groups.length === 0 && (
-        <p className="small text-secondary">{t('vlab.tray.noMatch', { query })}</p>
+      <div
+        className="btn-group btn-group-sm w-100 mb-2"
+        role="group"
+        aria-label={t('vlab.lib.views')}
+      >
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={`btn btn-outline-secondary${view === v ? ' active' : ''}`}
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
+          >
+            {t(
+              v === 'all'
+                ? 'vlab.lib.viewAll'
+                : v === 'favourites'
+                  ? 'vlab.lib.viewFavourites'
+                  : 'vlab.lib.viewRecent',
+            )}
+          </button>
+        ))}
+      </div>
+      <details className="vlab-filters mb-2">
+        <summary className="small">{t('vlab.lib.filters')}</summary>
+        <label className="visually-hidden" htmlFor="vlab-lib-group">
+          {t('vlab.lib.groupAll')}
+        </label>
+        <select
+          id="vlab-lib-group"
+          className="form-select form-select-sm mb-1"
+          value={group}
+          onChange={(event) => setGroup(event.target.value as LibraryGroup | 'all')}
+        >
+          <option value="all">{t('vlab.lib.groupAll')}</option>
+          {LIBRARY_GROUPS.map((g) => (
+            <option key={g} value={g}>
+              {t(`vlab.lib.group.${g}`)}
+            </option>
+          ))}
+        </select>
+        <label className="visually-hidden" htmlFor="vlab-lib-fidelity">
+          {t('vlab.lib.fidelityAny')}
+        </label>
+        <select
+          id="vlab-lib-fidelity"
+          className="form-select form-select-sm mb-1"
+          value={fidelity}
+          onChange={(event) => setFidelity(event.target.value as Fidelity | 'any')}
+        >
+          <option value="any">{t('vlab.lib.fidelityAny')}</option>
+          {FIDELITIES.map((f) => (
+            <option key={f} value={f}>
+              {t(`vlab.lib.fidelity.${f}`)}
+            </option>
+          ))}
+        </select>
+        <div className="form-check small">
+          <input
+            id="vlab-lib-fail"
+            type="checkbox"
+            className="form-check-input"
+            checked={canFail}
+            onChange={(event) => setCanFail(event.target.checked)}
+          />
+          <label className="form-check-label" htmlFor="vlab-lib-fail">
+            {t('vlab.lib.canFail')}
+          </label>
+        </div>
+        <div className="form-check small">
+          <input
+            id="vlab-lib-partial"
+            type="checkbox"
+            className="form-check-input"
+            checked={partial}
+            onChange={(event) => setPartial(event.target.checked)}
+          />
+          <label className="form-check-label" htmlFor="vlab-lib-partial">
+            {t('vlab.lib.partialOnly')}
+          </label>
+        </div>
+      </details>
+      <p className="small text-secondary mb-1" aria-live="polite">
+        {t('vlab.lib.count', { count: found.length })}
+      </p>
+      {open !== undefined && (
+        <div
+          className="vlab-detail panel mb-2"
+          role="region"
+          aria-label={t('vlab.lib.info', { name: name(open) })}
+        >
+          <div className="d-flex align-items-center mb-1">
+            <h3 className="h6 mb-0 me-auto">{name(open)}</h3>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              aria-label={t('vlab.lib.hideInfo', { name: name(open) })}
+              onClick={() => setInspected(null)}
+            >
+              <i className="bi bi-x-lg" aria-hidden="true" />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary mb-2"
+            onClick={() => send({ type: 'arm', objectType: open.id })}
+          >
+            {t('vlab.lib.place')}
+          </button>
+          <EntryDatasheet entry={open} />
+        </div>
       )}
-      {groups.map(({ category, items }) => (
-        <div key={category} className="vlab-tray__group">
-          <h3 className="vlab-tray__heading">{t(CATEGORY_NAME[category])}</h3>
+      {found.length === 0 && (
+        <p className="small text-secondary">
+          {view === 'favourites' && query === ''
+            ? t('vlab.lib.noFavourites')
+            : view === 'recent' && query === ''
+              ? t('vlab.lib.noRecent')
+              : t('vlab.tray.noMatch', { query })}
+        </p>
+      )}
+      {sections.map(([g, items]) => (
+        <div key={g ?? 'recent'} className="vlab-tray__group">
+          {g !== null && <h3 className="vlab-tray__heading">{t(`vlab.lib.group.${g}`)}</h3>}
           <ul className="list-unstyled mb-2">
-            {items.map((def) => {
-              const name = t(OBJECT_NAME[def.type]);
-              const active = armed === def.type;
+            {items.map((entry) => {
+              const label = name(entry);
+              const active = armed === entry.id;
+              const starred = prefs.favourites.includes(entry.id);
               return (
-                <li key={def.type}>
+                <li key={entry.id} className="vlab-tray__row">
                   <button
                     type="button"
                     className={`vlab-tray__item${active ? ' is-active' : ''}`}
                     aria-pressed={active}
                     draggable
-                    title={t('vlab.tray.itemHelp', { name })}
+                    title={t('vlab.tray.itemHelp', { name: label })}
                     onDragStart={(event) => {
-                      event.dataTransfer.setData(DRAG_TYPE, def.type);
+                      event.dataTransfer.setData(DRAG_TYPE, entry.id);
                       event.dataTransfer.effectAllowed = 'copy';
                     }}
-                    onClick={() => send({ type: 'arm', objectType: active ? null : def.type })}
+                    onClick={() => send({ type: 'arm', objectType: active ? null : entry.id })}
                     onKeyDown={(event) => {
-                      // Enter puts the part down at once, in the middle of the bench's keyboard cursor.
+                      // Enter puts the part down at once, at the bench's keyboard cursor.
                       if (event.key === 'Enter') {
                         event.preventDefault();
-                        send({ type: 'placeAtCursor', objectType: def.type });
-                        const made = useBenchStore.getState().ui.selection[0];
-                        setAnnouncement(
-                          made === undefined
-                            ? ''
-                            : t('vlab.tray.placed', { name, ref: refOf(made.id, made.kind) }),
-                        );
+                        place(entry);
                       }
                     }}
                   >
-                    <Thumbnail def={def} />
-                    <span className="vlab-tray__label">{name}</span>
+                    <Thumbnail entry={entry} />
+                    <span className="vlab-tray__label">{label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vlab-tray__icon"
+                    aria-pressed={starred}
+                    aria-label={t(starred ? 'vlab.lib.unfavourite' : 'vlab.lib.favourite', {
+                      name: label,
+                    })}
+                    onClick={() => toggleFavourite(entry.id)}
+                  >
+                    <i
+                      className={`bi ${starred ? 'bi-star-fill' : 'bi-star'}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="vlab-tray__icon"
+                    aria-expanded={inspected === entry.id}
+                    aria-label={t('vlab.lib.info', { name: label })}
+                    onClick={() => setInspected(inspected === entry.id ? null : entry.id)}
+                  >
+                    <i className="bi bi-info-circle" aria-hidden="true" />
                   </button>
                 </li>
               );
@@ -124,7 +308,7 @@ export function Tray() {
   );
 }
 
-function refOf(id: string, kind: ObjectKind): string {
+function refOf(id: string, kind: string): string {
   const doc = useBenchStore.getState().history.present;
   const list = kind === 'part' ? doc.parts : kind === 'instrument' ? doc.instruments : [];
   return list.find((o) => o.id === id)?.ref ?? id;

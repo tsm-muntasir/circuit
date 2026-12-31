@@ -41,7 +41,7 @@ describe('the library as a whole', () => {
     const ids = LIBRARY.map((e) => e.id);
     assert.equal(new Set(ids).size, ids.length);
     for (const e of LIBRARY) {
-      assert.ok(e.name.length > 3 && e.summary.length > 10, e.id);
+      assert.ok(e.name.length >= 3 && e.summary.length > 10, e.id);
       assert.ok(e.datasheet.reference.length > 3 && e.datasheet.figures.length > 0, e.id);
       assert.ok(e.limits.length > 0, `${e.id}: no limits`);
       assert.ok(e.model.summary.length > 10, `${e.id}: no model summary`);

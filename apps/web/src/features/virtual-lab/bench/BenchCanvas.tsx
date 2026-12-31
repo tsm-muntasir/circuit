@@ -14,6 +14,7 @@ import {
   includesRef,
   objectDef,
   rectFromPoints,
+  resolvePlaceable,
   screenToWorld,
   seatPoint,
   snapPoint,
@@ -33,6 +34,18 @@ import { ContextMenu } from './ContextMenu';
 import type { MenuState } from './ContextMenu';
 import { BoardView, InstrumentView, PartView, RefLabel } from './ObjectView';
 import { WirePreview, WireView } from './WireView';
+
+/** The current in each segment of a display, from the LED currents the solver gives, which are keyed `partId.SEGMENT`. */
+function segmentsOf(
+  leds: Readonly<Record<string, number>> | undefined,
+  partId: string,
+): Record<string, number> | undefined {
+  if (leds === undefined) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(leds))
+    if (key.startsWith(`${partId}.`)) out[key.slice(partId.length + 1)] = value;
+  return Object.keys(out).length === 0 ? undefined : out;
+}
 
 /** What a tray item carries while it is dragged to the bench. */
 export const DRAG_TYPE = 'application/x-eee-vlab-object';
@@ -249,7 +262,9 @@ export function BenchCanvas() {
       : { dx: 0, dy: 0 };
   const selected = (ref: ObjectRef): boolean => includesRef(selection, ref);
 
-  const armedDef = ui.armed === null ? undefined : objectDef(ui.armed);
+  // What is picked up is a library entry or a type: the type it places, with the settings it is placed with.
+  const armedPlace = ui.armed === null ? undefined : resolvePlaceable(ui.armed);
+  const armedDef = armedPlace === undefined ? undefined : objectDef(armedPlace.type);
   const ghostAt = ui.pointer === null ? null : ui.snap ? snapPoint(ui.pointer, SNAP) : ui.pointer;
 
   return (
@@ -329,6 +344,8 @@ export function BenchCanvas() {
                   ? 0
                   : Math.max(0, solution.leds[p.id]! / LED_RATED_CURRENT)
               }
+              segments={segmentsOf(solution?.leds, p.id)}
+              probe={solution?.probes?.[p.id]}
               {...offsetFor({ kind: 'part', id: p.id })}
             />
           ))}
@@ -396,7 +413,10 @@ export function BenchCanvas() {
               pointerEvents="none"
             >
               {armedDef.kind === 'part' ? (
-                <PartArt type={armedDef.type} params={defaultParams(armedDef)} />
+                <PartArt
+                  type={armedDef.type}
+                  params={{ ...defaultParams(armedDef), ...armedPlace?.preset }}
+                />
               ) : (
                 <InstrumentArt type={armedDef.type} />
               )}

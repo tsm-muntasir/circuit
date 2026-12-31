@@ -205,7 +205,7 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
     size: { w: 12, h: 10 },
     // The slide switch: the common contact in the middle, a throw on each side.
     terminals: [t('A', -PITCH, 4), t('COM', 0, 4), t('B', PITCH, 4)],
-    params: [choice('position', 'A', ['A', 'B'])],
+    params: [choice('throw', 'A', ['A', 'B'])],
     modelPhase: 4,
     seatable: true,
   },

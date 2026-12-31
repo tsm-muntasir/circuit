@@ -1,6 +1,21 @@
 import { PITCH, objectDef, resistorBands } from '@eee/lab-core';
 import type { BandColour, ParamValue } from '@eee/lab-core';
 import { memo } from 'react';
+import {
+  Bridge,
+  ClockSource,
+  Fuse,
+  LabelledTransistor,
+  LogicProbe,
+  Package,
+  Photodiode,
+  Relay,
+  Rheostat,
+  SevenSegment,
+  SlideSwitch,
+  To220,
+  Transformer,
+} from './NewPartArt';
 
 /*
  * The drawings of the parts, in millimetres, centred on the part's origin and drawn from its values: a resistor's
@@ -380,15 +395,23 @@ function Battery() {
   );
 }
 
+const NONE: Record<string, number> = {};
+
 function PartArtBase({
   type,
   params,
   level = 0,
+  segments = NONE,
+  probe = 'off',
 }: {
   type: string;
   params: Record<string, ParamValue>;
   /** How hard an LED is lit, from 0 to 1 and more: its current against the one it is rated for. */
   level?: number;
+  /** The current in each segment of a display, by segment. */
+  segments?: Record<string, number>;
+  /** What a logic probe shows. */
+  probe?: string;
 }) {
   switch (type) {
     case 'resistor':
@@ -422,6 +445,47 @@ function PartArtBase({
       return <PushButton />;
     case 'battery-9v':
       return <Battery />;
+    case 'rheostat':
+      return <Rheostat />;
+    case 'transformer':
+      return <Transformer />;
+    case 'fuse':
+      return <Fuse />;
+    case 'relay':
+      return <Relay params={params} />;
+    case 'photodiode':
+      return <Photodiode />;
+    case 'bridge-rectifier':
+      return <Bridge />;
+    case 'mosfet-p':
+      return <LabelledTransistor label={String(params['model'] ?? 'BS250')} />;
+    case 'scr':
+      return <LabelledTransistor label={String(params['model'] ?? '2N5060')} />;
+    case 'triac':
+      return <To220 label={String(params['model'] ?? 'BT136')} />;
+    case 'regulator-neg':
+      return <To220 label={String(params['model'] ?? '7905')} />;
+    case 'optocoupler':
+      return <Package type={type} label="PC817" />;
+    case 'ic-dip16':
+      return (
+        <Package
+          type={type}
+          label={
+            String(params['device'] ?? 'generic') === 'generic' ? '' : String(params['device'])
+          }
+        />
+      );
+    case 'switch-spdt':
+      return <SlideSwitch params={params} />;
+    case 'seven-segment':
+      return <SevenSegment params={params} segments={segments} />;
+    case 'logic-probe':
+      return <LogicProbe state={probe} />;
+    case 'logic-indicator':
+      return <Led params={params} level={level} />;
+    case 'clock-source':
+      return <ClockSource params={params} />;
     default:
       return null;
   }

@@ -321,7 +321,7 @@ describe('the optocoupler (PC817: 1.2 V at 20 mA, CTR 50 to 600 % at 5 mA, 0.2 V
 describe('the SPDT switch and the push button', () => {
   it('joins the middle contact to the throw it is set to, and to no other', () => {
     const b = new Bench();
-    const sw = b.part('switch-spdt', 'e1', { position: 'A' });
+    const sw = b.part('switch-spdt', 'e1', { throw: 'A' });
     const psu = b.psu({ voltage: 5 });
     b.lead(psu, 'POS', 'a2');
     b.lead(psu, 'NEG', 'T-1');
@@ -329,7 +329,7 @@ describe('the SPDT switch and the push button', () => {
     b.lead(dmm, 'VOHM', 'a1');
     b.lead(dmm, 'COM', 'T-2');
     near(volts(b.run(), dmm), 5, 1e-3, 'throw A');
-    b.set('part', sw, 'position', 'B');
+    b.set('part', sw, 'throw', 'B');
     near(volts(b.run(), dmm), 0, 1e-3, 'throw A has let go');
   });
 

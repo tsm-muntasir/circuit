@@ -487,3 +487,73 @@
   font-weight: 700;
   font-family: system-ui, sans-serif;
 }
+
+/* Phase 4: the component library browser. */
+.vlab-tray__row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.vlab-tray__row .vlab-tray__item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.vlab-tray__icon {
+  flex: 0 0 auto;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--bs-secondary-color);
+}
+.vlab-tray__icon:hover,
+.vlab-tray__icon[aria-pressed='true'],
+.vlab-tray__icon[aria-expanded='true'] {
+  color: var(--bs-body-color);
+  background: var(--bs-tertiary-bg);
+}
+.vlab-tray__icon:focus-visible {
+  outline: 2px solid var(--vlab-accent);
+  outline-offset: 1px;
+}
+.vlab-tray__icon[aria-pressed='true'] {
+  color: #e0a100;
+}
+.vlab-detail {
+  padding: 0.5rem;
+}
+.vlab-preview {
+  display: block;
+  width: 100%;
+  max-height: 11rem;
+  margin: 0.25rem 0;
+  background: var(--vlab-table);
+  border-radius: 0.25rem;
+}
+.vlab-preview__dot {
+  fill: rgba(255, 255, 255, 0.85);
+  stroke: #1b1b1b;
+  stroke-width: 0.2;
+}
+.vlab-preview__label {
+  fill: #1b1b1b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+}
+.vlab-sheet__heading {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--bs-secondary-color);
+  margin: 0.5rem 0 0.2rem;
+}
+.vlab-sheet__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.vlab-sheet table th,
+.vlab-sheet table td {
+  vertical-align: top;
+}

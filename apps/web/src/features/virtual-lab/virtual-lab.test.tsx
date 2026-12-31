@@ -1,4 +1,12 @@
-import { CATALOGUE, holeWorld, parseSeatLabel, seatPoint, wirePolyline } from '@eee/lab-core';
+import {
+  CATALOGUE,
+  EMPTY_PREFS,
+  LIBRARY,
+  holeWorld,
+  parseSeatLabel,
+  seatPoint,
+  wirePolyline,
+} from '@eee/lab-core';
 import type { BenchDocument, DmmDisplay, Edit } from '@eee/lab-core';
 import type { LabSessionDetail, User } from '@eee/schemas';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -14,6 +22,8 @@ import { WireView } from './bench/WireView';
 import { DRAG_TYPE } from './bench/BenchCanvas';
 import { CATEGORY_NAME, OBJECT_NAME, PARAM_NAME } from './names';
 import { newBench, useBenchStore } from './state/benchStore';
+import { LIBRARY_PREFS_KEY, loadPrefs, useLibraryPrefs } from './state/libraryPrefs';
+import { PartArt } from './bench/art/PartArt';
 
 /**
  * The bench as a page. jsdom has no layout, so the canvas sits at (0, 0) and the view is set to { x: 0, y: 0, zoom: 1 }:
@@ -57,6 +67,7 @@ beforeEach(() => {
   Element.prototype.releasePointerCapture ??= () => undefined;
   Element.prototype.hasPointerCapture ??= () => false;
   window.localStorage.clear();
+  useLibraryPrefs.setState({ prefs: EMPTY_PREFS });
   useAuthStore.setState({ status: 'signedOut', user: null });
   state().load(newBench('Untitled bench'), null);
   state().markStarted();
@@ -1310,15 +1321,18 @@ describe('the workspace: menu, aids, status and data sheet', () => {
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
   });
 
-  it('shows the data sheet of a part: its leads, and what it is rated for', () => {
+  it('shows the data sheet of a part: its pins, and the limits of the real part', () => {
     renderLab();
     dropPart('led', -300, -200);
-    const sheet = screen.getByText(/^Data sheet: LED/);
-    fireEvent.click(sheet);
-    const table = screen.getByRole('table', { name: 'Leads and what they are for' });
-    expect(within(table).getByText('Anode (current goes in here)')).toBeInTheDocument();
-    expect(within(table).getByText('Cathode (current comes out here)')).toBeInTheDocument();
-    expect(screen.getByText(/Rated for 25 mA continuously/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/^Data sheet: LED/));
+    const table = screen.getByRole('table', { name: 'Pins' });
+    expect(within(table).getByText('Anode')).toBeInTheDocument();
+    expect(
+      within(table).getByText('The longer lead: goes to the positive side.'),
+    ).toBeInTheDocument();
+    expect(within(table).getByText('Cathode')).toBeInTheDocument();
+    expect(screen.getByText('25 mA')).toBeInTheDocument();
+    expect(screen.getByText('Opens when the current is twice 25 mA.')).toBeInTheDocument();
   });
 
   it('puts a badge on an object with a warning, and says how many in the status', () => {
@@ -1383,5 +1397,188 @@ describe('the workspace: menu, aids, status and data sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Align left' }));
     const xs = doc().parts.map((p) => p.x);
     expect(xs[0]).toBe(xs[1]);
+  });
+});
+
+describe('the component library', () => {
+  const list = () => document.querySelector('.vlab-tray') as HTMLElement;
+  const buttonNamed = (name: string) => within(list()).getByRole('button', { name, exact: true });
+  const type = (text: string) =>
+    fireEvent.change(screen.getByPlaceholderText('Search the library'), {
+      target: { value: text },
+    });
+
+  it('has an entry for every part: the whole library is listed, grouped', () => {
+    renderLab();
+    expect(within(list()).getByText(`${LIBRARY.length} components`)).toBeInTheDocument();
+    expect(within(list()).getByRole('heading', { name: 'Logic ICs' })).toBeInTheDocument();
+    expect(within(list()).getByRole('heading', { name: 'Semiconductors' })).toBeInTheDocument();
+  });
+
+  it('searches by part number, by a word for what it is, and by a pin', () => {
+    renderLab();
+    type('op amp');
+    for (const name of [
+      'LM741 operational amplifier',
+      'LM358 dual operational amplifier',
+      'LM324 quad operational amplifier',
+    ])
+      expect(buttonNamed(name)).toBeInTheDocument();
+    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    type('discharge');
+    expect(buttonNamed('NE555 timer')).toBeInTheDocument();
+    type('zzz');
+    expect(within(list()).getByText(/Nothing matches/)).toBeInTheDocument();
+  });
+
+  it('narrows by group and by how the part is modelled, from the filters', () => {
+    renderLab();
+    fireEvent.change(screen.getByLabelText('All groups'), { target: { value: 'logic-ic' } });
+    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    expect(buttonNamed('7400 quad 2-input NAND')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('All groups'), { target: { value: 'all' } });
+    fireEvent.click(screen.getByLabelText('Not complete'));
+    expect(buttonNamed('NE555 timer')).toBeInTheDocument();
+    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+  });
+
+  it('keeps favourites: a star, a view of the starred, and the star kept in the browser', () => {
+    renderLab();
+    fireEvent.click(screen.getByRole('button', { name: 'Star NE555 timer' }));
+    expect(useLibraryPrefs.getState().prefs.favourites).toEqual(['ne555']);
+    expect(JSON.parse(window.localStorage.getItem(LIBRARY_PREFS_KEY)!).favourites).toEqual([
+      'ne555',
+    ]);
+    fireEvent.click(within(list()).getByRole('button', { name: 'Favourites' }));
+    expect(buttonNamed('NE555 timer')).toBeInTheDocument();
+    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the star from NE555 timer' }));
+    expect(within(list()).getByText(/Nothing starred yet/)).toBeInTheDocument();
+  });
+
+  it('lists what was put on the bench last, most recent first', () => {
+    renderLab();
+    fireEvent.click(within(list()).getByRole('button', { name: 'Recent' }));
+    expect(within(list()).getByText(/Nothing used yet/)).toBeInTheDocument();
+    fireEvent.click(within(list()).getByRole('button', { name: 'All' }));
+    fireEvent.keyDown(buttonNamed('Resistor'), { key: 'Enter' });
+    fireEvent.keyDown(buttonNamed('NE555 timer'), { key: 'Enter' });
+    expect(useLibraryPrefs.getState().prefs.recent).toEqual(['ne555', 'resistor']);
+    fireEvent.click(within(list()).getByRole('button', { name: 'Recent' }));
+    const names = within(list())
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+      .filter((t) => t === 'NE555 timer' || t === 'Resistor');
+    expect(names).toEqual(['NE555 timer', 'Resistor']);
+  });
+
+  it('puts an entry on the bench with its settings: an LM741 is an 8-pin IC set to LM741', () => {
+    renderLab();
+    fireEvent.keyDown(buttonNamed('LM741 operational amplifier'), { key: 'Enter' });
+    expect(doc().parts[0]).toMatchObject({ type: 'ic-dip8', params: { device: 'LM741' } });
+    expect(screen.getByText(/^Data sheet: LM741/)).toBeInTheDocument();
+  });
+
+  it('puts down an entry that is dragged onto the bench, and one that is picked up and clicked', () => {
+    const canvas = renderLab();
+    fireEvent.drop(canvas, {
+      clientX: 300,
+      clientY: 100,
+      dataTransfer: {
+        types: [DRAG_TYPE],
+        getData: (t: string) => (t === DRAG_TYPE ? 'zener-9v1' : ''),
+      },
+    });
+    expect(doc().parts[0]).toMatchObject({ type: 'zener', params: { breakdownVoltage: 9.1 } });
+    fireEvent.click(buttonNamed('NE555 timer'));
+    expect(state().ui.armed).toBe('ne555');
+    fireEvent.pointerDown(canvas, pointer(200, -150));
+    fireEvent.pointerUp(canvas, pointer(200, -150));
+    expect(doc().parts[1]).toMatchObject({ type: 'ic-dip8', params: { device: 'NE555' } });
+  });
+
+  it('opens the data sheet of an entry from the list: pinout, pins, limits, the model and what it leaves out', () => {
+    renderLab();
+    fireEvent.click(screen.getByRole('button', { name: 'Data sheet of NE555 timer' }));
+    const sheet = within(list()).getByRole('region', { name: 'Data sheet of NE555 timer' });
+    expect(within(sheet).getByRole('img', { name: 'Pinout of NE555 timer' })).toBeInTheDocument();
+    const pins = within(sheet).getByRole('table', { name: 'Pins' });
+    expect(within(pins).getAllByRole('row')).toHaveLength(9);
+    expect(within(pins).getByText('DISCH')).toBeInTheDocument();
+    expect(within(sheet).getByText('Partly built')).toBeInTheDocument();
+    expect(within(sheet).getByText(/cannot run as an astable/)).toBeInTheDocument();
+    expect(within(sheet).getByText('Not modelled')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close the data sheet of NE555 timer' }));
+    expect(within(list()).queryByRole('region')).toBeNull();
+  });
+
+  it('marks every pin of a package in the pinout picture, with the number printed on the package', () => {
+    renderLab();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Data sheet of 74138 3-to-8 line decoder / demultiplexer',
+      }),
+    );
+    const picture = within(list()).getByRole('img', { name: /Pinout of 74138/ });
+    expect(picture.querySelectorAll('[data-pin]')).toHaveLength(16);
+    expect(picture.querySelector('[data-pin="16"] text')?.textContent).toBe('16');
+  });
+
+  it('reads stored preferences with suspicion', () => {
+    window.localStorage.setItem(LIBRARY_PREFS_KEY, '{not json');
+    expect(loadPrefs()).toEqual(EMPTY_PREFS);
+    window.localStorage.setItem(
+      LIBRARY_PREFS_KEY,
+      JSON.stringify({ favourites: ['ne555', 'nope'], recent: 4 }),
+    );
+    expect(loadPrefs()).toEqual({ favourites: ['ne555'], recent: [] });
+  });
+});
+
+describe('the drawings of the library parts', () => {
+  const draw = (type: string, params: Record<string, string | number | boolean> = {}, extra = {}) =>
+    render(
+      <svg>
+        <PartArt type={type} params={params} {...extra} />
+      </svg>,
+    ).container;
+
+  it('draws every part of the catalogue as something', () => {
+    for (const def of CATALOGUE.filter((d) => d.kind === 'part')) {
+      expect(
+        draw(def.type, { device: 'generic', model: '7805' }).querySelector('svg')!.children.length,
+        def.type,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('draws the armature of a relay where it is: pulled in or let go', () => {
+    const pulled = draw('relay', { coil: '5V', state: 1 });
+    const out = draw('relay', { coil: '5V', state: 0 });
+    expect(pulled.innerHTML).not.toBe(out.innerHTML);
+    expect(pulled.innerHTML).toContain('#3fb950');
+  });
+
+  it('lights the segments of a display from the current in each', () => {
+    const lit = draw(
+      'seven-segment',
+      { colour: 'red' },
+      { segments: { A: 0.01, B: 0.01, G: 0.01 } },
+    );
+    const lampOn = [...lit.querySelectorAll('[data-segment]')].filter(
+      (n) => n.getAttribute('fill') === '#ff3b30',
+    );
+    expect(lampOn.map((n) => n.getAttribute('data-segment')).sort()).toEqual(['A', 'B', 'G']);
+  });
+
+  it('lights a logic probe by what it reads', () => {
+    expect(
+      draw('logic-probe', {}, { probe: 'high' })
+        .querySelector('[data-probe]')!
+        .getAttribute('fill'),
+    ).toBe('#ff3b30');
+    expect(
+      draw('logic-probe', {}, { probe: 'low' }).querySelector('[data-probe]')!.getAttribute('fill'),
+    ).toBe('#3fe35d');
   });
 });

@@ -464,7 +464,7 @@ const semiconductors: LibraryEntry[] = [
     }),
   ),
   ...[
-    ['led-red', 'Red LED', 'red', '1.85 V at 20 mA'],
+    ['led', 'LED', 'red', '1.85 V at 20 mA'],
     ['led-green', 'Green LED', 'green', '2.1 V at 20 mA'],
     ['led-yellow', 'Yellow LED', 'yellow', '2.0 V at 20 mA'],
     ['led-blue', 'Blue LED', 'blue', '3.0 V at 20 mA'],
@@ -1556,7 +1556,7 @@ const digitalIo: LibraryEntry[] = [
     group: 'digital-io',
     tags: ['digital switch', 'data switch', 'logic level', 'toggle', 'input', 'spdt'],
     type: 'switch-spdt',
-    preset: { position: 'A' },
+    preset: { throw: 'A' },
     summary:
       'An SPDT switch used to choose a logic level: wire throw A to +5 V, throw B to ground, and take the common to the input.',
     package: '3 pins in a row, common in the middle',

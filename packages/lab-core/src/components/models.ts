@@ -138,7 +138,7 @@ const short = (id: string, a: string, b: string): Element => ({
 
 /** The slide switch: the common contact is joined to the throw the position names. */
 export function spdtElements(c: PartContext): Element[] {
-  const throwName = c.text('position', 'A') === 'B' ? 'B' : 'A';
+  const throwName = c.text('throw', 'A') === 'B' ? 'B' : 'A';
   return between(c.node('COM'), c.node(throwName), () => [
     {
       id: c.ref,

@@ -59,9 +59,19 @@ export const PartView = memo(function PartView({
   part,
   selected,
   level,
+  segments,
+  probe,
   dx,
   dy,
-}: { part: PlacedPart; selected: boolean; level?: number | undefined } & Offset) {
+}: {
+  part: PlacedPart;
+  selected: boolean;
+  level?: number | undefined;
+  /** The current in each segment of a display. */
+  segments?: Record<string, number> | undefined;
+  /** What a logic probe shows. */
+  probe?: string | undefined;
+} & Offset) {
   const def = objectDef(part.type);
   if (def === undefined) return null;
   return (
@@ -69,7 +79,13 @@ export const PartView = memo(function PartView({
       transform={`translate(${part.x + dx} ${part.y + dy}) rotate(${part.rotation})`}
       data-object={`part:${part.id}`}
     >
-      <PartArt type={part.type} params={part.params} level={level ?? 0} />
+      <PartArt
+        type={part.type}
+        params={part.params}
+        level={level ?? 0}
+        {...(segments === undefined ? {} : { segments })}
+        {...(probe === undefined ? {} : { probe })}
+      />
       {selected && <Outline w={def.size.w} h={def.size.h} />}
     </g>
   );

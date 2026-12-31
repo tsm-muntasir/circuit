@@ -38,6 +38,7 @@ import type {
 } from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
 import { create } from 'zustand';
+import { useLibraryPrefs } from './libraryPrefs';
 import { Cancelled, createSolver } from './solverClient';
 import type { MessageKey, Params } from '../../../i18n';
 
@@ -228,6 +229,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
         options.select === true && result.created.length > 0
           ? result.created
           : pruneSelection(result.doc, ui.selection);
+      if (edit.type === 'add') useLibraryPrefs.getState().used(edit.objectType);
       const logged = logFor(edit, result.created, result.doc);
       const extra: LogEntry[] = [
         ...(result.notices ?? []).map((n) =>
