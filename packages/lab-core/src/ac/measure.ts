@@ -90,7 +90,11 @@ export function stats(record: Record2, from?: number, to?: number): Stats {
  * The window of the whole periods of a signal of frequency `f` that ends at the end of the record: the last `periods` periods, or
  * as many whole ones as there are. Statistics over it are those of a steady signal, with no part of a period favouring either side.
  */
-export function lastPeriods(record: Record2, f: number, periods = 10): { from: number; to: number } {
+export function lastPeriods(
+  record: Record2,
+  f: number,
+  periods = 10,
+): { from: number; to: number } {
   const end = record.time[record.time.length - 1] ?? 0;
   const start = record.time[0] ?? 0;
   const whole = Math.max(1, Math.min(periods, Math.floor((end - start) * f + 1e-9)));
@@ -196,7 +200,12 @@ export interface RippleMetrics {
 /** What a filtered or unfiltered rectifier output has of ripple, over a window of whole periods. */
 export function ripple(record: Record2, from?: number, to?: number): RippleMetrics {
   const s = stats(record, from, to);
-  return { dc: s.mean, acRms: s.acRms, peakToPeak: s.peakToPeak, factor: s.acRms / Math.abs(s.mean) };
+  return {
+    dc: s.mean,
+    acRms: s.acRms,
+    peakToPeak: s.peakToPeak,
+    factor: s.acRms / Math.abs(s.mean),
+  };
 }
 
 export interface PowerMetrics {

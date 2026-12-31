@@ -46,11 +46,12 @@ export function rectifier(kind: RectifierKind, vm: number, vd: number): Rectifie
   const drop = kind === 'bridge' ? 2 * vd : vd;
   const alpha = Math.asin(Math.min(1, drop / vm));
   const width = Math.PI - 2 * alpha;
-  const cycleMean =
-    (1 / TAU) * (2 * vm * Math.cos(alpha) - drop * width);
+  const cycleMean = (1 / TAU) * (2 * vm * Math.cos(alpha) - drop * width);
   const cycleSquare =
     (1 / TAU) *
-    (vm * vm * (width / 2 + Math.sin(2 * alpha) / 2) - 4 * vm * drop * Math.cos(alpha) + drop * drop * width);
+    (vm * vm * (width / 2 + Math.sin(2 * alpha) / 2) -
+      4 * vm * drop * Math.cos(alpha) +
+      drop * drop * width);
   const pulses = kind === 'half-wave' ? 1 : 2;
   const dc = pulses * cycleMean;
   const meanSquare = pulses * cycleSquare;
@@ -156,6 +157,51 @@ export function rcFilter(rs: number, c2: number, rl: number, f: number, dcIn: nu
   return { attenuation: cabs(h), dcDrop: dcIn - dcOut };
 }
 
+export interface FilteredRipple {
+  /** The ripple at the output of the RC section, peak to peak. */
+  pp: number;
+  /** Its RMS value. */
+  acRms: number;
+}
+
+/**
+ * The ripple of a reservoir capacitor, taken as a saw-tooth that falls by `vr` in each period and jumps back up, passed through
+ * the RC section: `rs` in series, `c2` across the load `rl`. The section is a first order low pass of gain g = rl / (rs + rl) and
+ * time constant tau = (rs || rl) c2. For the input u = -b t on 0 < t < T (b = vr / T), the steady state of y' = (g u - y) / tau is
+ *   y(t) = g (-b t + b tau + K e^(-t / tau)),   K = -b T / (1 - e^(-T / tau)),
+ * from the particular solution for a ramp and the one that makes y(0) = y(T). The extremes are at t = 0 and where y' = 0,
+ * t* = -tau ln((1 - e^(-T / tau)) tau / T). For T << tau this is vr T / (8 tau) g, the integral of the ramp, and for T >> tau it is g vr.
+ */
+export function sawtoothThroughRc(
+  vr: number,
+  f: number,
+  rs: number,
+  c2: number,
+  rl: number,
+): FilteredRipple {
+  const g = rl / (rs + rl);
+  const tau = ((rs * rl) / (rs + rl)) * c2;
+  const T = 1 / f;
+  const b = vr / T;
+  const decay = 1 - Math.exp(-T / tau);
+  const K = (-b * T) / decay;
+  const y = (t: number): number => g * (-b * t + b * tau + K * Math.exp(-t / tau));
+  const tStar = -tau * Math.log((decay * tau) / T);
+  const top = y(Math.min(Math.max(tStar, 0), T));
+  const bottom = Math.min(y(0), y(T));
+  // The RMS of the AC part: the mean and mean square of the closed form, over four thousand points of the period.
+  const n = 4000;
+  let sum = 0;
+  let squares = 0;
+  for (let i = 0; i < n; i += 1) {
+    const v = y(((i + 0.5) * T) / n);
+    sum += v;
+    squares += v * v;
+  }
+  const mean = sum / n;
+  return { pp: top - bottom, acRms: Math.sqrt(Math.max(0, squares / n - mean * mean)) };
+}
+
 /** The DC at the output of that filter, with the resistor in series with the load. */
 export const rcFilterDc = (dcIn: number, rs: number, rl: number): number => (dcIn * rl) / (rs + rl);
 
@@ -191,4 +237,3 @@ export function transformerOutput(
   const loaded = open - current * winding;
   return { open, loaded, winding, regulation: loaded === 0 ? Infinity : (open - loaded) / loaded };
 }
-

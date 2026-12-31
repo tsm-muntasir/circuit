@@ -26,6 +26,8 @@ const PEAK = `(${SECONDARY_PEAK} - 2 * ${DIODE_DROP})`;
 const R1TOTAL = LOAD + SERIES;
 const cap = (key: string): string => `cap('${key}',${PEAK},${R1TOTAL},${C1},${F})`;
 const DC1 = cap('dc');
+const sawrc = (key: string): string =>
+  `sawrc('${key}',${cap('ripple')},${SERIES},${C2},${LOAD},${F})`;
 const rcf = (key: string): string => `rcf('${key}',${SERIES},${C2},${LOAD},${F},${DC1})`;
 
 const diagram = (() => {
@@ -177,7 +179,7 @@ const tasks: Task[] = [
     quantity: 'rms',
     expected: cap('acrms'),
     unit: 'V',
-    tolerance: { relative: 0.2 },
+    tolerance: { relative: 0.15 },
     requires: acCoupled('ch1'),
     setup: setupAc('ch1'),
   }),
@@ -215,10 +217,10 @@ const tasks: Task[] = [
     at: 'R1.A',
     ground,
     quantity: 'vpp',
-    // The ripple of the reservoir has a fundamental of Vr / pi: 0.637 of Vr peak to peak. The filter passes it by its gain.
-    expected: `0.637 * ${cap('ripple')} * ${rcf('attenuation')}`,
+    // The reservoir's ripple as a saw-tooth of Vr, through the RC section (docs/AC_LAB.md).
+    expected: sawrc('pp'),
     unit: 'V',
-    tolerance: { relative: 0.25 },
+    tolerance: { relative: 0.15 },
     requires: acCoupled('ch2'),
     setup: setupAc('ch2'),
   }),
@@ -229,9 +231,9 @@ const tasks: Task[] = [
     at: 'R1.A',
     ground,
     quantity: 'rms',
-    expected: `0.225 * ${cap('ripple')} * ${rcf('attenuation')}`,
+    expected: sawrc('rms'),
     unit: 'V',
-    tolerance: { relative: 0.25 },
+    tolerance: { relative: 0.1 },
     requires: acCoupled('ch2'),
     setup: setupAc('ch2'),
   }),
@@ -377,7 +379,7 @@ export const capacitorFilter: Experiment = {
     },
     {
       kind: 'p',
-      text: 'A resistor and a second capacitor behind the first form a low pass filter. For the ripple, at the pulse frequency, it divides by the impedance of the capacitor against the resistor; for the DC value, it drops I R across the resistor. The fundamental of a saw-tooth of peak to peak V_r has a peak to peak of 0.637 V_r, which is what the filter has to reduce.',
+      text: 'A resistor and a second capacitor behind the first form a low pass filter. For the ripple, at the pulse frequency, it divides by the impedance of the capacitor against the resistor; for the DC value, it drops I R across the resistor. With R₂C₂ equal to the period of the ripple the section is nearly an integrator: it turns the ramps of the saw-tooth into curves, and the ripple that is left is V_r T / (8 R₂ C₂) of the saw-tooth’s height, a little over an eighth of it.',
     },
   ],
   requires: {
@@ -552,7 +554,7 @@ export const capacitorFilter: Experiment = {
     'Without a capacitor, the output has its pulses down to zero, 100 a second: a ripple factor of 0.5.',
     'With C1 the output is held near its peak, 15.4 V, and the pulses become a small saw-tooth of about 0.3 V peak to peak, 100 a second. The ripple factor falls from 0.5 to about 0.01.',
     'The DC value is below the peak by half the ripple, and a little lower again because the winding resistance drops some of the peak during the short bursts in which the diodes conduct.',
-    'After R2 and C2 the ripple is a few tens of millivolts: about a twentieth of what it was. The DC value is lower by the drop in R2, about 1.4 V, and is steadier.',
+    'After R2 and C2 the ripple is about 30 mV peak to peak: an eighth of what it was, and rounded instead of a saw-tooth. The DC value is lower by the drop in R2, about 1.4 V.',
   ],
   equations: [
     { label: 'Ripple, rule of thumb', latex: 'V_r = I_{dc} / (f\\,C)' },
@@ -564,8 +566,8 @@ export const capacitorFilter: Experiment = {
     { label: 'RMS of the ripple', latex: 'V_{ac} = V_r / (2\\sqrt{3})' },
     { label: 'Ripple factor', latex: '\\gamma = V_{ac} / V_{dc}' },
     {
-      label: 'RC filter, gain at the ripple frequency',
-      latex: '|H| = \\left|\\dfrac{Z_{C2} \\parallel R_L}{R_2 + Z_{C2} \\parallel R_L}\\right|',
+      label: 'Ripple after the RC section, when R₂C₂ is about T',
+      latex: 'V_{r2} \\approx \\dfrac{V_r\\,T}{8\\,R_2 C_2}',
     },
     { label: 'DC drop in the filter resistor', latex: 'V_{drop} = I_{dc}\\,R_2' },
   ],
@@ -576,7 +578,7 @@ export const capacitorFilter: Experiment = {
     },
     {
       kind: 'p',
-      text: 'The third table gives what the RC section does: the ripple is cut by the filter’s gain at 100 Hz, and the DC value by the drop in R2. Raise R2 or C2 and the ripple falls further, and the DC value with it.',
+      text: 'The third table gives what the RC section does: the ripple is cut to about V_r T / (8 R₂ C₂), and the DC value by the drop in R2. Raise R2 or C2 and the ripple falls further, and the DC value with it.',
     },
   ],
   questions: [

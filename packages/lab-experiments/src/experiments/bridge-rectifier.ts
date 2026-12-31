@@ -80,8 +80,6 @@ const diagram = (() => {
   return s.doc;
 })();
 
-const dc = [coupling('ch1', 'dc'), mainsTimeBase()];
-
 const tasks: Task[] = [
   {
     id: 'sec-rms',

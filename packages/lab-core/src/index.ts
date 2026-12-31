@@ -27,3 +27,4 @@ export * from './library/prefs.ts';
 export * from './components/latch.ts';
 export * from './components/readouts.ts';
 export { SEGMENTS } from './components/models.ts';
+export * from './waveforms.ts';

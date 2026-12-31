@@ -18,6 +18,7 @@ import type { Fn } from './expr.ts';
  *   rect('half-wave' | 'full-wave' | 'bridge', 'dc' | 'rms' | 'acrms' | 'peak' | 'ripple' | 'efficiency' | 'piv', vm, vd)
  *   cap('ripple' | 'dc' | 'acrms' | 'factor' | 'conduction', peak, r, c, pulseFrequency, pulsesPerCycle)
  *   rcf('attenuation' | 'drop', rs, c2, rl, f, dcIn)    an RC section behind the capacitor
+ *   sawrc('pp' | 'rms', vr, rs, c2, rl, f)   the ripple of a reservoir capacitor, a saw-tooth of vr, after an RC section
  *   xfmr('open' | 'loaded' | 'winding', vprimary, n, k, rp, rs, current)
  */
 
@@ -109,6 +110,12 @@ export const acFns: Readonly<Record<string, Fn>> = {
       'an RC filter',
       ac.rcFilter(n(rs), n(c2), n(rl), n(f), n(dcIn)),
       word(key) === 'drop' ? 'dcDrop' : word(key),
+    ),
+  sawrc: (key, vr, rs, c2, rl, f) =>
+    pick(
+      'an RC section on a saw-tooth',
+      ac.sawtoothThroughRc(n(vr), n(f), n(rs), n(c2), n(rl)),
+      word(key) === 'rms' ? 'acRms' : word(key),
     ),
   xfmr: (key, vprimary, ratio, k, rp, rs, current = 0) =>
     pick(

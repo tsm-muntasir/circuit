@@ -34,6 +34,7 @@ import {
   rcFilterDc,
   rectifier,
   rippleApproximation,
+  sawtoothThroughRc,
   transformerOutput,
 } from './rectifier.ts';
 import {
@@ -444,7 +445,12 @@ describe('what is measured from a record', () => {
   });
 
   it('the peak inverse voltage is the most the voltage goes below zero', () => {
-    const record = sample(f, 4, 400, (t) => 5 * Math.sin(TAU * f * t) - 12 * (Math.sin(TAU * f * t) < 0 ? 1 : 0));
+    const record = sample(
+      f,
+      4,
+      400,
+      (t) => 5 * Math.sin(TAU * f * t) - 12 * (Math.sin(TAU * f * t) < 0 ? 1 : 0),
+    );
     near(peakInverse(record), 17, 1e-3);
   });
 });
@@ -467,5 +473,24 @@ describe('a series RLC as a divider', () => {
     const h = rlcAcrossR(47, 0.01, 1e-7, seriesResonance(47, 0.01, 1e-7).frequency);
     near(h.gain, 1, 1e-9);
     assert.ok(Math.abs(h.phase) < 1e-9);
+  });
+});
+
+describe('a saw-tooth through an RC section', () => {
+  it('is the integral of the ramp when the time constant is long: V T / (8 tau), times the gain of the divider', () => {
+    // 1 MΩ and 10 mF into a 1 MΩ load: tau = 5000 s against a period of 10 ms. The load halves the DC gain.
+    const { pp } = sawtoothThroughRc(1, 100, 1e6, 1e-2, 1e6);
+    const tau = 5e5 * 1e-2;
+    near(pp, (0.5 * 1 * 0.01) / (8 * tau), 1e-3, 'integrator');
+  });
+
+  it('follows the input when the time constant is short: g V', () => {
+    const { pp } = sawtoothThroughRc(1, 100, 100, 1e-9, 1000);
+    near(pp, 1000 / 1100, 2e-3, 'follows');
+  });
+
+  it('has an RMS between the one of a triangle and of the ramp it came from', () => {
+    const { acRms, pp } = sawtoothThroughRc(1, 100, 100, 1e-4, 1000);
+    assert.ok(acRms > (pp / (2 * Math.sqrt(3))) * 0.8 && acRms < pp / 2);
   });
 });
