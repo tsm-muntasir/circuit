@@ -118,7 +118,7 @@ test.describe('desktop instruments', () => {
     await expect(page.getByText(/past the end of the scale/)).toBeVisible();
     await shot(page, 'ammeter-overrange');
     await page.getByRole('tab', { name: 'Connections' }).click();
-    await expect(page.getByText(/is on a fixed range of 1\.00 mA/).first()).toBeVisible();
+    await expect(page.getByText(/is on a fixed range of 1 mA/).first()).toBeVisible();
   });
 
   test('the logic analyzer reads 1 kHz, 1 ms and 50 % from the square wave, triggered on its rising edge', async ({
@@ -162,7 +162,7 @@ test.describe('desktop instruments', () => {
     await select(page, 'OSC1');
     await page.getByLabel('Persistence', { exact: true }).selectOption('short');
     await select(page, 'FG1');
-    const amplitude = page.getByLabel(/^Amplitude/);
+    const amplitude = page.getByRole('textbox', { name: /^Amplitude/ });
     await amplitude.fill('2');
     await amplitude.blur();
     await select(page, 'OSC1');
