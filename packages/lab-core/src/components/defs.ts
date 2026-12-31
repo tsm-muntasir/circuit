@@ -232,7 +232,7 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
     params: [
       choice('device', 'generic', ['generic', ...LOGIC_DEVICE_NAMES_16]),
       // What a part of the family that remembers holds, kept with the bench (logic.ts).
-      number('state', '', 0, 0, 255),
+      number('state', '', 0, 0, 1_073_741_823),
       number('clock', '', 0, 0, 31),
     ],
     modelPhase: 4,

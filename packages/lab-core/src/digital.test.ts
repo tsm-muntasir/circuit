@@ -342,7 +342,7 @@ describe('memory on the bench', () => {
 });
 
 describe('a deep chain of gates', () => {
-  it('eighteen inverters in three ICs, each gate fed by the one before, settle one gate deeper on each pass, and give back a low for a low', () => {
+  it('eighteen inverters in three ICs, each gate fed by the one before, settle in a few passes and not one gate deeper on each, and give back a low for a low', () => {
     const b = new Bench();
     const supply = b.psu({ voltage: 5 });
     b.lead(supply, 'POS', 'T+1');
@@ -382,9 +382,77 @@ describe('a deep chain of gates', () => {
     const s = simulate(b.doc);
     assert.equal(count, 18);
     assert.equal(s.settled, true);
-    assert.ok(s.passes >= 18 && s.passes <= 20, `passes ${s.passes}`);
+    // The gates are carried to rest without a solve between them: the passes do not grow with the length of the chain.
+    assert.ok(s.passes <= 4, `passes ${s.passes}`);
     assert.ok(volts(s, dmm) < 0.35, `out ${volts(s, dmm)}`);
     assert.deepEqual(codes(s), []);
+  });
+});
+
+describe('a chain longer than the passes of the bench', () => {
+  /** `gates` inverters, six to a 7404, each fed by the one before, the first input tied low or high; the voltage of the last output. */
+  function chain(gates: number, first: 0 | 1) {
+    const b = new Bench();
+    const supply = b.psu({ voltage: 5 });
+    b.lead(supply, 'POS', 'T+1');
+    b.lead(supply, 'NEG', 'T-1');
+    const ics = Math.ceil(gates / 6);
+    const refs: string[] = [];
+    for (let i = 0; i < ics; i += 1)
+      refs.push(b.loose('ic-dip14', { device: '7404' }, -500 + 30 * i, 150));
+    b.connect('T+2', `${refs[0]}.14`);
+    b.connect('T-2', `${refs[0]}.7`);
+    for (let i = 1; i < ics; i += 1) {
+      b.connect(`${refs[i - 1]}.14`, `${refs[i]}.14`);
+      b.connect(`${refs[i - 1]}.7`, `${refs[i]}.7`);
+    }
+    const pairs = [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+      [9, 8],
+      [11, 10],
+      [13, 12],
+    ] as const;
+    let previous = first === 1 ? 'T+3' : 'T-3';
+    for (let g = 0; g < gates; g += 1) {
+      const ref = refs[Math.floor(g / 6)]!;
+      const [input, output] = pairs[g % 6]!;
+      b.connect(previous, `${ref}.${input}`);
+      previous = `${ref}.${output}`;
+    }
+    const dmm = b.dmm({ mode: 'vdc' });
+    b.connect('DMM1.VΩ', previous);
+    b.connect('DMM1.COM', 'T-4');
+    return { b, dmm };
+  }
+
+  it('85 inverters, far more than the 60 passes of the bench, settle: an odd number inverts, low in and high out', () => {
+    const { b, dmm } = chain(85, 0);
+    const s = simulate(b.doc);
+    assert.equal(s.settled, true);
+    assert.ok(s.passes <= 6, `passes ${s.passes}`);
+    assert.ok(volts(s, dmm) > 3.0, `out ${volts(s, dmm)}`);
+  });
+
+  it('and the same chain from a high input gives a low', () => {
+    const { b, dmm } = chain(85, 1);
+    const s = simulate(b.doc);
+    assert.equal(s.settled, true);
+    assert.ok(volts(s, dmm) < 0.4, `out ${volts(s, dmm)}`);
+  });
+
+  it('a chain of 400 gates settles as well, and a ring of three inverters still does not', () => {
+    // An even number of inverters gives its input back: a high.
+    const { b, dmm } = chain(400, 1);
+    const s = simulate(b.doc);
+    assert.equal(s.settled, true);
+    assert.ok(volts(s, dmm) > 3.0, `out ${volts(s, dmm)}`);
+    const ring = new Logic('7404');
+    ring.join(2, 3);
+    ring.join(4, 5);
+    ring.join(6, 1);
+    assert.equal(simulate(ring.doc).settled, false);
   });
 });
 

@@ -362,7 +362,7 @@ const DEFS: readonly ObjectDef[] = [
         choices: ['generic', ...LOGIC_DEVICE_NAMES_14, 'LM324'],
       },
       // What a flip-flop or a counter remembers, kept here so that it is saved with the bench (logic.ts).
-      { key: 'state', kind: 'number', unit: '', default: 0, min: 0, max: 255 },
+      { key: 'state', kind: 'number', unit: '', default: 0, min: 0, max: 1_073_741_823 },
       { key: 'clock', kind: 'number', unit: '', default: 0, min: 0, max: 31 },
     ],
     modelPhase: 8,

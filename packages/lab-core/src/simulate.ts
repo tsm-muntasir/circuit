@@ -335,7 +335,7 @@ function initialLogic(doc: BenchDocument): Map<string, LogicRun> {
     const device = LOGIC_DEVICES[String(part.params['device'])];
     if (device === undefined) continue;
     const memory = {
-      state: numberOr(part.params['state'], 0, 255),
+      state: numberOr(part.params['state'], 0, 1_073_741_823),
       clock: numberOr(part.params['clock'], 0, 31),
     };
     out.set(part.id, { drives: drivesOfMemory(device, memory), ...memory, mode: 'ok' });
@@ -453,6 +453,104 @@ const logicKey = (logic: ReadonlyMap<string, LogicRun>): string =>
   JSON.stringify([...logic.entries()].sort(([a], [b]) => a.localeCompare(b)));
 
 /**
+ * The nodes that only logic parts touch: an output of one part into the inputs of others and nothing else (no resistor, no
+ * meter, no lamp). The level on such a node is what its driver drives, so it can be worked out without solving the circuit again.
+ */
+const internalCache = new WeakMap<Compiled, Set<string>>();
+function internalNodes(compiled: Compiled): Set<string> {
+  const known = internalCache.get(compiled);
+  if (known !== undefined) return known;
+  const logicParts = new Set(compiled.logic.keys());
+  const other = new Set<string>();
+  for (const e of compiled.elements) {
+    const own = e.owner.kind === 'part' && logicParts.has(e.owner.id);
+    if (!own) for (const node of Object.values(e.element.nodes)) other.add(node);
+  }
+  const nodes = new Set<string>();
+  for (const w of compiled.logic.values()) {
+    const device = LOGIC_DEVICES[w.device]!;
+    for (const pin of [...device.inputs, ...device.outputs]) {
+      const node = w.nodes[pin];
+      if (node !== undefined && node !== '0' && !other.has(node)) nodes.add(node);
+    }
+    // The supply nodes of a part are not logic nodes.
+    nodes.delete(w.nodes[device.vcc]!);
+    nodes.delete(w.nodes[device.gnd]!);
+  }
+  internalCache.set(compiled, nodes);
+  return nodes;
+}
+
+/**
+ * Carries the logic of the bench to rest without solving the circuit between the steps, for the nodes that only logic touches.
+ * Each step is what a pass of the bench does (every part looks at its inputs and every output that should change changes),
+ * but the level of an input on such a node is taken from what its driver now drives, so a chain of any length settles in as
+ * many steps as it is long and not in as many solves. A state that comes round again (a latch let go by both inputs at once, a ring
+ * of inverters) is not carried further: it returns nothing, and the passes of the bench deal with it as they always did.
+ */
+function propagateLogic(
+  compiled: Compiled,
+  reads: LogicRead[],
+  first: Map<string, LogicRun>,
+): Map<string, LogicRun> | undefined {
+  const internal = internalNodes(compiled);
+  if (internal.size === 0) return undefined;
+  // The drivers of each node of this kind, by part and pin.
+  const drivers = new Map<string, { partId: string; pin: string }[]>();
+  let outputs = 0;
+  for (const r of reads) {
+    const w = compiled.logic.get(r.partId)!;
+    for (const pin of r.device.outputs) {
+      outputs += 1;
+      const node = w.nodes[pin];
+      if (node === undefined || !internal.has(node)) continue;
+      const list = drivers.get(node) ?? [];
+      list.push({ partId: r.partId, pin });
+      drivers.set(node, list);
+    }
+  }
+  if (drivers.size === 0) return undefined;
+  const local = new Map(first);
+  const seen = new Set<string>([logicKey(local)]);
+  const limit = 2 * outputs + 50;
+  for (let wave = 0; wave < limit; wave += 1) {
+    const changes: [string, LogicRun][] = [];
+    for (const r of reads) {
+      const run = local.get(r.partId);
+      if (run === undefined) continue;
+      const w = compiled.logic.get(r.partId)!;
+      const levels: Record<string, Level> = { ...r.levels };
+      for (const pin of r.device.inputs) {
+        const node = w.nodes[pin];
+        const list = node === undefined ? undefined : drivers.get(node);
+        if (list === undefined) continue;
+        let level: Level | undefined;
+        let conflict = false;
+        for (const d of list) {
+          const drive = local.get(d.partId)?.drives[d.pin];
+          if (drive === undefined || drive === 'Z') continue;
+          const v: Level = drive === 'H' ? 1 : drive === 'L' ? 0 : 'X';
+          if (level === undefined) level = v;
+          else if (level !== v) conflict = true;
+        }
+        if (conflict) levels[pin] = 'X';
+        else if (level !== undefined) levels[pin] = level;
+      }
+      const mode = powerMode(r.supply);
+      const ev = evaluate(r.device, run, levels, mode);
+      const next: LogicRun = { drives: ev.drives, state: ev.memory.state, clock: ev.memory.clock, mode };
+      if (!sameRun(run, next)) changes.push([r.partId, next]);
+    }
+    if (changes.length === 0) return local;
+    for (const [id, run] of changes) local.set(id, run);
+    const key = logicKey(local);
+    if (seen.has(key)) return undefined;
+    seen.add(key);
+  }
+  return undefined;
+}
+
+/**
  * 0. The logic parts. What each output drives follows from the levels its part reads, and each level is read from the
  *    circuit the outputs were last given, so a chain of gates settles one gate further on each pass. Outputs that
  *    should change change together; a state that comes round again (a latch that two gates set at the same moment,
@@ -501,7 +599,11 @@ function settleLogic(compiled: Compiled, solved: Solved, s: Settling): boolean {
       pin === undefined ? next : { ...run, drives: { ...run.drives, [pin]: next.drives[pin]! } },
     );
   } else {
-    for (const [id, run] of changes) s.state.logic.set(id, run);
+    const trial = new Map(s.state.logic);
+    for (const [id, run] of changes) trial.set(id, run);
+    // Carry what can be carried to rest at once; what is left is the work of the next passes.
+    const rest = propagateLogic(compiled, reads, trial) ?? trial;
+    for (const [id, run] of rest) s.state.logic.set(id, run);
   }
   const key = logicKey(s.state.logic);
   if (s.seen.has(key) && !s.oneAtATime) s.oneAtATime = true;

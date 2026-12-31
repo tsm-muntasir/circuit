@@ -14,6 +14,9 @@
  * powers up in (here, zero).
  */
 
+import { NEW_CELLS, packFields, unpackFields } from './digital/cells.ts';
+import type { CellSpec } from './digital/cells.ts';
+
 export type Level = 0 | 1 | 'X';
 export type Drive = 'H' | 'L' | 'X' | 'Z';
 
@@ -113,7 +116,9 @@ export type LogicDevice =
   | (Common & { kind: 'dff' })
   | (Common & { kind: 'counter' })
   | (Common & { kind: 'shift' })
-  | (Common & { kind: 'comb'; fn: CombinationalFunction });
+  | (Common & { kind: 'comb'; fn: CombinationalFunction })
+  /** A part described as a cell of the digital laboratory (`digital/cells.ts`): the same definition runs here and in the event-driven simulator. */
+  | (Common & { kind: 'cell'; cell: CellSpec });
 
 const QUAD: readonly GateUnit[] = [
   { inputs: ['1', '2'], output: '3' },
@@ -309,6 +314,21 @@ function combinational(
   };
 }
 
+/** A device that is a cell: its pins and supply from the cell, which says what it does. */
+export function cellDevice(cell: CellSpec): LogicDevice {
+  return {
+    kind: 'cell',
+    cell,
+    name: cell.name,
+    pins: cell.pins,
+    vcc: cell.vcc,
+    gnd: cell.gnd,
+    supplyCurrent: cell.supplyCurrent,
+    inputs: cell.inputs,
+    outputs: cell.outputs,
+  };
+}
+
 export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
   '7400': gates('7400', 'NAND', QUAD, 4e-3),
   '7402': gates('7402', 'NOR', QUAD_NOR, 5.4e-3),
@@ -376,6 +396,8 @@ export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
     supplyCurrent: 6e-3,
     fn: mux41,
   }),
+  // The parts of the digital laboratory (Phase 8), each defined once as a cell.
+  ...Object.fromEntries(Object.entries(NEW_CELLS).map(([name, cell]) => [name, cellDevice(cell)])),
 };
 
 export const LOGIC_DEVICE_NAMES: readonly string[] = Object.keys(LOGIC_DEVICES);
@@ -444,6 +466,10 @@ export function drivesOfMemory(device: LogicDevice, memory: Memory): Record<stri
     SHIFT_PINS.q.forEach((pin, n) => {
       out[pin] = (memory.state >> n) & 1 ? 'H' : 'L';
     });
+  } else if (device.kind === 'cell' && device.cell.radix.length > 0) {
+    // What the memory shows with every input high: the state a part has before its inputs have been read.
+    const r = device.cell.settle(unpackFields(memory.state, device.cell.radix), () => 1);
+    for (const pin of device.outputs) out[pin] = driveOf(r.out[pin] ?? 'X');
   } else {
     for (const pin of device.outputs) out[pin] = 'Z';
   }
@@ -483,6 +509,15 @@ export function evaluate(
       );
     }
     return { memory, drives };
+  }
+  if (device.kind === 'cell') {
+    const r = device.cell.settle(unpackFields(memory.state, device.cell.radix), level);
+    const drives: Record<string, Drive> = {};
+    for (const pin of device.outputs) drives[pin] = driveOf(r.out[pin] ?? 'X');
+    return {
+      memory: { state: packFields(r.fields, device.cell.radix), clock: memory.clock },
+      drives,
+    };
   }
   if (device.kind === 'comb') {
     const result = device.fn(level);
@@ -533,6 +568,7 @@ export function clocked(
   mode: PowerMode,
 ): Memory {
   if (mode !== 'ok' || device.kind === 'gates' || device.kind === 'comb') return memory;
+  if (device.kind === 'cell') return clockedCell(device.cell, memory, levels);
   const level = (pin: string): Level => levels[pin] ?? 'X';
   const pins =
     device.kind === 'dff'
@@ -571,4 +607,27 @@ export function clocked(
     }
   });
   return { state, clock };
+}
+
+/** The clock edges of a part defined as a cell, looked at against the level each clock had last time, as for the older parts. */
+function clockedCell(cell: CellSpec, memory: Memory, levels: Levels): Memory {
+  if (cell.clocks.length === 0 || cell.edge === undefined) return memory;
+  const level = (pin: string): Level => levels[pin] ?? 'X';
+  let clock = memory.clock;
+  if ((memory.clock & ARMED) === 0) {
+    cell.clocks.forEach((c, n) => {
+      clock = setBit(clock, n, level(c.pin) === 1 ? 1 : 0);
+    });
+    return { state: memory.state, clock: clock | ARMED };
+  }
+  let fields = unpackFields(memory.state, cell.radix);
+  cell.clocks.forEach((c, n) => {
+    const now = level(c.pin);
+    if (now === 'X') return;
+    const last = bit(memory.clock, n);
+    clock = setBit(clock, n, now);
+    const acts = c.edge === 'rise' ? last === 0 && now === 1 : last === 1 && now === 0;
+    if (acts) fields = cell.edge!(fields, level, n);
+  });
+  return { state: packFields(fields, cell.radix), clock };
 }
