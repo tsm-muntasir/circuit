@@ -10,4 +10,5 @@ export * from './assess.ts';
 export * from './pdf.ts';
 export * from './script.ts';
 export { acFns, AC_FUNCTION_NAMES } from './acFns.ts';
+export { analogFns, ANALOG_FUNCTION_NAMES } from './analogFns.ts';
 export { EXPERIMENTS, findExperiment } from './registry.ts';

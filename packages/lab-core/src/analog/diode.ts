@@ -51,7 +51,7 @@ export function diodeLoop(vs: number, r: number, j: Junction): DiodeOperatingPoi
   // The bracket is widened for a Zener diode, whose breakdown is far below zero.
   while (f(lo) > 0) lo -= 5;
   while (f(hi) < 0) hi += 5;
-  for (let k = 0; k < 200; k += 1) {
+  for (let k = 0; k < 64; k += 1) {
     const mid = (lo + hi) / 2;
     if (f(mid) > 0) hi = mid;
     else lo = mid;

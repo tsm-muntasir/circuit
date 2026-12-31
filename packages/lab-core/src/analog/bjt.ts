@@ -51,7 +51,7 @@ export function currentsAt(vbe: number, vbc: number, t: Transistor): Currents {
 export function vbeForBaseCurrent(ib: number, vce: number, t: Transistor): number {
   let lo = -2;
   let hi = 1.2;
-  for (let k = 0; k < 200; k += 1) {
+  for (let k = 0; k < 64; k += 1) {
     const mid = (lo + hi) / 2;
     if (currentsAt(mid, mid - vce, t).ib > ib) hi = mid;
     else lo = mid;
@@ -73,7 +73,7 @@ export function saturatedBy(ib: number, vcc: number, rc: number, t: Transistor):
   // The collector voltage falls as the current grows; the current the transistor takes at vce is `collectorCurrent`, the resistor gives (vcc - vce) / rc.
   let lo = 0;
   let hi = vcc;
-  for (let k = 0; k < 200; k += 1) {
+  for (let k = 0; k < 64; k += 1) {
     const mid = (lo + hi) / 2;
     if (collectorCurrent(ib, mid, t) > (vcc - mid) / rc) hi = mid;
     else lo = mid;
@@ -105,32 +105,46 @@ export function dividerBias(
   re: number,
   t: Transistor,
 ): BiasPoint {
-  const vth = (vcc * r2) / (r1 + r2);
-  const rth = (r1 * r2) / (r1 + r2);
+  return baseBias((vcc * r2) / (r1 + r2), (r1 * r2) / (r1 + r2), vcc, rc, re, t);
+}
+
+/**
+ * The bias of a transistor whose base is fed by a source `vbb` through `rb` and whose collector is fed by `vcc` through `rc`, with
+ * an emitter resistor `re`. The base loop is vbb - ib rb - vbe - (ib + ic) re = 0, solved for the base current by bisection.
+ */
+export function baseBias(
+  vbb: number,
+  rb: number,
+  vcc: number,
+  rc: number,
+  re: number,
+  t: Transistor,
+): BiasPoint {
   const at = (ib: number): BiasPoint => {
-    // Try the collector at a trial voltage: iterate the pair (vce, ic) for this ib until the collector loop agrees.
-    let vce = vcc / 2;
-    let vbe = vbeForBaseCurrent(ib, vce, t);
-    let ic = collectorCurrent(ib, vce, t);
-    for (let k = 0; k < 100; k += 1) {
-      const next = vcc - ic * rc - (ic + ib) * re;
-      const nextVce = Math.max(next, 0.02);
-      if (Math.abs(nextVce - vce) < 1e-12) break;
-      vce = nextVce;
-      vbe = vbeForBaseCurrent(ib, vce, t);
-      ic = collectorCurrent(ib, vce, t);
+    // The collector loop: the current the transistor passes at vce against the current the resistors let through,
+    // ic (rc + re) + ib re = vcc - vce. The first rises with vce and the second falls, so the crossing is found by bisection.
+    let lo = 0;
+    let hi = Math.max(vcc, 0.05);
+    for (let k = 0; k < 64; k += 1) {
+      const mid = (lo + hi) / 2;
+      const wanted = (vcc - mid - ib * re) / (rc + re);
+      if (collectorCurrent(ib, mid, t) > wanted) hi = mid;
+      else lo = mid;
     }
+    const vce = (lo + hi) / 2;
+    const vbe = vbeForBaseCurrent(ib, vce, t);
+    const ic = collectorCurrent(ib, vce, t);
     const ie = ic + ib;
     const ve = ie * re;
     return { vb: ve + vbe, ve, vc: ve + vce, vbe, vce, ib, ic, ie };
   };
   let lo = 0;
-  let hi = vth / Math.max(rth, 1);
-  for (let k = 0; k < 200; k += 1) {
+  let hi = Math.max(vbb, 0) / Math.max(rb, 1);
+  for (let k = 0; k < 64; k += 1) {
     const mid = (lo + hi) / 2;
     const p = at(mid);
-    // vth - ib rth - vb falls as ib grows.
-    if (vth - mid * rth - p.vb > 0) lo = mid;
+    // vbb - ib rb - vb falls as ib grows.
+    if (vbb - mid * rb - p.vb > 0) lo = mid;
     else hi = mid;
   }
   return at((lo + hi) / 2);

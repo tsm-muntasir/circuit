@@ -85,6 +85,8 @@ export function check(ctx: Context, c: Check): boolean {
       const value = typeof held === 'boolean' ? Number(held) : held;
       return typeof value === 'number' && value >= c.within[0] && value <= c.within[1];
     }
+    case 'partIs':
+      return doc.parts.find((p) => p.ref === c.ref)?.params[c.key] === c.value;
     case 'instrumentPlaced':
       return doc.instruments.some((i) => i.ref === c.ref);
     case 'joined':

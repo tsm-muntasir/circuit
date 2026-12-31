@@ -6,6 +6,10 @@ import { halfWaveRectifier } from './experiments/half-wave-rectifier.ts';
 import { fullWaveRectifier } from './experiments/full-wave-rectifier.ts';
 import { bridgeRectifier } from './experiments/bridge-rectifier.ts';
 import { capacitorFilter } from './experiments/capacitor-filter.ts';
+import { diodeCharacteristics } from './experiments/diode-characteristics.ts';
+import { zenerCharacteristics } from './experiments/zener-characteristics.ts';
+import { zenerRegulation } from './experiments/zener-regulation.ts';
+import { bjtCharacteristics } from './experiments/bjt-characteristics.ts';
 import { binaryCounter } from './experiments/binary-counter.ts';
 import { colourCode } from './experiments/colour-code.ts';
 import { diodeDrop } from './experiments/diode-drop.ts';
@@ -50,6 +54,10 @@ export const EXPERIMENTS: readonly Experiment[] = [
   fullWaveRectifier,
   bridgeRectifier,
   capacitorFilter,
+  diodeCharacteristics,
+  zenerCharacteristics,
+  zenerRegulation,
+  bjtCharacteristics,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>

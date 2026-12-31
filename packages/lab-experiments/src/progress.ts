@@ -1,13 +1,15 @@
-import { dmmPanel } from '@eee/lab-core';
-import type { DmmDisplay, Observation, ScopeDisplay } from '@eee/lab-core';
+import { dmmPanel, objectDef } from '@eee/lab-core';
+import type { BenchDocument, DmmDisplay, Observation, ScopeDisplay } from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
 import type { DCSolved } from '@eee/circuit-engine';
 import { acFns } from './acFns.ts';
+import { analogFns } from './analogFns.ts';
 import { check, joined, scopeQuantity } from './checks.ts';
 import type { Context } from './checks.ts';
 import { compareWithReference } from './compare.ts';
 import type { ComparisonFinding } from './compare.ts';
-import { evaluate, parse } from './expr.ts';
+import { MissingValue, evaluate, parse } from './expr.ts';
+import type { Fn } from './expr.ts';
 import { referenceFns, solveReference } from './reference.ts';
 import type { Experiment, Step, Task, Tolerance } from './types.ts';
 
@@ -49,6 +51,7 @@ const FORMULA_KINDS: ReadonlySet<Task['measure']['kind']> = new Set([
 
 const FORMULA_FNS = {
   ...acFns,
+  ...analogFns,
   abs: (x: number | string) => Math.abs(Number(x)),
   sqrt: (x: number | string) => Math.sqrt(Number(x)),
   min: (a: number | string, b: number | string) => Math.min(Number(a), Number(b)),
@@ -72,11 +75,47 @@ function solvedFor(experiment: Experiment, task: Task): DCSolved {
   return solved;
 }
 
-/** What the reference says the task's reading should be. */
-export function expectedValue(experiment: Experiment, task: Task): number {
+/**
+ * The value of a setting of a part or an instrument, for an expected value that follows what the student has set: the bench's if
+ * there is one, otherwise what the experiment starts it with, otherwise the default of the part. A word (a diode's model) comes
+ * back as a word.
+ */
+export function settingOf(
+  experiment: Experiment,
+  doc: BenchDocument | undefined,
+  ref: string,
+  key: string,
+): number | string {
+  const part = doc?.parts.find((p) => p.ref === ref);
+  const instrument = doc?.instruments.find((i) => i.ref === ref);
+  const here =
+    part?.params[key] ?? (instrument?.panel as Record<string, unknown> | undefined)?.[key];
+  if (typeof here === 'number' || typeof here === 'string') return here;
+  const step = experiment.start.find(
+    (s) => (s.do === 'part' || s.do === 'instrument') && s.ref === ref,
+  );
+  if (step !== undefined && (step.do === 'part' || step.do === 'instrument')) {
+    const set = step.set?.[key];
+    if (typeof set === 'number' || typeof set === 'string') return set;
+    const def = objectDef(step.type)?.params.find((p) => p.key === key)?.default;
+    if (typeof def === 'number' || typeof def === 'string') return def;
+  }
+  throw new MissingValue(`${ref} has no ${key}.`);
+}
+
+/** The functions an expected value that is a closed form may call, with `part('R1', 'resistance')` reading the bench as it is. */
+export function formulaFns(experiment: Experiment, doc?: BenchDocument): Record<string, Fn> {
+  return {
+    ...FORMULA_FNS,
+    part: (ref, key) => settingOf(experiment, doc, String(ref), String(key)),
+  };
+}
+
+/** What the reference says the task's reading should be. With `doc`, a closed form reads the values of the parts as they are set on the bench. */
+export function expectedValue(experiment: Experiment, task: Task, doc?: BenchDocument): number {
   // An experiment whose diagram only gives connections (reference 'topology') has no DC solution to read from: all its expected values are closed forms.
   if (FORMULA_KINDS.has(task.measure.kind) || experiment.reference === 'topology')
-    return evaluate(parse(task.expected), { vars: {}, fns: FORMULA_FNS });
+    return evaluate(parse(task.expected), { vars: {}, fns: formulaFns(experiment, doc) });
   const solved = solvedFor(experiment, task);
   return evaluate(parse(task.expected), { vars: {}, fns: referenceFns(experiment, solved) });
 }
@@ -242,11 +281,13 @@ export function evaluateProgress(experiment: Experiment, ctx: Context): Progress
   const steps = experiment.steps.map((step) => ({ step, done: check(ctx, step.done) }));
   const tasks = experiment.tasks.map((task): TaskProgress => {
     const record = ctx.doc.experiment?.records.find((r) => r.task === task.id);
-    const expected = expectedValue(experiment, task);
+    // A reading is held to what was expected when it was taken: the values of the parts may have been changed since.
+    const expected = record?.expected ?? expectedValue(experiment, task, ctx.doc);
+    const read = readTask(task, ctx);
     return {
       task,
       record,
-      read: readTask(task, ctx),
+      read: read.ok ? { ok: true, observation: { ...read.observation, expected } } : read,
       expected,
       outcome:
         record === undefined

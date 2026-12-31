@@ -123,6 +123,8 @@ export interface Observation {
   unit: string;
   /** The reference of the instrument it was read from. */
   instrument: string;
+  /** What the reading was expected to be when it was taken, for an experiment whose expected value follows the values the student has set. */
+  expected?: number;
 }
 
 /** What the student has done in the experiment the bench belongs to. */

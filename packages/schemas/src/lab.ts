@@ -92,6 +92,7 @@ const observation = z.object({
   text: z.string().max(40),
   unit: z.string().max(8),
   instrument: reference,
+  expected: z.number().finite().optional(),
 });
 
 const experiment = z.object({

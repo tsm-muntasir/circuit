@@ -134,7 +134,7 @@ export function parse(text: string): Node {
   return node;
 }
 
-export type Fn = (...args: (number | string)[]) => number;
+export type Fn = (...args: (number | string)[]) => number | string;
 
 export interface Env {
   vars: Readonly<Record<string, number>>;

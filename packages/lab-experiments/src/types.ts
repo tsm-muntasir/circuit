@@ -22,6 +22,8 @@ export type Block =
 export type Check =
   | { kind: 'partPlaced'; ref: string; on?: 'board' }
   | { kind: 'partValue'; ref: string; key: string; within: readonly [number, number] }
+  /** A setting of a part that is a word, or that is exactly a value: the model of a diode, the colour of an LED. */
+  | { kind: 'partIs'; ref: string; key: string; value: Value }
   | { kind: 'instrumentPlaced'; ref: string }
   | { kind: 'joined'; a: string; b: string }
   | { kind: 'notJoined'; a: string; b: string }
@@ -44,7 +46,17 @@ export type Check =
 
 /** What the display of an oscilloscope says of a channel (or, for `phase`, of the two). */
 export type ScopeQuantity =
-  'max' | 'min' | 'peak' | 'vpp' | 'mean' | 'rms' | 'frequency' | 'period' | 'duty' | 'phase';
+  | 'max'
+  | 'min'
+  | 'peak'
+  | 'vpp'
+  | 'mean'
+  | 'rms'
+  | 'frequency'
+  | 'period'
+  | 'duty'
+  | 'riseTime'
+  | 'phase';
 
 export interface Step {
   id: string;
@@ -76,7 +88,7 @@ export type Measure =
 
 /** The measurements of the scope that a task can ask for. */
 export type WaveQuantity =
-  'max' | 'min' | 'peak' | 'vpp' | 'mean' | 'rms' | 'frequency' | 'period' | 'duty';
+  'max' | 'min' | 'peak' | 'vpp' | 'mean' | 'rms' | 'frequency' | 'period' | 'duty' | 'riseTime';
 
 export type TaskUnit = 'V' | 'A' | 'Ω' | 'Hz' | 's' | '°' | '';
 

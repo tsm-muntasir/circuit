@@ -50,14 +50,14 @@ export function buildTable(
           const outcome = compareReading(
             task.tolerance,
             record.value,
-            expectedValue(experiment, task),
+            record.expected ?? expectedValue(experiment, task, doc),
             task.signed === true,
           );
           return { text: record.text, value: record.value, state: outcome.within ? 'ok' : 'off' };
         }
         case 'expected': {
           const task = tasks.get(cell.task)!;
-          const value = expectedValue(experiment, task);
+          const value = records.get(cell.task)?.expected ?? expectedValue(experiment, task, doc);
           vars[column.id] = value;
           return { text: formatValue(value, task.unit, { digits: 4 }), value, state: 'ok' };
         }
@@ -68,7 +68,7 @@ export function buildTable(
           const outcome = compareReading(
             task.tolerance,
             record.value,
-            expectedValue(experiment, task),
+            record.expected ?? expectedValue(experiment, task, doc),
             task.signed === true,
           );
           const percent = outcome.error * 100;
@@ -92,7 +92,7 @@ export function buildTable(
                 e: (id) => {
                   const task = tasks.get(String(id));
                   if (task === undefined) throw new ExprError(`There is no task ${id}.`);
-                  return expectedValue(experiment, task);
+                  return records.get(String(id))?.expected ?? expectedValue(experiment, task, doc);
                 },
                 part: (ref, key) => {
                   const value = doc.parts.find((p) => p.ref === ref)?.params[String(key)];

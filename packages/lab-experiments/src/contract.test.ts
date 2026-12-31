@@ -4,6 +4,7 @@ import { objectDef, parseSeatLabel, simulate } from '@eee/lab-core';
 import type { BenchDocument } from '@eee/lab-core';
 import { contextOf } from './checks.ts';
 import { AC_FUNCTION_NAMES } from './acFns.ts';
+import { ANALOG_FUNCTION_NAMES } from './analogFns.ts';
 import { namesIn, parse, stringsIn } from './expr.ts';
 import { evaluateProgress, expectedValue } from './progress.ts';
 import { referenceOf, solveReference } from './reference.ts';
@@ -56,7 +57,15 @@ function nameExists(experiment: Experiment, name: string): boolean {
 
 const FN_EXPECTED = new Set(['v', 'i', 'r', 'abs', 'sqrt', 'min', 'max']);
 /** The readings of a waveform and of AC volts are expected from closed forms, which call these and none of the reference's. */
-const FN_FORMULA = new Set([...AC_FUNCTION_NAMES, 'abs', 'sqrt', 'min', 'max']);
+const FN_FORMULA = new Set([
+  ...AC_FUNCTION_NAMES,
+  ...ANALOG_FUNCTION_NAMES,
+  'part',
+  'abs',
+  'sqrt',
+  'min',
+  'max',
+]);
 const FN_TABLE = new Set(['t', 'e', 'part', 'abs', 'sqrt', 'ln', 'hypot']);
 const isFormula = (kind: string, topology: boolean): boolean =>
   topology || ['acVoltage', 'waveform', 'transfer'].includes(kind);
@@ -122,6 +131,7 @@ describe('every experiment', () => {
               );
               break;
             case 'partPlaced':
+            case 'partIs':
             case 'partValue':
               assert.ok(
                 onTable(experiment).parts.has(c.ref),

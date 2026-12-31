@@ -1,7 +1,7 @@
 import { applyEdit, createBench, parseSeatLabel, simulate, withLogic } from '@eee/lab-core';
 import type { BenchDocument, Edit, Seat } from '@eee/lab-core';
 import { contextOf } from './checks.ts';
-import { readTask } from './progress.ts';
+import { expectedValue, readTask } from './progress.ts';
 import type { Experiment, SolutionStep } from './types.ts';
 
 /**
@@ -161,7 +161,9 @@ function applyRaw(experiment: Experiment, doc: BenchDocument, step: SolutionStep
         if (task === undefined) throw new ScriptError(`there is no task ${step.task}`);
         const read = readTask(task, contextOf(doc));
         if (!read.ok) throw new ScriptError(`${step.task} cannot be read: ${read.reason}`);
-        return run(doc, { type: 'record', observation: read.observation });
+        // The expected value is kept with the reading, as the page keeps it: what was asked of the bench when it was read.
+        const expected = expectedValue(experiment, task, doc);
+        return run(doc, { type: 'record', observation: { ...read.observation, expected } });
       }
     }
   } catch (error) {
