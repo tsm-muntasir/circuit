@@ -62,13 +62,14 @@ const benches: Record<string, Place> = {
       amplitude: 2.5,
       offset: 2.5,
     });
-    const la = b.instrument('la', -120, { timeDiv: 1e-3, trigChannel: '0' });
-    const scope = b.instrument('scope', 150, { timeDiv: 1e-3, trigLevel: 2.5 });
+    const la = b.instrument('la', -300, { timeDiv: 1e-3, trigChannel: '0' });
+    const scope = b.instrument('scope', 60, { timeDiv: 1e-3, trigLevel: 2.5 });
     b.lead(fg, 'OUT', 'a1');
     b.lead(la, 'CH0', 'b1');
     b.lead(la, 'GND', 'a9');
     b.lead(scope, 'CH1', 'c1');
-    b.lead(scope, 'CH1G', 'a10');
+    // Both clips on one column: two clips at different places of a circuit are a ground loop.
+    b.lead(scope, 'CH1G', 'b9');
   },
   // The generator at 600 ohm into 1 kohm, read by the scope and by the multimeter on AC volts.
   generatorImpedance(b) {
@@ -157,6 +158,10 @@ describe('the benches of the browser spec', () => {
   it('logic analyzer: 1 kHz, 1 ms, 50 percent, triggered; the scope reads 5 V peak to peak', () => {
     const b = build('logicAnalyzer');
     const s = b.run();
+    assert.deepEqual(
+      s.findings.map((f) => f.code),
+      [],
+    );
     const la = display<AnalyzerDisplay>(s, 'analyzer', 'LA1', b.doc);
     assert.equal(la.triggered, true);
     within(la.channels[0]!.frequency, 1000, 1e-6);

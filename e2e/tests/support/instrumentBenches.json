@@ -525,7 +525,7 @@
         "id": "i2",
         "type": "la",
         "ref": "LA1",
-        "x": -120,
+        "x": -300,
         "y": -250,
         "rotation": 0,
         "panel": {
@@ -542,7 +542,7 @@
         "id": "i3",
         "type": "scope",
         "ref": "OSC1",
-        "x": 150,
+        "x": 60,
         "y": -250,
         "rotation": 0,
         "panel": {
@@ -610,7 +610,7 @@
         "id": "w3",
         "kind": "banana",
         "colour": "black",
-        "length": 250,
+        "length": 500,
         "a": {
           "kind": "jack",
           "instrumentId": "i2",
@@ -653,7 +653,7 @@
         "b": {
           "kind": "hole",
           "boardId": "b1",
-          "hole": "t/10/a"
+          "hole": "t/9/b"
         },
         "route": []
       }
