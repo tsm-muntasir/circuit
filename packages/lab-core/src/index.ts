@@ -28,3 +28,5 @@ export * from './components/latch.ts';
 export * from './components/readouts.ts';
 export { SEGMENTS } from './components/models.ts';
 export * from './waveforms.ts';
+export * as analog from './analog/index.ts';
+export * from './response.ts';

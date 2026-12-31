@@ -63,7 +63,8 @@ describe('the op-amp macro-model', () => {
     const { b, dmm } = amplifier({ signal: 0.3 });
     const s = b.run();
     assert.equal(s.verified, true, JSON.stringify(s.findings));
-    assert.ok(Math.abs(reading(s, dmm) - 3.0) < 0.01, `out ${reading(s, dmm)}`);
+    // The LM741's offset of 1 mV is amplified by the gain of 11: 11 mV, and its bias current runs through the resistors.
+    assert.ok(Math.abs(reading(s, dmm) - 3.011) < 0.005, `out ${reading(s, dmm)}`);
   });
 
   it('a unity-gain follower gives back its input', () => {
@@ -94,7 +95,8 @@ describe('the op-amp macro-model', () => {
     b.lead(dmm, 'VOHM', 'i1');
     b.lead(dmm, 'COM', 'j4');
     const out = reading(b.run(), dmm);
-    assert.ok(Math.abs(out - 3.0) < 0.01, `out ${out}`);
+    // The LM358's offset is 2 mV, times a gain of 10 (the 9 kΩ and the 1 kΩ), and its bias current is out of the pins.
+    assert.ok(Math.abs(out - 3.02) < 0.006, `out ${out}`);
   });
 
   it('a generic IC is only a shape: it is named as left out, and nothing is solved for it', () => {

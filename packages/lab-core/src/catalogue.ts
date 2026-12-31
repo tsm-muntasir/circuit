@@ -42,6 +42,7 @@ export const PART_TYPES = [
   'triac',
   'optocoupler',
   'regulator-neg',
+  'regulator-adj',
   'ic-dip16',
   'switch-spdt',
   'seven-segment',

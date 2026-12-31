@@ -359,3 +359,83 @@ describe('74LS logic (Texas Instruments SN74LS00 and the family)', () => {
     within(v, { max: 0.5 }, 'SN74LS00 VOL');
   });
 });
+
+describe('Phase 7: practical limits of the op-amps and regulators, against the published envelopes', () => {
+  it('LM741 (Texas Instruments): VIO at most 6 mV, IIB at most 500 nA, IIO at most 200 nA, slew rate 0.3 to 0.7 V/µs typical, short-circuit current 10 mA to 40 mA', () => {
+    const m = OPAMP_MODELS['LM741']!;
+    within(Math.abs(m.inputOffset), { max: 6e-3 }, 'LM741 VIO');
+    within(Math.abs(m.biasCurrent), { max: 500e-9 }, 'LM741 IIB');
+    within(Math.abs(m.offsetCurrent), { max: 200e-9 }, 'LM741 IIO');
+    within(m.slewRate, { min: 0.3e6, max: 0.7e6 }, 'LM741 SR');
+    within(m.outputCurrentLimit, { min: 10e-3, max: 40e-3 }, 'LM741 ISC');
+  });
+
+  it('LM358 (Texas Instruments): VIO at most 7 mV, IIB at most 250 nA (out of the pins), IIO at most 50 nA, slew rate 0.2 to 0.5 V/µs, output source current 20 mA to 60 mA', () => {
+    for (const device of ['LM358', 'LM324']) {
+      const m = OPAMP_MODELS[device]!;
+      within(Math.abs(m.inputOffset), { max: 7e-3 }, `${device} VIO`);
+      within(Math.abs(m.biasCurrent), { max: 250e-9 }, `${device} IIB`);
+      assert.ok(
+        m.biasCurrent < 0,
+        `${device}: the PNP inputs of the LM358 family give current out of the pins`,
+      );
+      within(Math.abs(m.offsetCurrent), { max: 50e-9 }, `${device} IIO`);
+      within(m.slewRate, { min: 0.2e6, max: 0.5e6 }, `${device} SR`);
+      within(m.outputCurrentLimit, { min: 20e-3, max: 60e-3 }, `${device} ISC`);
+    }
+  });
+
+  it('LM741: the output into 100 ohm from a 5 V follower is held at its short-circuit current, 2.5 V from 25 mA', () => {
+    const model = OPAMP_MODELS['LM741']!;
+    const s = solve([
+      Vs('VP', 'vp', '0', 15),
+      Vs('VN', '0', 'vn', 15),
+      Vs('VIN', 'in', '0', 5),
+      { id: 'RL', type: 'resistor', nodes: { A: 'out', B: '0' }, params: { resistance: 100 } },
+      { id: 'RF', type: 'resistor', nodes: { A: 'inn', B: 'out' }, params: { resistance: 1 } },
+      ...opampElements('U1', { inp: 'in', inn: 'inn', out: 'out', vp: 'vp', vn: 'vn' }, model, {
+        dynamic: false,
+        supplyCurrent: false,
+      }),
+    ]);
+    within(s.nodeVoltages['out']! / 100, { min: 10e-3, max: 40e-3 }, 'LM741 output current');
+  });
+
+  it('7805 (onsemi MC7805): line regulation at most 100 mV over 7 V to 25 V, ripple rejection at least 62 dB, current limit 1.5 A to 2.5 A', () => {
+    const model = REGULATOR_MODELS['7805']!;
+    const regulate = (vin: number): number =>
+      solve([
+        Vs('VIN', 'in', '0', vin),
+        ...regulatorElements('U1', { inp: 'in', com: '0', out: 'out' }, model),
+        { id: 'RL', type: 'resistor', nodes: { A: 'out', B: '0' }, params: { resistance: 100 } },
+      ]).nodeVoltages['out']!;
+    within(regulate(25) - regulate(7), { min: 0, max: 0.1 }, '7805 line regulation');
+    within(20 * Math.log10(1 / model.lineSensitivity), { min: 62 }, '7805 ripple rejection');
+    within(model.currentLimit, { min: 1.5, max: 2.5 }, '7805 current limit');
+    within(model.thermalResistance, { min: 50, max: 80 }, '7805 RθJA, TO-220 in free air');
+  });
+
+  it('7812 (onsemi MC7812): line regulation at most 120 mV over 14.5 V to 30 V', () => {
+    const model = REGULATOR_MODELS['7812']!;
+    const regulate = (vin: number): number =>
+      solve([
+        Vs('VIN', 'in', '0', vin),
+        ...regulatorElements('U1', { inp: 'in', com: '0', out: 'out' }, model),
+        { id: 'RL', type: 'resistor', nodes: { A: 'out', B: '0' }, params: { resistance: 120 } },
+      ]).nodeVoltages['out']!;
+    within(regulate(30) - regulate(14.5), { min: 0, max: 0.12 }, '7812 line regulation');
+  });
+
+  it('LM317 (Texas Instruments): the reference is 1.2 V to 1.3 V, IADJ at most 100 µA, line regulation at most 0.04 %/V, current limit at least 1.5 A', () => {
+    const model = REGULATOR_MODELS['LM317']!;
+    within(model.outputVoltage, { min: 1.2, max: 1.3 }, 'LM317 VREF');
+    within(model.adjustCurrent!, { max: 100e-6 }, 'LM317 IADJ');
+    // The reference moves by lineSensitivity a volt; at the 10 V output of a 1:7 divider it is that times (1 + R2/R1) in the output.
+    within(
+      (model.lineSensitivity * 8) / 10,
+      { max: 0.0004 },
+      'LM317 line regulation (fraction a volt)',
+    );
+    within(model.currentLimit, { min: 1.5, max: 2.5 }, 'LM317 current limit');
+  });
+});

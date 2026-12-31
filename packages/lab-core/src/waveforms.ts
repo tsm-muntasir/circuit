@@ -191,6 +191,11 @@ function probeSources(doc: BenchDocument): ProbeSource[] {
   return out;
 }
 
+/** The two nets that a voltage probe is across, by the id of the probe, for the analyses that are not in time. */
+export function probeNets(doc: BenchDocument, id: string): readonly [string, string] | undefined {
+  return probeSources(doc).find((p) => p.id === id)?.nets;
+}
+
 /** The probes of a bench, for the list the application offers. */
 export function waveformProbes(doc: BenchDocument): Probe[] {
   return probeSources(doc).map((p) => ({

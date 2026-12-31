@@ -33,7 +33,7 @@ import {
   readLevel,
 } from './logic.ts';
 import type { Level, Levels, LogicDevice } from './logic.ts';
-import { REGULATOR_MODELS } from './regulator.ts';
+import { AMBIENT_TEMPERATURE, REGULATOR_MODELS } from './regulator.ts';
 import {
   between,
   compile,
@@ -79,6 +79,8 @@ export type SimFindingCode =
   | 'IC_REVERSED'
   | 'IC_SUPPLY_OUT_OF_RANGE'
   | 'REGULATOR_DROPOUT'
+  | 'REGULATOR_SHUTDOWN'
+  | 'REGULATOR_HOT'
   | 'LOGIC_LEVEL_UNDEFINED'
   | 'OUTPUT_CONTENTION'
   | 'PART_FAILED'
@@ -205,6 +207,16 @@ export interface PartDamageEvent {
   rating: number;
 }
 
+/** A regulator that switched itself off because its junction would have passed its shutdown temperature. */
+export interface ThermalEvent {
+  partId: string;
+  ref: string;
+  /** The power it was dissipating, in watts, and the junction temperature that gave, in degrees Celsius. */
+  power: number;
+  temperature: number;
+  shutdown: number;
+}
+
 export interface TripEvent {
   instrumentId: string;
   /** The current limit it tripped at. */
@@ -283,6 +295,7 @@ interface Settling {
   held: Set<string>;
   damage: DamageEvent[];
   partDamage: PartDamageEvent[];
+  thermal: ThermalEvent[];
   trips: TripEvent[];
 }
 
@@ -627,6 +640,17 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
     }
   }
 
+  // 2c. A regulator that would pass its shutdown temperature switches itself off. It stays off while the circuit is as it is, as
+  //     a part that has failed does, but is not written into the bench as damage: a new circuit starts it again.
+  for (const heat of regulatorHeat(doc, solved, s.state.failed)) {
+    if (heat.temperature <= heat.shutdown) continue;
+    s.state.failed.add(heat.partId);
+    s.thermal.push(heat);
+    s.state.limiting.clear();
+    s.held.clear();
+    return true;
+  }
+
   // 3. Auto-range goes up when the reading does not fit. It never comes down while settling, which is what keeps it
   //    from flipping between two ranges that load the circuit differently.
   for (const instrument of doc.instruments) {
@@ -649,6 +673,35 @@ function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: S
     }
   }
   return false;
+}
+
+/** The regulators of a bench with the power each dissipates and the junction temperature that gives, with no heat sink. */
+export function regulatorHeat(
+  doc: BenchDocument,
+  solved: Solved,
+  failed: ReadonlySet<string>,
+): ThermalEvent[] {
+  const out: ThermalEvent[] = [];
+  for (const part of doc.parts) {
+    if (part.type !== 'regulator' && part.type !== 'regulator-neg' && part.type !== 'regulator-adj')
+      continue;
+    const model = REGULATOR_MODELS[String(part.params['model'])];
+    if (model === undefined || failed.has(part.id) || part.params['damaged'] === true) continue;
+    // The heat is in the pass element, which carries the load current from the input to the output, and in the quiescent current.
+    let power = 0;
+    for (const island of solved.islands)
+      for (const [id, r] of island.elements)
+        if ([`${part.ref}.Go`, `${part.ref}.Rq`, `${part.ref}.Ia`].includes(id)) power += r.power;
+    if (!(power > 0)) continue;
+    out.push({
+      partId: part.id,
+      ref: part.ref,
+      power,
+      temperature: AMBIENT_TEMPERATURE + power * model.thermalResistance,
+      shutdown: model.shutdownTemperature,
+    });
+  }
+  return out;
 }
 
 export interface Stress {
@@ -1019,6 +1072,7 @@ export interface Settled {
   held: ReadonlySet<string>;
   damage: DamageEvent[];
   partDamage: PartDamageEvent[];
+  thermal: ThermalEvent[];
   trips: TripEvent[];
   passes: number;
   settled: boolean;
@@ -1041,6 +1095,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
     held: new Set(),
     damage: [],
     partDamage: [],
+    thermal: [],
     trips: [],
   };
   for (const instrument of doc.instruments) {
@@ -1087,6 +1142,7 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
     held: s.held,
     damage: s.damage,
     partDamage: s.partDamage,
+    thermal: s.thermal,
     trips: s.trips,
     passes,
     settled,
@@ -1133,8 +1189,20 @@ function timerFindings(
 
 export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
   const settledBench = settleBench(doc, res);
-  const { nets, compiled, solved, first, state, held, damage, partDamage, trips, passes, settled } =
-    settledBench;
+  const {
+    nets,
+    compiled,
+    solved,
+    first,
+    state,
+    held,
+    damage,
+    partDamage,
+    thermal,
+    trips,
+    passes,
+    settled,
+  } = settledBench;
   const findings: SimFinding[] = [];
   const ac = acReadings(doc, settledBench);
   const scopes = scopeDisplays(doc, settledBench);
@@ -1344,6 +1412,29 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
         params: { ref: part.ref, vin: sign * vin, vout: sign * vout, nominal },
       });
     }
+  }
+  // A regulator that shut itself off, and one that is hot: the junction temperature from the power, with no heat sink.
+  for (const event of thermal) {
+    findings.push({
+      code: 'REGULATOR_SHUTDOWN',
+      severity: 'warning',
+      objects: [{ kind: 'part', id: event.partId }],
+      params: {
+        ref: event.ref,
+        power: event.power,
+        temperature: event.temperature,
+        shutdown: event.shutdown,
+      },
+    });
+  }
+  for (const heat of regulatorHeat(doc, solved, state.failed)) {
+    if (heat.temperature < 100) continue;
+    findings.push({
+      code: 'REGULATOR_HOT',
+      severity: 'info',
+      objects: [{ kind: 'part', id: heat.partId }],
+      params: { ref: heat.ref, power: heat.power, temperature: heat.temperature },
+    });
   }
   for (const stress of partStresses(doc, solved, state.failed)) {
     if (stress.ratio < 1) continue;

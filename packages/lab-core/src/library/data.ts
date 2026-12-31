@@ -1125,14 +1125,15 @@ const analog: LibraryEntry[] = [
       limits: [
         fig('Output', String(volts)),
         fig('Input range', String(range)),
-        fig('Current', '1 A with a heat sink'),
+        fig('Current', '1 A with a heat sink; limit 2.2 A'),
+        fig('Thermal', '65 °C/W in free air, shutdown at 150 °C'),
       ],
       fidelity: 'datasheet-typical',
       model:
-        'A reference, a clamp that holds the output to the input less the dropout, an output resistance for the load regulation, and the quiescent current.',
+        'A reference that moves with the input (the line regulation and so the ripple rejection), a clamp that holds the output to the input less the dropout, an output resistance for the load regulation, a limit on the output current, and the quiescent current. The junction temperature is worked out from the power and the thermal resistance of the package, and the output is switched off above 150 °C.',
       simplifications: ['Output voltage is the nominal value, with no tolerance.'],
       unsupported: [
-        'Line regulation, ripple rejection, current limit, thermal shutdown and the temperature.',
+        'The temperature coefficient, the foldback of the current limit with the input voltage, and a heat sink: the junction temperature is that of the package in free air.',
       ],
       reference: `${String(model)} data sheet (onsemi / Texas Instruments)`,
       figures: [
@@ -1143,6 +1144,48 @@ const analog: LibraryEntry[] = [
     }),
   ),
 ];
+
+const adjustable = entry({
+  id: 'reg-lm317',
+  name: 'LM317 adjustable regulator',
+  group: 'analog-ic',
+  tags: ['regulator', 'voltage regulator', 'linear', 'adjustable', 'LM317'],
+  type: 'regulator-adj',
+  preset: { model: 'LM317' },
+  summary:
+    'An adjustable three-terminal linear regulator: the output is 1.25 V above ADJ, so two resistors set it between 1.25 V and 37 V.',
+  package: 'TO-220',
+  pins: [
+    pin(
+      'ADJ',
+      'Adjust',
+      'The reference: the output is 1.25 V above this pin. Take 50 µA from it.',
+      '1',
+    ),
+    pin(
+      'OUT',
+      'Output',
+      'The regulated output. A resistor R1 from here to ADJ, and R2 from ADJ to ground.',
+      '2',
+    ),
+    pin('IN', 'Input', 'The unregulated input, at least 2 V above the output.', '3'),
+  ],
+  limits: [
+    fig('Output', '1.25 V to 37 V'),
+    fig('Reference', '1.25 V between OUT and ADJ'),
+    fig('Current', '1.5 A with a heat sink; limit 2.2 A'),
+    fig('Thermal', '65 °C/W in free air, shutdown at 150 °C'),
+  ],
+  fidelity: 'datasheet-typical',
+  model:
+    'The 78xx macro-model with the reference between OUT and ADJ: a clamp that holds the output to the input less the dropout, a small output resistance, a limit on the output current, a line sensitivity of 0.01 percent a volt, and 50 µA taken from the input out of ADJ.',
+  simplifications: ['The reference is 1.25 V exactly: no tolerance.'],
+  unsupported: [
+    'The minimum load current of 3.5 mA to 10 mA that a real one needs to regulate, the temperature coefficient, the foldback of the current limit and a heat sink.',
+  ],
+  reference: 'LM317 data sheet (Texas Instruments / onsemi)',
+  figures: [fig('Reference', '1.25 V'), fig('Adjust current', '50 µA'), fig('Dropout', '2 V')],
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // Logic ICs
@@ -1963,6 +2006,7 @@ export const ENTRIES: readonly LibraryEntry[] = [
   ...passive,
   ...semiconductors,
   ...analog,
+  adjustable,
   ...logic,
   ...digitalIo,
   ...instruments,

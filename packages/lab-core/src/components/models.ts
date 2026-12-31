@@ -460,6 +460,16 @@ export function negativeRegulatorElements(c: PartContext): Element[] {
   );
 }
 
+/** The adjustable regulator: its ADJ pin is the common of the macro-model, the output being 1.25 V above it. */
+export function adjustableRegulatorElements(c: PartContext): Element[] {
+  const model = REGULATOR_MODELS[c.text('model', 'LM317')] ?? REGULATOR_MODELS['LM317']!;
+  return regulatorElements(
+    c.ref,
+    { inp: c.node('IN'), com: c.node('ADJ'), out: c.node('OUT') },
+    model,
+  );
+}
+
 /** The models that have no memory, by part type. */
 export const STATELESS: Readonly<Record<string, (c: PartContext) => Element[]>> = {
   rheostat: rheostatElements,
@@ -471,6 +481,7 @@ export const STATELESS: Readonly<Record<string, (c: PartContext) => Element[]>> 
   'mosfet-p': pmosElements,
   optocoupler: optocouplerElements,
   'regulator-neg': negativeRegulatorElements,
+  'regulator-adj': adjustableRegulatorElements,
   'switch-spdt': spdtElements,
   'push-button': pushButtonElements,
   'seven-segment': sevenSegmentElements,

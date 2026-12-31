@@ -211,6 +211,18 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
     seatable: true,
   },
   {
+    type: 'regulator-adj',
+    kind: 'part',
+    category: 'ic',
+    refPrefix: 'U',
+    size: { w: 10, h: 15 },
+    // The LM317 has its adjust pin on pin 1, its output on pin 2 and its input on pin 3.
+    terminals: [t('ADJ', -PITCH, 3), t('OUT', 0, 3), t('IN', PITCH, 3)],
+    params: [choice('model', 'LM317', ['LM317'])],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
     type: 'ic-dip16',
     kind: 'part',
     category: 'ic',

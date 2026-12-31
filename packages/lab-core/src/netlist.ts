@@ -291,6 +291,9 @@ export function compile(
 ): Compiled {
   const nodeOf = (vertex: string): string => res.netOf.get(vertex) ?? `x:${vertex}`;
   const plugged = (vertex: string): boolean => res.netOf.has(vertex);
+  const attached = new Map(
+    res.nets.map((net) => [net.id, net.terminals.length + net.jacks.length]),
+  );
   const elements: SimElement[] = [];
   const notModelled: PlacedPart[] = [];
   const batteries: Compiled['batteries'] = new Map();
@@ -310,6 +313,11 @@ export function compile(
     }
     const owner: Owner = { kind: 'part', id: part.id };
     const node = (name: string): string => nodeOf(terminalVertex(part.id, name));
+    // A pin is wired when something besides the part is on its net: a seated part has a net at each pin whether or not anything else does.
+    const wired = (name: string): boolean => {
+      const id = res.netOf.get(terminalVertex(part.id, name));
+      return id !== undefined && (attached.get(id) ?? 0) > 1;
+    };
     const number = (key: string, fallback: number): number => {
       const v = part.params[key];
       return typeof v === 'number' ? v : fallback;
@@ -503,7 +511,11 @@ export function compile(
             `${part.ref}${unit.suffix}`,
             { ...common, inp: node(unit.inp), inn: node(unit.inn), out: node(unit.out) },
             model,
-            { dynamic: options.analysis === 'dynamic', supplyCurrent: k === 0 },
+            {
+              dynamic: options.analysis === 'dynamic',
+              supplyCurrent: k === 0,
+              connected: { inp: wired(unit.inp), inn: wired(unit.inn), out: wired(unit.out) },
+            },
           ))
             elements.push({ element, owner });
         });
@@ -534,7 +546,11 @@ export function compile(
               `${part.ref}${unit.suffix}`,
               { ...common, inp: node(unit.inp), inn: node(unit.inn), out: node(unit.out) },
               model,
-              { dynamic: options.analysis === 'dynamic', supplyCurrent: k === 0 },
+              {
+                dynamic: options.analysis === 'dynamic',
+                supplyCurrent: k === 0,
+                connected: { inp: wired(unit.inp), inn: wired(unit.inn), out: wired(unit.out) },
+              },
             ))
               elements.push({ element, owner });
           });

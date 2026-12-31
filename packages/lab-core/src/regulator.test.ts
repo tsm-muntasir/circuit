@@ -54,8 +54,9 @@ describe('the 7805', () => {
   });
 
   it('regulates against the load: 0.5 A instead of 50 mA lowers the output by the output resistance times the difference', () => {
-    const light = bench({ supply: 12, load: 100 });
-    const heavy = bench({ supply: 12, load: 10 });
+    // 8 V in keeps the part inside what free air allows at 0.5 A (1.5 W); from 12 V it would shut itself down (3.5 W).
+    const light = bench({ supply: 8, load: 100 });
+    const heavy = bench({ supply: 8, load: 10 });
     // 2.5 W in a quarter-watt resistor would open it, which is another test.
     heavy.b.doc = apply(heavy.b.doc, { type: 'setSetting', key: 'damage', value: false });
     const a = out(light.b.run(), light.dmm);
