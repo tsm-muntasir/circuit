@@ -1464,10 +1464,8 @@ describe('the component library', () => {
     fireEvent.keyDown(buttonNamed('NE555 timer'), { key: 'Enter' });
     expect(useLibraryPrefs.getState().prefs.recent).toEqual(['ne555', 'resistor']);
     fireEvent.click(within(list()).getByRole('button', { name: 'Recent' }));
-    const names = within(list())
-      .getAllByRole('button')
-      .map((b) => b.textContent)
-      .filter((t) => t === 'NE555 timer' || t === 'Resistor');
+    // The thumbnail of a chip has its part number printed on it, so the labels are read, not the buttons.
+    const names = [...list().querySelectorAll('.vlab-tray__label')].map((n) => n.textContent);
     expect(names).toEqual(['NE555 timer', 'Resistor']);
   });
 
