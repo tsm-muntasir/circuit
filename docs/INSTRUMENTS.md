@@ -202,7 +202,7 @@ The expected values are worked out by hand from the circuit (a divider, a series
 8. **Persistence is the bench's, not a phosphor's.** It keeps the screens of earlier solutions, so it shows the trail of what was changed and not the jitter of a noisy signal, which the bench does not have.
 9. **A generator asked for more than it can make is limited** to 20 V peak open circuit.
 10. **Edge times are good to one step of the time grid** (a hundredth of a division, or a two-hundredth of the period of the fastest source). A source with a fast edge into a pin with the scope's 15 pF is smeared over that step, and the two thresholds of the analyzer then see a duty cycle up to about 0.5 percentage points from the source's (50.2 % for a 50 % square wave in the browser demonstration).
-11. **No browser was run for the development of this phase.** The pictures and the controls were tested with jsdom and, in CI, with Chromium, Firefox and WebKit; section 7 has the result.
+11. **The browser spec runs on Chromium only**, as the workflow and library specs do (the Playwright config sends `virtual-lab.spec.ts`, `virtual-lab-experiments.spec.ts`, `flows`, `journeys` and `accessibility` to Firefox and WebKit). No browser was run during development: the pictures and controls were tested with jsdom, and in CI with Chromium; section 7 has the result.
 
 ## 7. Results
 
