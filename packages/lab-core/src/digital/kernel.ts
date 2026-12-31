@@ -27,6 +27,8 @@ export const ns = (x: number): number => Math.round(x * NS);
 export const seconds = (ps: number): number => ps / 1e12;
 export const toPs = (s: number): number => Math.round(s * 1e12);
 
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
 export type NetId = number;
 export type DriverId = number;
 
@@ -381,34 +383,32 @@ export class Simulator {
     for (const p of this.processes) p.run(ctx);
   }
 
-  private context(initial: boolean): Context {
-    const sim = this;
+  private context(initial: boolean): Mutable<Context> {
     return {
-      get time() {
-        return sim.time;
-      },
+      // The instant is set at each instant of the run: the processes read it as it goes.
+      time: this.time,
       initial,
       read: (net) => {
-        const v = sim.nets[net]!.value;
+        const v = this.nets[net]!.value;
         return v === 'Z' ? 'X' : v;
       },
       sample: (net) => {
-        const n = sim.nets[net]!;
-        const v = n.changedAt === sim.time ? n.before : n.value;
+        const n = this.nets[net]!;
+        const v = n.changedAt === this.time ? n.before : n.value;
         return v === 'Z' ? 'X' : v;
       },
       edge: (net) => {
-        const n = sim.nets[net]!;
-        if (n.changedDelta !== sim.delta) return undefined;
+        const n = this.nets[net]!;
+        if (n.changedDelta !== this.delta) return undefined;
         if (n.previous === 0 && n.value === 1) return 'rise';
         if (n.previous === 1 && n.value === 0) return 'fall';
         return undefined;
       },
-      changed: (net) => sim.nets[net]!.changedDelta === sim.delta,
-      lastChange: (net) => sim.nets[net]!.changedAt,
-      drive: (driver, value, delay) => sim.schedule(driver, value, sim.settling ? 0 : delay),
+      changed: (net) => this.nets[net]!.changedDelta === this.delta,
+      lastChange: (net) => this.nets[net]!.changedAt,
+      drive: (driver, value, delay) => this.schedule(driver, value, this.settling ? 0 : delay),
       violation: (v) => {
-        if (!initial) sim.violations.push({ ...v, time: sim.time });
+        if (!initial) this.violations.push({ ...v, time: this.time });
       },
     };
   }
@@ -446,6 +446,7 @@ export class Simulator {
       if (!settleOnly && head.time > until) break;
       const time = head.time;
       this.time = time;
+      ctx.time = time;
       let deltas = 0;
       while (this.queue.size > 0 && this.queue.peek()!.time === time) {
         deltas += 1;

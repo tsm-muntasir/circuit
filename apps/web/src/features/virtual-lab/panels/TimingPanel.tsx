@@ -143,7 +143,6 @@ export function TimingPanel() {
     }, 400);
     return () => clearTimeout(timer);
     // The key is what the run depends on; the document changes for a move, which it does not.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ideal, duration]);
 
   const ok: Ok | null = study?.ok === true ? study : null;

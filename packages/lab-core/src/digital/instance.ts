@@ -1,5 +1,5 @@
-import { NS, Simulator, clockSource, patternSource } from './kernel.ts';
-import type { Change, Context, DriverId, Logic, NetId } from './kernel.ts';
+import { NS, clockSource, patternSource } from './kernel.ts';
+import type { Change, Context, DriverId, Logic, NetId, Simulator } from './kernel.ts';
 import { GATE_DELAY, gateOf, packFields, unpackFields, violated } from './cells.ts';
 import type { CellSpec, Cause, GateKind } from './cells.ts';
 import type { Level } from './levels.ts';

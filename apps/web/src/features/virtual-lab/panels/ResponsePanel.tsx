@@ -81,7 +81,6 @@ export function ResponsePanel() {
     }, 400);
     return () => clearTimeout(timer);
     // The key is what the sweep depends on; the document changes for a move, which it does not.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, input, output, start, stop]);
 
   const ok = result?.ok === true ? result : null;
