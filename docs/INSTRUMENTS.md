@@ -251,3 +251,9 @@ pnpm --filter @eee/e2e test virtual-lab-instruments   # the browser spec
 - The scope starts from the settled state with the capacitors at their bias voltages (see `SIMULATION_ENGINE.md`), so an amplifier with coupling capacitors reads its gain at once. A signal of a few millivolts on a DC level needs the volts per division set to match and the channel AC coupled, as on a real scope.
 - The frequency-response tab (`lab-core/src/response.ts`) sweeps the generator through the AC solve and gives gain, phase, -3 dB frequencies, bandwidth and gain-bandwidth product. See [`ANALOG_LAB.md`](ANALOG_LAB.md) section 8.
 - The multimeter's loading (10 megohm, 1 gigaohm on the 400 mV range) and the scope's (1 megohm, 15 pF) are part of what the analog experiments measure.
+
+## Phase 8 additions
+
+- **Logic analyzer in time.** An input on a net that a logic pin is on is read from the event-driven simulation of the logic: a counter counts, and the outputs follow the clock by the delays of the parts. The instants of the edges are kept (`riseTimes`, `fallTimes`) and a task can read the delay between two of them. An input on any other net is solved in time as before. The state mode is the settled levels, as before.
+- **Clock generator.** The clock source part is the clock: its manual level is what the bench settles with, and its frequency and duty are what the timing runs. A function generator on a square or pulse wave of 0 to 5 V is a clock too.
+- **Timing diagram.** A tab of the bench: the signals in time, two cursors, the violations of set-up, hold and pulse width. See `DIGITAL_LAB.md` section 7.

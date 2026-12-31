@@ -249,3 +249,7 @@ What went wrong on the way: three test-writing mistakes that were not model faul
 - **LM317** (`regulator-adj`, library entry `reg-lm317`, pins ADJ, OUT, IN): 1.25 V between OUT and ADJ, 50 uA out of ADJ, V_out = 1.25 (1 + R2 / R1) + I_adj R2.
 - **Regulators** (78xx, 79xx, LM317): line regulation, a 2.2 A current limit, and thermal shutdown at 150 C from the power in the part at 65 K/W in free air. The output current is taken from the input pin. Findings `REGULATOR_SHUTDOWN` and `REGULATOR_HOT`.
 - **Op-amps** (LM741, LM358, LM324, and the others built on the macro-model): input offset voltage, bias and offset currents, slew rate, output current limit. See [`ANALOG_LAB.md`](ANALOG_LAB.md) section 3.
+
+## Phase 8 additions
+
+Twelve logic ICs, each with a library entry, a pinout and a model that is a cell of the digital laboratory: 74266 (XNOR), 7476 (JK flip-flop), 7490 (decade counter), 74161 and 74163 (synchronous 4-bit counters), 74175 (register), 74193 (up and down counter), 74194 (universal shift register), 7483 (adder), 7485 (comparator), 7447 (seven-segment decoder) and BIN2BCD (a teaching part). The entries of the older logic ICs now say that the delays and the set-up and hold times are in the timing view only. See [`DIGITAL_LAB.md`](DIGITAL_LAB.md) section 3.

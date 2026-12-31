@@ -447,3 +447,7 @@ and now expects a relay to be (a diode is solved for the small signal).
 ## Phase 7: the start of a time solve
 
 The steady-state start (`warmStart`, section 7.6) now takes the DC operating point first (each capacitor with a 1 gigaohm across it for that solve, so a capacitor with a loose lead does not leave a node without a DC path), and runs on in chunks of 12 periods of the slowest source until no capacitor voltage or inductor current has moved by more than 0.02 percent of the largest of its kind, to at most 16 chunks. Circuits that settle in the first chunk are unchanged. See [`ANALOG_LAB.md`](ANALOG_LAB.md) section 3. A supply set to below 10 mV is not reported as a short circuit: its volts and amps are the circuit's offsets.
+
+## Phase 8: logic in time
+
+The logic has its own event-driven simulator, `lab-core/src/digital/` (docs/DIGITAL_LAB.md): picosecond time, delta cycles, inertial delays, set-up and hold, and a guard on a loop that never rests. It is run on the bench by `digitalStudy`, which takes the supplies, the levels of the switches and the state of the parts from the bench's settle and runs the logic parts and the clocks in time. The settle itself carries a chain of logic parts to rest without a solve of the circuit for each part (`propagateLogic`), so that its 60 passes are not a limit on the length of a chain. The analog solve does not move the logic.

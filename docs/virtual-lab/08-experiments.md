@@ -78,3 +78,10 @@ By terminal identity, against the reference: `MISSING_CONNECTION` (two terminals
 - Table formulas may call the same closed forms and `part()`.
 - The scope quantity `riseTime` can be a task.
 - Details, closed forms and validation tables: [`../ANALOG_LAB.md`](../ANALOG_LAB.md).
+
+## Phase 8 additions: digital experiments
+
+- Two kinds of task read a logic analyzer. `{ kind: 'word', channels: [{ channel, at }], ground }` reads the levels of the inputs as one whole number, input n the bit of weight 2^n and high a 1; `{ kind: 'timing', channel, at, ground, quantity, from? }` reads the `frequency`, `period` or `duty` of an input in timing mode, or the delay from an edge of the input `from` to an edge of this one (`riseDelay`, `fallDelay`, `fallRiseDelay`, `riseFallDelay`). A reading is made only when each input is on the point the task names and the ground clip is on the ground.
+- The expected value is written in `digitalFns.ts`: `gate`, `gates`, `fa`, `mux`, `dec`, `decDemux`, `seg`, `segLow`, `jk`, `jkWord`, `shift`, `count`, `half`, `tpd`. They are truth tables and arithmetic, and call nothing of the logic parts of the bench.
+- An experiment is written as its seats and its nets (`digKit.ts`): the leads of the solution and the `joined` checks of each step come from the same list.
+- `applyStep` settles a bench that has a 16-pin IC as well as a 14-pin one, so that a flip-flop has counted the edge of a step by the next.
