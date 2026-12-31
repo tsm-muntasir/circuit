@@ -263,7 +263,13 @@ export function analyzerDisplay(
     if (index !== undefined) indices.add(index);
   }
   const circuits = [...indices].map((i) => bench.islands[i]!.circuit);
-  const plan = planGrid({ timeDiv: panel.timeDiv, hPosition: 0, circuits });
+  // The input capacitance of a scope on the same circuit is the same on every bench: the grid does not follow it.
+  const ignore = new Set(
+    bench.compiled.elements
+      .filter((e) => e.owner.kind === 'instrument' && e.element.type === 'capacitor')
+      .map((e) => e.element.id),
+  );
+  const plan = planGrid({ timeDiv: panel.timeDiv, hPosition: 0, circuits, ignore });
   if (!plan.ok) {
     return finish({
       ...emptyDisplay(panel, channels, 'refused'),

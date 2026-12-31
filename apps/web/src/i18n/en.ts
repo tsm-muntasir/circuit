@@ -931,7 +931,7 @@ export const en = {
   'vlab.finding.boundary':
     '{ref} has two possible operating points with this load. It is held at constant voltage.',
   'vlab.finding.rangeExceeded':
-    '{ref} is on a fixed range of {fullScale} and the value, {value}, is above it, so it shows OL.',
+    '{ref} is on a fixed range of {fullScale} and the value, {value}, is above it, so it cannot show it: a digital meter shows OL, and a pointer stops against its end.',
   'vlab.finding.rangeExceeded.fix': 'Choose a larger range, or auto.',
   'vlab.finding.notModelled':
     '{ref} has no electrical model yet, so the calculation leaves it out, as if it were not there.',

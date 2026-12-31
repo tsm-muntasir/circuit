@@ -1760,7 +1760,7 @@ describe('the instruments of Phase 5', () => {
     const screenEl = screen.getByTestId('analyzer-screen');
     expect(screenEl.querySelectorAll('[data-lane]')).toHaveLength(1);
     expect(screen.getByText(/Triggered\./)).toBeInTheDocument();
-    expect(screen.getByText(/1\.000 kHz, period 1\.000 ms, high 50\.0 %/)).toBeInTheDocument();
+    expect(screen.getByText(/1 kHz, period 1 ms, high 50\.0 %/)).toBeInTheDocument();
     const display = state().solution!.displays[
       doc().instruments.find((i) => i.ref === 'LA1')!.id
     ] as AnalyzerDisplay;

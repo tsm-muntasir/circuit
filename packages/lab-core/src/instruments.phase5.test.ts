@@ -55,12 +55,12 @@ describe('the output impedance of the generator', () => {
     // The resistor from column 1 to column 5 is the load, to the chassis through the scope's ground clip on column 5.
     b.lead(osc, 'CH1G', 'a5');
     const d = scopeOf(b.run(), osc);
-    // The load is 1 kohm in parallel with 1 Mohm = 999.001 ohm. Vpp = 2 * 1 * 999.001 / (999.001 + 600) = 1.24960.
+    // The load is 1 kohm in parallel with 1 Mohm = 999.001 ohm. Vpp = 2 * 1 * 999.001 / (999.001 + 600) = 1.24952.
     const load = (1000 * 1e6) / (1000 + 1e6);
     within(d.channels[0].measurements!.vpp, (2 * load) / (load + 600), 2e-3, 'Vpp');
   });
 
-  it('at 50 ohm the same divider gives 1.9 V peak to peak, and 75 ohm gives 1.8586', () => {
+  it('at 50 ohm the same divider gives 1.9047 V peak to peak, and 75 ohm gives 1.8603', () => {
     for (const [ohms, expected] of [
       ['50', 2 * (999.001 / (999.001 + 50))],
       ['75', 2 * (999.001 / (999.001 + 75))],

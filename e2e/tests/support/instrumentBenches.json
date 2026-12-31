@@ -1,0 +1,1013 @@
+{
+  "analogVoltmeter": {
+    "schemaVersion": 1,
+    "id": "e2e-analogVoltmeter",
+    "meta": {
+      "name": "analogVoltmeter",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [
+      {
+        "id": "p1",
+        "type": "resistor",
+        "ref": "R1",
+        "x": -73.66,
+        "y": 34.290000000000006,
+        "rotation": 0,
+        "params": {
+          "resistance": 10000,
+          "tolerance": 0,
+          "damaged": false
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/1/e",
+            "B": "t/5/e"
+          }
+        }
+      },
+      {
+        "id": "p2",
+        "type": "resistor",
+        "ref": "R2",
+        "x": -63.5,
+        "y": 31.750000000000004,
+        "rotation": 0,
+        "params": {
+          "resistance": 10000,
+          "tolerance": 0,
+          "damaged": false
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/5/d",
+            "B": "t/9/d"
+          }
+        }
+      }
+    ],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "psu",
+        "ref": "PSU1",
+        "x": -400,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "power": true,
+          "output": true,
+          "protect": false,
+          "tripped": false,
+          "voltage": 10,
+          "currentLimit": 1
+        }
+      },
+      {
+        "id": "i2",
+        "type": "avm",
+        "ref": "AV1",
+        "x": -250,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "range": "10",
+          "sensitivity": "20k"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "POS"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "NEG"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/9/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "+"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/b"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "-"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/9/b"
+        },
+        "route": []
+      }
+    ]
+  },
+  "analogAmmeter": {
+    "schemaVersion": 1,
+    "id": "e2e-analogAmmeter",
+    "meta": {
+      "name": "analogAmmeter",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [
+      {
+        "id": "p1",
+        "type": "resistor",
+        "ref": "R1",
+        "x": -73.66,
+        "y": 34.290000000000006,
+        "rotation": 0,
+        "params": {
+          "resistance": 1000,
+          "tolerance": 0,
+          "damaged": false
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/1/e",
+            "B": "t/5/e"
+          }
+        }
+      }
+    ],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "psu",
+        "ref": "PSU1",
+        "x": -400,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "power": true,
+          "output": true,
+          "protect": false,
+          "tripped": false,
+          "voltage": 10,
+          "currentLimit": 1
+        }
+      },
+      {
+        "id": "i2",
+        "type": "aam",
+        "ref": "AA1",
+        "x": -50,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "range": "0.01"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "POS"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "NEG"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/9/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "+"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/b"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "-"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/9/b"
+        },
+        "route": []
+      }
+    ]
+  },
+  "lcrMeters": {
+    "schemaVersion": 1,
+    "id": "e2e-lcrMeters",
+    "meta": {
+      "name": "lcrMeters",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [
+      {
+        "id": "p1",
+        "type": "inductor",
+        "ref": "L1",
+        "x": -73.66,
+        "y": 34.290000000000006,
+        "rotation": 0,
+        "params": {
+          "inductance": 0.01
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/1/e",
+            "B": "t/5/e"
+          }
+        }
+      },
+      {
+        "id": "p2",
+        "type": "capacitor",
+        "ref": "C1",
+        "x": -54.60999999999999,
+        "y": 28.250000000000004,
+        "rotation": 0,
+        "params": {
+          "capacitance": 1e-7
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/10/d",
+            "B": "t/11/d"
+          }
+        }
+      }
+    ],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "lcr",
+        "ref": "LCR1",
+        "x": -120,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "frequency": "1000",
+          "function": "auto",
+          "circuit": "series"
+        }
+      },
+      {
+        "id": "i2",
+        "type": "lcr",
+        "ref": "LCR2",
+        "x": 120,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "frequency": "1000",
+          "function": "auto",
+          "circuit": "series"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "HI"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "LO"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "HI"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/10/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "LO"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/11/a"
+        },
+        "route": []
+      }
+    ]
+  },
+  "logicAnalyzer": {
+    "schemaVersion": 1,
+    "id": "e2e-logicAnalyzer",
+    "meta": {
+      "name": "logicAnalyzer",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "fgen",
+        "ref": "FG1",
+        "x": 400,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "output": true,
+          "shape": "square",
+          "frequency": 1000,
+          "amplitude": 2.5,
+          "offset": 2.5,
+          "duty": 50,
+          "load": "highz",
+          "outputImpedance": "50"
+        }
+      },
+      {
+        "id": "i2",
+        "type": "la",
+        "ref": "LA1",
+        "x": -120,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "mode": "timing",
+          "timeDiv": 0.001,
+          "lowThreshold": 0.8,
+          "highThreshold": 2,
+          "trigChannel": "0",
+          "trigSlope": "rising",
+          "run": true
+        }
+      },
+      {
+        "id": "i3",
+        "type": "scope",
+        "ref": "OSC1",
+        "x": 150,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "run": true,
+          "ch1On": true,
+          "ch1Scale": 1,
+          "ch1Position": 0,
+          "ch1Coupling": "dc",
+          "ch1Probe": "1x",
+          "ch2On": false,
+          "ch2Scale": 1,
+          "ch2Position": 0,
+          "ch2Coupling": "dc",
+          "ch2Probe": "1x",
+          "timeDiv": 0.001,
+          "hPosition": 0,
+          "trigSource": "ch1",
+          "trigSlope": "rising",
+          "trigLevel": 2.5,
+          "trigMode": "auto",
+          "persistence": "off",
+          "cursors": false,
+          "cursorSource": "ch1",
+          "cursorA": 3,
+          "cursorB": 7
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 750,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "OUT"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "CH0"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/b"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "black",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "GND"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/9/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i3",
+          "jack": "CH1"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/c"
+        },
+        "route": []
+      },
+      {
+        "id": "w5",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i3",
+          "jack": "CH1G"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/10/a"
+        },
+        "route": []
+      }
+    ]
+  },
+  "generatorImpedance": {
+    "schemaVersion": 1,
+    "id": "e2e-generatorImpedance",
+    "meta": {
+      "name": "generatorImpedance",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [
+      {
+        "id": "p1",
+        "type": "resistor",
+        "ref": "R1",
+        "x": -73.66,
+        "y": 34.290000000000006,
+        "rotation": 0,
+        "params": {
+          "resistance": 1000,
+          "tolerance": 0,
+          "damaged": false
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/1/e",
+            "B": "t/5/e"
+          }
+        }
+      }
+    ],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "fgen",
+        "ref": "FG1",
+        "x": 400,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "output": true,
+          "shape": "sine",
+          "frequency": 1000,
+          "amplitude": 1,
+          "offset": 0,
+          "duty": 50,
+          "load": "highz",
+          "outputImpedance": "600"
+        }
+      },
+      {
+        "id": "i2",
+        "type": "scope",
+        "ref": "OSC1",
+        "x": 100,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "run": true,
+          "ch1On": true,
+          "ch1Scale": 1,
+          "ch1Position": 0,
+          "ch1Coupling": "dc",
+          "ch1Probe": "1x",
+          "ch2On": false,
+          "ch2Scale": 1,
+          "ch2Position": 0,
+          "ch2Coupling": "dc",
+          "ch2Probe": "1x",
+          "timeDiv": 0.0005,
+          "hPosition": 0,
+          "trigSource": "ch1",
+          "trigSlope": "rising",
+          "trigLevel": 0,
+          "trigMode": "auto",
+          "persistence": "off",
+          "cursors": false,
+          "cursorSource": "ch1",
+          "cursorA": 3,
+          "cursorB": 7
+        }
+      },
+      {
+        "id": "i3",
+        "type": "dmm",
+        "ref": "DMM1",
+        "x": -200,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "mode": "vac",
+          "range": "auto",
+          "fuseMa": "ok",
+          "fuseA": "ok"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 750,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "OUT"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "CH1"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/b"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "CH1G"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i3",
+          "jack": "VOHM"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/c"
+        },
+        "route": []
+      },
+      {
+        "id": "w5",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i3",
+          "jack": "COM"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/c"
+        },
+        "route": []
+      }
+    ]
+  },
+  "supplyLimit": {
+    "schemaVersion": 1,
+    "id": "e2e-supplyLimit",
+    "meta": {
+      "name": "supplyLimit",
+      "createdAt": "2026-12-15T00:00:00.000Z",
+      "modifiedAt": "2026-12-15T00:00:00.000Z"
+    },
+    "seed": 1,
+    "settings": {
+      "mode": "learning",
+      "toleranceMode": "nominal",
+      "contactResistance": 0,
+      "damage": true,
+      "instrumentAccuracy": false
+    },
+    "boards": [
+      {
+        "id": "b1",
+        "model": "bb-830",
+        "x": 0,
+        "y": 38.1,
+        "rotation": 0
+      }
+    ],
+    "parts": [
+      {
+        "id": "p1",
+        "type": "resistor",
+        "ref": "R1",
+        "x": -73.66,
+        "y": 34.290000000000006,
+        "rotation": 0,
+        "params": {
+          "resistance": 50,
+          "tolerance": 0,
+          "damaged": false
+        },
+        "seating": {
+          "boardId": "b1",
+          "holes": {
+            "A": "t/1/e",
+            "B": "t/5/e"
+          }
+        }
+      }
+    ],
+    "instruments": [
+      {
+        "id": "i1",
+        "type": "psu",
+        "ref": "PSU1",
+        "x": -400,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "power": true,
+          "output": true,
+          "protect": false,
+          "tripped": false,
+          "voltage": 5,
+          "currentLimit": 0.05
+        }
+      },
+      {
+        "id": "i2",
+        "type": "dmm",
+        "ref": "DMM1",
+        "x": -100,
+        "y": -250,
+        "rotation": 0,
+        "panel": {
+          "mode": "vdc",
+          "range": "auto",
+          "fuseMa": "ok",
+          "fuseA": "ok"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "kind": "banana",
+        "colour": "red",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "POS"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w2",
+        "kind": "banana",
+        "colour": "black",
+        "length": 500,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i1",
+          "jack": "NEG"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/a"
+        },
+        "route": []
+      },
+      {
+        "id": "w3",
+        "kind": "banana",
+        "colour": "red",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "VOHM"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/1/b"
+        },
+        "route": []
+      },
+      {
+        "id": "w4",
+        "kind": "banana",
+        "colour": "black",
+        "length": 250,
+        "a": {
+          "kind": "jack",
+          "instrumentId": "i2",
+          "jack": "COM"
+        },
+        "b": {
+          "kind": "hole",
+          "boardId": "b1",
+          "hole": "t/5/b"
+        },
+        "route": []
+      }
+    ]
+  }
+}
