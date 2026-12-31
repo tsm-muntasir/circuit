@@ -218,10 +218,12 @@ export function Tray() {
             <button
               type="button"
               className="btn btn-sm btn-outline-secondary"
-              aria-label={t('vlab.lib.hideInfo', { name: name(open) })}
               onClick={() => setInspected(null)}
             >
               <i className="bi bi-x-lg" aria-hidden="true" />
+              <span className="visually-hidden">
+                {t('vlab.lib.hideInfo', { name: name(open) })}
+              </span>
             </button>
           </div>
           <button
@@ -279,24 +281,25 @@ export function Tray() {
                     type="button"
                     className="vlab-tray__icon"
                     aria-pressed={starred}
-                    aria-label={t(starred ? 'vlab.lib.unfavourite' : 'vlab.lib.favourite', {
-                      name: label,
-                    })}
                     onClick={() => toggleFavourite(entry.id)}
                   >
                     <i
                       className={`bi ${starred ? 'bi-star-fill' : 'bi-star'}`}
                       aria-hidden="true"
                     />
+                    {/* Hidden text and not an aria-label, which a search for the field of that name would find. */}
+                    <span className="visually-hidden">
+                      {t(starred ? 'vlab.lib.unfavourite' : 'vlab.lib.favourite', { name: label })}
+                    </span>
                   </button>
                   <button
                     type="button"
                     className="vlab-tray__icon"
                     aria-expanded={inspected === entry.id}
-                    aria-label={t('vlab.lib.info', { name: label })}
                     onClick={() => setInspected(inspected === entry.id ? null : entry.id)}
                   >
                     <i className="bi bi-info-circle" aria-hidden="true" />
+                    <span className="visually-hidden">{t('vlab.lib.info', { name: label })}</span>
                   </button>
                 </li>
               );
