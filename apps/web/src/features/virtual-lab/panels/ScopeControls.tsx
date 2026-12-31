@@ -36,6 +36,12 @@ const MODE_NAME = {
   single: 'vlab.scope.trigMode.single',
 } as const satisfies Record<string, MessageKey>;
 
+const PERSISTENCE_NAME = {
+  off: 'vlab.scope.persistence.off',
+  short: 'vlab.scope.persistence.short',
+  long: 'vlab.scope.persistence.long',
+} as const satisfies Record<string, MessageKey>;
+
 const CAUSE_NAME = {
   timebase: 'vlab.scope.cause.timebase',
   frequency: 'vlab.scope.cause.frequency',
@@ -131,6 +137,7 @@ function Measurements({ channel, n }: { channel: ScopeChannelDisplay; n: number 
   const rows: [MessageKey, string | undefined][] = [
     ['vlab.scope.m.max', formatValue(m.max, 'V', { digits: 4 })],
     ['vlab.scope.m.min', formatValue(m.min, 'V', { digits: 4 })],
+    ['vlab.scope.m.peak', formatValue(m.peak, 'V', { digits: 4 })],
     ['vlab.scope.m.vpp', formatValue(m.vpp, 'V', { digits: 4 })],
     [
       'vlab.scope.m.mean',
@@ -394,6 +401,13 @@ export function ScopeControls({ instrument }: { instrument: PlacedInstrument }) 
           onCommit={(v) => set('trigLevel', v)}
         />
       </fieldset>
+
+      <Choice
+        label={t('vlab.scope.persistence')}
+        value={panel.persistence}
+        names={PERSISTENCE_NAME}
+        onChange={(v) => set('persistence', v)}
+      />
 
       <fieldset className="border rounded p-2 mb-2">
         <legend className="h6 float-none w-auto px-1">{t('vlab.scope.cursors')}</legend>

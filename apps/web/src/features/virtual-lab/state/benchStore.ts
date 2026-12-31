@@ -1,4 +1,6 @@
 import {
+  analyzerPanel,
+  appendState,
   applyEdit,
   canRedo,
   canUndo,
@@ -9,8 +11,10 @@ import {
   electricalKey,
   findObject,
   fitView,
+  holdAnalyzer,
   holdScope,
   initialUi,
+  keepScreens,
   pruneSelection,
   redo,
   reduce,
@@ -19,6 +23,7 @@ import {
   seatLabel,
   undo,
   withDamage,
+  withGhosts,
   withLogic,
   withMistakes,
   zoomAround,
@@ -29,8 +34,10 @@ import type {
   Edit,
   EditError,
   History,
+  AnalyzerDisplay,
   ObjectRef,
   ScopeDisplay,
+  ScopeGhost,
   Size,
   UiEvent,
   UiState,
@@ -437,10 +444,32 @@ function remember(key: string, solution: BenchSolution): void {
 
 /** The last screen each scope showed from a trigger, which stopping, normal and single triggering hold on to. */
 const heldScreens = new Map<string, ScopeDisplay>();
+/** The earlier screens each scope keeps drawn when its persistence is on. The keys are the bench's id and the instrument's. */
+const scopeFrames = new Map<string, ScopeGhost[]>();
+/** The states each logic analyzer in state mode has seen, and the display each one holds while it is stopped. */
+const analyzerStates = new Map<string, string[]>();
+const heldAnalyzers = new Map<string, AnalyzerDisplay>();
+
+/** Forgets the states an analyzer has seen, and shows it as it is now. */
+export function clearAnalyzerStates(id: string): void {
+  const state = useBenchStore.getState();
+  const key = `${state.history.present.id}/${id}`;
+  analyzerStates.delete(key);
+  heldAnalyzers.delete(key);
+  const live = state.solution?.displays[id];
+  if (state.solution === null || state.solution === undefined || live?.kind !== 'analyzer') return;
+  useBenchStore.setState({
+    solution: {
+      ...state.solution,
+      displays: { ...state.solution.displays, [id]: { ...live, history: [] } },
+    },
+  });
+}
 
 /**
  * The solution with the screen of each scope as its controls say it is to be: held when it is stopped, or when it is
- * waiting for a trigger. `stop` lists the scopes that took their one screen in single mode and are to be stopped.
+ * waiting for a trigger, with the earlier screens that persistence keeps. `stop` lists the scopes that took their one
+ * screen in single mode and are to be stopped. A logic analyzer in state mode is given the states it has seen.
  */
 function withScreens(
   doc: BenchDocument,
@@ -448,16 +477,41 @@ function withScreens(
 ): { solution: BenchSolution; stop: string[] } {
   let shown = solution;
   const stop: string[] = [];
+  const show = (id: string, display: BenchSolution['displays'][string]): void => {
+    shown = { ...shown, displays: { ...shown.displays, [id]: display } };
+  };
   for (const instrument of doc.instruments) {
-    if (instrument.type !== 'scope') continue;
-    const live = solution.displays[instrument.id];
-    if (live === undefined || live.kind !== 'scope') continue;
-    const result = holdScope(scopePanel(instrument), live, heldScreens.get(instrument.id));
-    if (result.held === undefined) heldScreens.delete(instrument.id);
-    else heldScreens.set(instrument.id, result.held);
-    if (result.shown !== live)
-      shown = { ...shown, displays: { ...shown.displays, [instrument.id]: result.shown } };
-    if (result.stop) stop.push(instrument.id);
+    if (instrument.type === 'scope') {
+      const live = solution.displays[instrument.id];
+      if (live === undefined || live.kind !== 'scope') continue;
+      const panel = scopePanel(instrument);
+      const result = holdScope(panel, live, heldScreens.get(instrument.id));
+      if (result.held === undefined) heldScreens.delete(instrument.id);
+      else heldScreens.set(instrument.id, result.held);
+      const key = `${doc.id}/${instrument.id}`;
+      const frames = keepScreens(scopeFrames.get(key) ?? [], result.shown, panel.persistence);
+      if (frames.length === 0) scopeFrames.delete(key);
+      else scopeFrames.set(key, frames);
+      const withTrail = withGhosts(result.shown, frames);
+      if (withTrail !== live) show(instrument.id, withTrail);
+      if (result.stop) stop.push(instrument.id);
+    } else if (instrument.type === 'la') {
+      const live = solution.displays[instrument.id];
+      if (live === undefined || live.kind !== 'analyzer') continue;
+      const panel = analyzerPanel(instrument);
+      const key = `${doc.id}/${instrument.id}`;
+      const seen = analyzerStates.get(key) ?? [];
+      const next =
+        panel.run && panel.mode === 'state' && live.state === 'ok'
+          ? appendState(seen, live.word)
+          : seen;
+      analyzerStates.set(key, next);
+      const current = panel.mode === 'state' ? { ...live, history: next } : live;
+      const result = holdAnalyzer(panel, current, heldAnalyzers.get(key));
+      if (result.held === undefined) heldAnalyzers.delete(key);
+      else heldAnalyzers.set(key, result.held);
+      if (result.shown !== live) show(instrument.id, result.shown);
+    }
   }
   return { solution: shown, stop };
 }

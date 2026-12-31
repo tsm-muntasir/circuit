@@ -46,6 +46,10 @@ export const OBJECT_NAME: Record<ObjectType, MessageKey> = {
   dmm: 'vlab.part.dmm',
   scope: 'vlab.part.scope',
   fgen: 'vlab.part.fgen',
+  avm: 'vlab.part.avm',
+  aam: 'vlab.part.aam',
+  lcr: 'vlab.part.lcr',
+  la: 'vlab.part.la',
 };
 
 export const CATEGORY_NAME: Record<Category, MessageKey> = {
@@ -111,6 +115,14 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   offset: 'vlab.param.offset',
   duty: 'vlab.param.duty',
   load: 'vlab.param.load',
+  outputImpedance: 'vlab.param.outputImpedance',
+  persistence: 'vlab.scope.persistence',
+  sensitivity: 'vlab.param.sensitivity',
+  function: 'vlab.param.lcrFunction',
+  circuit: 'vlab.param.circuit',
+  lowThreshold: 'vlab.param.lowThreshold',
+  highThreshold: 'vlab.param.highThreshold',
+  trigChannel: 'vlab.param.trigChannel',
   run: 'vlab.scope.run',
   ch1On: 'vlab.scope.on',
   ch2On: 'vlab.scope.on',

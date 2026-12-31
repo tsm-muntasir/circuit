@@ -59,7 +59,10 @@ export interface AnalogDisplay {
 }
 
 /** The unit of a range, and how many of it make one ampere or volt: `mA` for a range of 10 mA. */
-function scaleOf(quantity: 'voltage' | 'current', range: number): { factor: number; unit: string } {
+export function analogScale(
+  quantity: 'voltage' | 'current',
+  range: number,
+): { factor: number; unit: string } {
   if (quantity === 'voltage') return { factor: 1, unit: 'V' };
   if (range >= 1) return { factor: 1, unit: 'A' };
   if (range >= 1e-3) return { factor: 1e3, unit: 'mA' };
@@ -74,7 +77,7 @@ export const roundToDivision = (value: number, step: number): number =>
 const decimalsFor = (step: number): number => Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
 
 export function analogText(quantity: 'voltage' | 'current', range: number, shown: number): string {
-  const { factor, unit } = scaleOf(quantity, range);
+  const { factor, unit } = analogScale(quantity, range);
   const step = readStep(range) * factor;
   return `${(shown * factor).toFixed(decimalsFor(step))} ${unit}`;
 }

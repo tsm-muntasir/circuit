@@ -1,5 +1,8 @@
-import { DMM_MODES, objectDef, scopePanel } from '@eee/lab-core';
+import { ANALOG_MODEL, DMM_MODES, analogScale, objectDef, scopePanel } from '@eee/lab-core';
 import type {
+  AnalogDisplay,
+  AnalyzerDisplay,
+  LcrDisplay,
   DmmDisplay,
   FgenDisplay,
   InstrumentDisplay,
@@ -7,8 +10,9 @@ import type {
   PsuDisplay,
   ScopeDisplay,
 } from '@eee/lab-core';
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import type { ReactNode } from 'react';
+import { AnalyzerLanes } from '../../panels/AnalyzerScreen';
 import { ScopeLayers } from '../../panels/ScopeScreen';
 
 /*
@@ -444,6 +448,201 @@ function FunctionGenerator({ display }: { display?: FgenDisplay | undefined }) {
   );
 }
 
+/** The angle of the pointer from straight up, in degrees, for a fraction of the scale: the scale spans 100 degrees. */
+const SCALE_SPAN = 100;
+const angleOf = (fraction: number): number => -SCALE_SPAN / 2 + fraction * SCALE_SPAN;
+
+/** A moving-coil meter: a scale of 50 divisions, a pointer, and the unit and class printed on the face. */
+function AnalogMeter({
+  kind,
+  display,
+}: {
+  kind: 'avm' | 'aam';
+  display?: AnalogDisplay | undefined;
+}) {
+  const def = objectDef(kind)!;
+  const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
+  const clip = useId().replace(/:/g, '');
+  const quantity = kind === 'avm' ? 'voltage' : 'current';
+  const range = display?.range ?? (kind === 'avm' ? 10 : 0.1);
+  const { factor, unit } = analogScale(quantity, range);
+  const pivot = { x: 0, y: 28 };
+  const radius = 50;
+  const point = (fraction: number, r: number) => {
+    const a = (angleOf(fraction) * Math.PI) / 180;
+    return { x: pivot.x + r * Math.sin(a), y: pivot.y - r * Math.cos(a) };
+  };
+  const divisions = ANALOG_MODEL.divisions;
+  const pointer = display?.pointer ?? 0;
+  return (
+    <Frame w={def.size.w} h={def.size.h}>
+      <clipPath id={clip}>
+        <rect x={-60} y={-50} width={120} height={66} rx={2} />
+      </clipPath>
+      <rect
+        x={-60}
+        y={-50}
+        width={120}
+        height={66}
+        rx={2}
+        fill="#e9e4d0"
+        stroke="#000"
+        strokeWidth={0.6}
+      />
+      <g clipPath={`url(#${clip})`}>
+        {Array.from({ length: divisions + 1 }, (_, i) => {
+          const major = i % 5 === 0;
+          const a = point(i / divisions, radius);
+          const b = point(i / divisions, radius - (major ? 6 : 3));
+          return (
+            <line
+              key={i}
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="#222"
+              strokeWidth={major ? 0.7 : 0.4}
+            />
+          );
+        })}
+        {Array.from({ length: 11 }, (_, i) => {
+          const p = point(i / 10, radius - 12);
+          return (
+            <text
+              key={i}
+              x={p.x}
+              y={p.y}
+              fontSize={5}
+              textAnchor="middle"
+              fill="#222"
+              fontFamily="sans-serif"
+            >
+              {String(Number(((range * i * factor) / 10).toPrecision(3)))}
+            </text>
+          );
+        })}
+        <text x={0} y={-2} fontSize={7} textAnchor="middle" fill="#222" fontFamily="sans-serif">
+          {unit}
+        </text>
+        <text x={-54} y={11} fontSize={4} fill="#444" fontFamily="sans-serif">
+          {`CL ${ANALOG_MODEL.classPercent}`}
+        </text>
+        <g
+          data-pointer={pointer.toFixed(4)}
+          transform={`rotate(${angleOf(pointer)} ${pivot.x} ${pivot.y})`}
+        >
+          <line
+            x1={pivot.x}
+            y1={pivot.y}
+            x2={pivot.x}
+            y2={pivot.y - radius + 2}
+            stroke="#8a1c1c"
+            strokeWidth={0.9}
+          />
+        </g>
+        <circle cx={pivot.x} cy={pivot.y} r={3} fill="#222" />
+      </g>
+      <Jack name="+" x={t('+').x} y={t('+').y} colour="#d64545" label="+" />
+      <Jack name="-" x={t('-').x} y={t('-').y} colour="#222" label="−" />
+    </Frame>
+  );
+}
+
+/** The LCR meter: a display with the value, the impedance under it, and the two terminals of the test signal. */
+function LcrMeter({ display }: { display?: LcrDisplay | undefined }) {
+  const def = objectDef('lcr')!;
+  const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
+  const text =
+    display === undefined || display.state === 'idle'
+      ? '----'
+      : display.state === 'ok' || display.state === 'short'
+        ? display.text
+        : display.state === 'open'
+          ? 'OL'
+          : 'Err';
+  const second =
+    display?.state === 'ok'
+      ? `|Z| ${(display.impedance ?? 0).toPrecision(4)}  θ ${(display.phase ?? 0).toFixed(1)}`
+      : '';
+  return (
+    <Frame w={def.size.w} h={def.size.h}>
+      <Segments x={-76} y={-40} w={152} h={26} text={text} dim={display?.state !== 'ok'} />
+      <text x={-72} y={-4} fontSize={5} fill={MARK} fontFamily="monospace">
+        {second}
+      </text>
+      {['L', 'C', 'R'].map((glyph, i) => (
+        <g key={glyph}>
+          <rect
+            x={-76 + i * 22}
+            y={4}
+            width={18}
+            height={9}
+            rx={1.5}
+            fill={display?.function === glyph ? '#5a6572' : '#3a3f47'}
+            stroke="#000"
+            strokeWidth={0.4}
+          />
+          <text
+            x={-67 + i * 22}
+            y={10.6}
+            fontSize={5.5}
+            textAnchor="middle"
+            fill={MARK}
+            fontFamily="sans-serif"
+          >
+            {glyph}
+          </text>
+        </g>
+      ))}
+      <Jack name="HI" x={t('HI').x} y={t('HI').y} colour="#d64545" label="HI" />
+      <Jack name="LO" x={t('LO').x} y={t('LO').y} colour="#222" label="LO" />
+    </Frame>
+  );
+}
+
+/** The logic analyzer: its lanes, or the word of the state mode, and the eight inputs and the ground clip. */
+function LogicAnalyzer({ display }: { display?: AnalyzerDisplay | undefined }) {
+  const def = objectDef('la')!;
+  const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
+  const timing = display?.mode !== 'state';
+  return (
+    <Frame w={def.size.w} h={def.size.h}>
+      <rect
+        x={-118}
+        y={-48}
+        width={236}
+        height={72}
+        rx={2}
+        fill="#0a1510"
+        stroke="#000"
+        strokeWidth={0.6}
+      />
+      {display !== undefined && timing && (
+        <svg x={-116} y={-46} width={232} height={68} viewBox="0 0 1000 112">
+          <AnalyzerLanes display={display} labels={false} lane={14} />
+        </svg>
+      )}
+      {display !== undefined && !timing && (
+        <text x={0} y={-14} fontSize={16} textAnchor="middle" fill="#5fd37c" fontFamily="monospace">
+          {display.word}
+        </text>
+      )}
+      {Array.from({ length: 8 }, (_, i) => (
+        <Jack
+          key={i}
+          name={`CH${i}`}
+          x={t(`CH${i}`).x}
+          y={t(`CH${i}`).y}
+          colour="#e6d62a"
+          label={`${i}`}
+        />
+      ))}
+      <Jack name="GND" x={t('GND').x} y={t('GND').y} colour="#3f8f4f" label="GND" />
+    </Frame>
+  );
+}
+
 function InstrumentArtBase({
   type,
   display,
@@ -468,6 +667,13 @@ function InstrumentArtBase({
       );
     case 'fgen':
       return <FunctionGenerator display={display?.kind === 'fgen' ? display : undefined} />;
+    case 'avm':
+    case 'aam':
+      return <AnalogMeter kind={type} display={display?.kind === 'analog' ? display : undefined} />;
+    case 'lcr':
+      return <LcrMeter display={display?.kind === 'lcr' ? display : undefined} />;
+    case 'la':
+      return <LogicAnalyzer display={display?.kind === 'analyzer' ? display : undefined} />;
     default:
       return null;
   }

@@ -1,4 +1,4 @@
-import { FGEN_SHAPES, fgenPanel } from '@eee/lab-core';
+import { FGEN_IMPEDANCES, FGEN_SHAPES, fgenOpenCircuit, fgenPanel } from '@eee/lab-core';
 import type { FgenDisplay, FgenShape, PlacedInstrument } from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
 import { useId } from 'react';
@@ -29,7 +29,7 @@ export function FgenControls({ instrument }: { instrument: PlacedInstrument }) {
     FgenDisplay | undefined;
   const id = useId();
   const hasDuty = panel.shape === 'square' || panel.shape === 'pulse';
-  const peak = display?.openCircuitPeak ?? panel.amplitude * (panel.load === '50ohm' ? 2 : 1);
+  const peak = display?.openCircuitPeak ?? fgenOpenCircuit(panel).peak;
 
   const lines = [
     panel.output ? t('vlab.fgen.outputOn') : t('vlab.fgen.off'),
@@ -40,7 +40,10 @@ export function FgenControls({ instrument }: { instrument: PlacedInstrument }) {
       offset: formatValue(panel.offset, 'V', { digits: 3 }),
     }),
   ];
+  lines.push(t('vlab.fgen.readoutImpedance', { ohms: panel.outputImpedance }));
   if (hasDuty) lines.push(t('vlab.fgen.readoutDuty', { duty: panel.duty }));
+  if (display?.limited === true)
+    lines.push(t('vlab.fgen.limited', { peak: formatValue(peak, 'V', { digits: 3 }) }));
 
   return (
     <div className="vlab-instrument mb-2">
@@ -109,6 +112,23 @@ export function FgenControls({ instrument }: { instrument: PlacedInstrument }) {
         >
           <option value="highz">{t('vlab.fgen.load.highz')}</option>
           <option value="50ohm">{t('vlab.fgen.load.50ohm')}</option>
+        </select>
+      </div>
+      <div className="mb-2">
+        <label className="form-label small" htmlFor={`${id}-impedance`}>
+          {t('vlab.param.outputImpedance')}
+        </label>
+        <select
+          id={`${id}-impedance`}
+          className="form-select form-select-sm"
+          value={String(panel.outputImpedance)}
+          onChange={(event) => set('outputImpedance', event.target.value)}
+        >
+          {FGEN_IMPEDANCES.map((ohms) => (
+            <option key={ohms} value={ohms}>
+              {formatValue(Number(ohms), 'Ω', { digits: 3 })}
+            </option>
+          ))}
         </select>
       </div>
       <div className="vlab-readout mono mb-2" role="status" aria-live="polite">

@@ -14,6 +14,7 @@ export * from './instruments.ts';
 export * from './netlist.ts';
 export * from './simulate.ts';
 export * from './scope.ts';
+export * from './meters/index.ts';
 export * from './semiconductors.ts';
 export * from './opamp.ts';
 export * from './ratings.ts';

@@ -49,6 +49,10 @@ export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
   SCOPE_LIMITED_BY_SAMPLING: 'vlab.finding.scopeLimited',
   METER_FREQUENCY_RANGE: 'vlab.finding.meterBand',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded',
+  ANALOG_REVERSED: 'vlab.finding.analogReversed',
+  LCR_ENERGISED: 'vlab.finding.lcrEnergised',
+  LCR_OUT_OF_RANGE: 'vlab.finding.lcrOutOfRange',
+  LA_NO_GROUND: 'vlab.finding.laNoGround',
   PART_NOT_MODELLED: 'vlab.finding.notModelled',
   SOLVE_FAILED: 'vlab.finding.solveFailed',
   SOLVE_UNVERIFIED: 'vlab.finding.unverified',
@@ -78,6 +82,9 @@ export const FIX_KEY: Partial<Record<FindingCode | SimFindingCode, MessageKey>> 
   SCOPE_NO_GROUND: 'vlab.finding.scopeNoGround.fix',
   SCOPE_REFUSED: 'vlab.finding.scopeRefused.fix',
   RANGE_EXCEEDED: 'vlab.finding.rangeExceeded.fix',
+  ANALOG_REVERSED: 'vlab.finding.analogReversed.fix',
+  LCR_ENERGISED: 'vlab.finding.lcrEnergised.fix',
+  LA_NO_GROUND: 'vlab.finding.laNoGround.fix',
   SOLVE_FAILED: 'vlab.finding.solveFailed.fix',
   PROBE_OPEN: 'vlab.finding.probeOpen.fix',
 };
@@ -171,6 +178,14 @@ export function describeFinding(
       break;
     case 'METER_FREQUENCY_RANGE':
       p['hz'] = amount(p['hz'], 'Hz');
+      break;
+    case 'LCR_OUT_OF_RANGE':
+      p['ohms'] = amount(p['ohms'], 'Ω');
+      p['from'] = amount(p['from'], 'Ω');
+      p['to'] = amount(p['to'], 'Ω');
+      break;
+    case 'ANALOG_REVERSED':
+      p['value'] = amount(p['value'], p['quantity'] === 'voltage' ? 'V' : 'A');
       break;
     case 'RANGE_EXCEEDED':
       p['value'] = amount(p['value'], String(p['unit']));

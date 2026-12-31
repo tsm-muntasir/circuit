@@ -1,4 +1,4 @@
-import { SCOPE_MODEL, tracePath } from '@eee/lab-core';
+import { SCOPE_MODEL, samplesPath, tracePath } from '@eee/lab-core';
 import type { ScopeDisplay, ScopePanel } from '@eee/lab-core';
 import { useT } from '../../../i18n';
 import { formatValue } from '@eee/circuit-engine';
@@ -19,8 +19,28 @@ export function ScopeLayers({ display, panel }: { display: ScopeDisplay; panel: 
   const trigger = panel.channels[panel.trigSource === 'ch1' ? 0 : 1];
   const levelY = half - (panel.trigLevel / trigger.scale + trigger.position);
   const across = SCOPE_MODEL.horizontalDivisions;
+  const ghosts = display.ghosts ?? [];
   return (
     <>
+      {ghosts.map((ghost, g) =>
+        ([0, 1] as const).map((index) => {
+          const samples = ghost.channels[index];
+          if (samples === null || !panel.channels[index].on) return null;
+          return (
+            <path
+              key={`ghost${g}-${index}`}
+              d={samplesPath(samples, panel.channels[index])}
+              fill="none"
+              stroke={TRACE_COLOUR[index]}
+              strokeWidth={1.2}
+              strokeOpacity={0.15 + (0.35 * (g + 1)) / (ghosts.length + 1)}
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              data-ghost=""
+            />
+          );
+        }),
+      )}
       {([0, 1] as const).map((index) => {
         const d = tracePath(display, index, panel);
         return d === '' ? null : (

@@ -7,7 +7,15 @@ import {
   seatPoint,
   wirePolyline,
 } from '@eee/lab-core';
-import type { BenchDocument, DmmDisplay, Edit } from '@eee/lab-core';
+import type {
+  AnalogDisplay,
+  AnalyzerDisplay,
+  BenchDocument,
+  DmmDisplay,
+  Edit,
+  LcrDisplay,
+  ScopeDisplay,
+} from '@eee/lab-core';
 import type { LabSessionDetail, User } from '@eee/schemas';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -1577,5 +1585,267 @@ describe('the drawings of the library parts', () => {
     expect(
       draw('logic-probe', {}, { probe: 'low' }).querySelector('[data-probe]')!.getAttribute('fill'),
     ).toBe('#3fe35d');
+  });
+});
+
+describe('the instruments of Phase 5', () => {
+  const select = (ref: string) => {
+    const target = doc().instruments.find((i) => i.ref === ref)!;
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: [{ kind: 'instrument', id: target.id }],
+        additive: false,
+      }),
+    );
+  };
+  const seatPart = (type: string, at: string, key: string, value: number) => {
+    put({ type: 'add', objectType: type, x: -500, y: -300 });
+    const part = doc().parts.at(-1)!;
+    const hole = seat(at);
+    if (hole.kind !== 'hole') throw new Error('not a hole');
+    put({ type: 'seatPart', partId: part.id, boardId: hole.boardId, hole: hole.hole });
+    setPart(part.ref, key, value);
+  };
+  /** 10 V across two 10 kohm resistors, and the analog voltmeter across the lower one. */
+  function analogDivider() {
+    put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+    put({ type: 'add', objectType: 'avm', x: -150, y: -250 });
+    setPanel('PSU1', 'power', true);
+    setPanel('PSU1', 'output', true);
+    setPanel('PSU1', 'voltage', 10);
+    resistor('e1', 1e4);
+    resistor('d5', 1e4);
+    lead('PSU1.POS', 'a1');
+    lead('PSU1.NEG', 'a9');
+    lead('AV1.+', 'b5');
+    lead('AV1.-', 'b9');
+  }
+
+  it('are in the library, and a person can find each of them by what it measures', () => {
+    renderLab();
+    for (const id of ['avm', 'aam', 'lcr', 'la'])
+      expect(LIBRARY.find((e) => e.id === id)).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Analog voltmeter/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Analog ammeter/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^LCR meter/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Logic analyzer/ })).toBeInTheDocument();
+  });
+
+  it('the analog voltmeter reads the loaded value as text, and its sensitivity changes the loading', () => {
+    renderLab();
+    act(() => analogDivider());
+    select('AV1');
+    // 10 kohm across 200 kohm: 4.878 V on a scale read to 0.04 V.
+    expect(screen.getByText('4.88 V')).toBeInTheDocument();
+    expect(screen.getByText(/The meter changed it by -2\.44 %/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Sensitivity'), { target: { value: '1k' } });
+    expect(doc().instruments.find((i) => i.ref === 'AV1')!.panel['sensitivity']).toBe('1k');
+    expect(screen.getByText('3.32 V')).toBeInTheDocument();
+    expect(screen.getByText(/The meter changed it by -33\.33 %/)).toBeInTheDocument();
+  });
+
+  it('the analog voltmeter with its leads reversed says the pointer is against its pin, and the console lists the mistake', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'avm', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+      lead('AV1.+', 'b5');
+      lead('AV1.-', 'b1');
+    });
+    select('AV1');
+    expect(screen.getByText(/The pointer is against its pin/)).toBeInTheDocument();
+    expect(state().solution!.findings.map((f) => f.code)).toContain('ANALOG_REVERSED');
+  });
+
+  it('the analog ammeter has the burden of its shunt on the range, as text', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'aam', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('PSU1', 'voltage', 10);
+      setPanel('AA1', 'range', '0.01');
+      resistor('e1', 1000);
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a9');
+      lead('AA1.+', 'b5');
+      lead('AA1.-', 'b9');
+    });
+    select('AA1');
+    expect(screen.getByText('9.96 mA')).toBeInTheDocument();
+    expect(screen.getByText(/Burden voltage: 49\.8 mV/)).toBeInTheDocument();
+  });
+
+  it('the LCR meter reads an inductor, with the function, the frequency and the equivalent circuit as controls', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'lcr', x: -150, y: -250 });
+      seatPart('inductor', 'e1', 'inductance', 0.01);
+      lead('LCR1.HI', 'a1');
+      lead('LCR1.LO', 'a5');
+    });
+    select('LCR1');
+    expect(screen.getByText(/Inductance 10\.00 mH/)).toBeInTheDocument();
+    expect(screen.getByText(/Impedance 62\.83 Ω, phase 90\.00°/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Frequency'), { target: { value: '10000' } });
+    expect(screen.getByText(/Impedance 628\.3 Ω/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Measures'), { target: { value: 'C' } });
+    expect(doc().instruments[0]!.panel['function']).toBe('C');
+  });
+
+  it('the LCR meter on a circuit with a supply on it says so, and reads nothing', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'lcr', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      resistor('e1', 1000);
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a5');
+      lead('LCR1.HI', 'b1');
+      lead('LCR1.LO', 'b5');
+    });
+    select('LCR1');
+    expect(screen.getByText(/Err: the circuit has a source of its own/)).toBeInTheDocument();
+    expect(state().solution!.findings.map((f) => f.code)).toContain('LCR_ENERGISED');
+  });
+
+  it('the logic analyzer in state mode lists the states it sees, without repeating one, and clears them', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'psu', x: -400, y: -250 });
+      put({ type: 'add', objectType: 'la', x: -150, y: -250 });
+      setPanel('PSU1', 'power', true);
+      setPanel('PSU1', 'output', true);
+      setPanel('PSU1', 'voltage', 5);
+      setPanel('LA1', 'mode', 'state');
+      lead('PSU1.POS', 'a1');
+      lead('PSU1.NEG', 'a9');
+      lead('LA1.CH0', 'b1');
+      lead('LA1.CH1', 'b9');
+      lead('LA1.GND', 'c9');
+    });
+    select('LA1');
+    expect(screen.getByText('Inputs 7 to 0: ------LH')).toBeInTheDocument();
+    const list = screen.getByTestId('analyzer-history');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    act(() => setPanel('PSU1', 'voltage', 0.5));
+    expect(within(screen.getByTestId('analyzer-history')).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the states' }));
+    expect(screen.getByText('No state yet.')).toBeInTheDocument();
+  });
+
+  it('the logic analyzer in timing mode draws a lane for each input that is connected', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'fgen', x: 350, y: -250 });
+      put({ type: 'add', objectType: 'la', x: -150, y: -250 });
+      setPanel('FG1', 'shape', 'square');
+      setPanel('FG1', 'amplitude', 2.5);
+      setPanel('FG1', 'offset', 2.5);
+      setPanel('FG1', 'output', true);
+      setPanel('LA1', 'trigChannel', '0');
+      lead('FG1.OUT', 'a1');
+      lead('LA1.CH0', 'b1');
+      lead('LA1.GND', 'a9');
+    });
+    select('LA1');
+    const screenEl = screen.getByTestId('analyzer-screen');
+    expect(screenEl.querySelectorAll('[data-lane]')).toHaveLength(1);
+    expect(screen.getByText(/Triggered\./)).toBeInTheDocument();
+    expect(screen.getByText(/1\.000 kHz, period 1\.000 ms, high 50\.0 %/)).toBeInTheDocument();
+    const display = state().solution!.displays[
+      doc().instruments.find((i) => i.ref === 'LA1')!.id
+    ] as AnalyzerDisplay;
+    expect(display.channels[0]!.frequency).toBeCloseTo(1000, 3);
+  });
+
+  it('the scope keeps the earlier screens faint when persistence is on, and shows the peak', () => {
+    renderLab();
+    act(() => {
+      put({ type: 'add', objectType: 'fgen', x: 350, y: -250 });
+      put({ type: 'add', objectType: 'scope', x: 100, y: -250 });
+      setPanel('FG1', 'output', true);
+      setPanel('FG1', 'amplitude', 1);
+      setPanel('FG1', 'offset', 0.5);
+      setPanel('OSC1', 'timeDiv', 5e-4);
+      setPanel('OSC1', 'persistence', 'short');
+      lead('FG1.OUT', 'a1');
+      lead('OSC1.CH1', 'b1');
+      lead('OSC1.CH1G', 'a2');
+    });
+    const scopeId = doc().instruments.find((i) => i.ref === 'OSC1')!.id;
+    const ghosts = () => (state().solution!.displays[scopeId] as ScopeDisplay).ghosts ?? [];
+    act(() => setPanel('FG1', 'amplitude', 2));
+    expect(ghosts().length).toBeGreaterThan(0);
+    select('OSC1');
+    expect(screen.getByLabelText('Persistence')).toHaveValue('short');
+    expect(screen.getAllByText('Peak').length).toBeGreaterThan(0);
+    act(() => setPanel('OSC1', 'persistence', 'off'));
+    act(() => setPanel('FG1', 'amplitude', 3));
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it('the generator has an output impedance, which the readout says', () => {
+    renderLab();
+    act(() => put({ type: 'add', objectType: 'fgen', x: 350, y: -250 }));
+    select('FG1');
+    expect(screen.getByText('Output impedance 50 Ω.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Output impedance'), { target: { value: '600' } });
+    expect(doc().instruments[0]!.panel['outputImpedance']).toBe('600');
+    expect(screen.getByText('Output impedance 600 Ω.')).toBeInTheDocument();
+  });
+
+  it('draw their fronts from what the solver gave them: a pointer, a value, the lanes of a diagram', () => {
+    renderLab();
+    act(() => analogDivider());
+    const id = doc().instruments.find((i) => i.ref === 'AV1')!.id;
+    const analog = state().solution!.displays[id] as AnalogDisplay;
+    const face = render(
+      <svg>
+        <InstrumentArt type="avm" display={analog} />
+      </svg>,
+    );
+    expect(face.container.querySelector('[data-pointer]')?.getAttribute('data-pointer')).toBe(
+      analog.pointer.toFixed(4),
+    );
+    expect(face.container.querySelector('[data-jack="+"]')).not.toBeNull();
+    const lcr: LcrDisplay = {
+      kind: 'lcr',
+      state: 'ok',
+      function: 'L',
+      auto: true,
+      circuit: 'series',
+      frequency: 1000,
+      value: 0.01,
+      unit: 'H',
+      text: '10.00 mH',
+      impedance: 62.83,
+      phase: 90,
+      rangeOhms: 100,
+      accuracyPercent: 0.5,
+      inBand: true,
+      accuracyApplied: false,
+      unverified: false,
+    };
+    const meter = render(
+      <svg>
+        <InstrumentArt type="lcr" display={lcr} />
+      </svg>,
+    );
+    expect(meter.container.textContent).toContain('10.00 mH');
+    const empty = render(
+      <svg>
+        <InstrumentArt type="lcr" />
+      </svg>,
+    );
+    expect(empty.container.textContent).toContain('----');
   });
 });

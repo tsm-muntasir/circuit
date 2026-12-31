@@ -8,6 +8,7 @@ import { useBenchStore } from '../state/benchStore';
 import { NumberField } from './fields';
 import { FgenControls } from './FgenControls';
 import { useSet } from './instrumentSet';
+import { AnalogControls, AnalyzerControls, LcrControls } from './MeterControls';
 import { ScopeControls } from './ScopeControls';
 
 /*
@@ -272,6 +273,13 @@ export function InstrumentPanel({ instrument }: { instrument: PlacedInstrument }
       return <ScopeControls instrument={instrument} />;
     case 'fgen':
       return <FgenControls instrument={instrument} />;
+    case 'avm':
+    case 'aam':
+      return <AnalogControls instrument={instrument} />;
+    case 'lcr':
+      return <LcrControls instrument={instrument} />;
+    case 'la':
+      return <AnalyzerControls instrument={instrument} />;
     default:
       return <DmmControls instrument={instrument} />;
   }

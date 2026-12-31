@@ -53,6 +53,8 @@ export interface AnalyzerDisplay {
   refusal?: { cause: RefusalCause; steps: number; max: number };
   message?: string;
   verified: boolean;
+  /** State mode: the states that followed one another, oldest first. Added by the page, which keeps them. */
+  history?: string[];
 }
 
 const POINTS = ANALYZER_MODEL.screenPoints;

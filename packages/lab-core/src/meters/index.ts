@@ -12,7 +12,8 @@ export { appendState, holdAnalyzer, levelOf, wordOf, wordValue } from './analyze
 export type { AnalyzerChannel } from './analyzer.ts';
 export * from './model.ts';
 export { engineering, withUnit } from './format.ts';
-export { analogText } from './analog.ts';
+export { analogScale, analogText, roundToDivision } from './analog.ts';
+export { levelPath } from './draw.ts';
 
 export type MeterDisplay = AnalogDisplay | LcrDisplay | AnalyzerDisplay;
 

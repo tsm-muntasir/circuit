@@ -5,6 +5,7 @@ import type { Panel } from '../testBench.ts';
 import type { BenchSolution } from '../simulate.ts';
 import type { AnalyzerDisplay } from './analyzer.ts';
 import { appendState, holdAnalyzer, levelOf, transitions, wordValue } from './analyzer.ts';
+import { levelPath } from './draw.ts';
 
 const laOf = (s: BenchSolution, id: string): AnalyzerDisplay => {
   const d = s.displays[id];
@@ -210,5 +211,14 @@ describe('the levels of a record', () => {
     const later = { ...live, word: 'changed' };
     assert.equal(holdAnalyzer({ run: false }, later, stopped.held).shown, live);
     assert.equal(holdAnalyzer({ run: true }, later, stopped.held).shown, later);
+  });
+});
+
+describe('the path of a timing diagram', () => {
+  it('has a vertical edge where the level changes and a dashed line where it is not known', () => {
+    assert.deepEqual(levelPath('LLLHHH'), { path: 'M0 1H3V0H5', unknown: '' });
+    assert.deepEqual(levelPath('HHXXLL'), { path: 'M0 0H2M4 1H5', unknown: 'M2 0.5H4' });
+    assert.deepEqual(levelPath(''), { path: '', unknown: '' });
+    assert.deepEqual(levelPath('H'), { path: 'M0 0H0', unknown: '' });
   });
 });
