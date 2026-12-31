@@ -1,7 +1,7 @@
 import { formatValue } from '@eee/circuit-engine';
 import type { BenchDocument } from '@eee/lab-core';
 import { ExprError, MissingValue, evaluate, parse } from './expr.ts';
-import { compareReading, expectedValue } from './progress.ts';
+import { compareReading, expectedValue, formulaFns } from './progress.ts';
 import type { Experiment, TableSpec, Task } from './types.ts';
 
 /**
@@ -84,6 +84,8 @@ export function buildTable(
             const value = evaluate(parse(cell.formula), {
               vars,
               fns: {
+                // The closed forms of the experiment, with part() reading the bench as it is.
+                ...formulaFns(experiment, doc),
                 t: (id) => {
                   const record = records.get(String(id));
                   if (record === undefined) throw new MissingValue(`${id} is not recorded.`);
@@ -93,11 +95,6 @@ export function buildTable(
                   const task = tasks.get(String(id));
                   if (task === undefined) throw new ExprError(`There is no task ${id}.`);
                   return records.get(String(id))?.expected ?? expectedValue(experiment, task, doc);
-                },
-                part: (ref, key) => {
-                  const value = doc.parts.find((p) => p.ref === ref)?.params[String(key)];
-                  if (typeof value !== 'number') throw new MissingValue(`${ref} has no ${key}.`);
-                  return value;
                 },
                 abs: (x) => Math.abs(Number(x)),
                 sqrt: (x) => Math.sqrt(Number(x)),

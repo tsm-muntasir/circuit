@@ -6,6 +6,7 @@ import { contextOf } from './checks.ts';
 import { AC_FUNCTION_NAMES } from './acFns.ts';
 import { ANALOG_FUNCTION_NAMES } from './analogFns.ts';
 import { namesIn, parse, stringsIn } from './expr.ts';
+import type { Node } from './expr.ts';
 import { evaluateProgress, expectedValue } from './progress.ts';
 import { referenceOf, solveReference } from './reference.ts';
 import { applySteps, startBench } from './script.ts';
@@ -21,6 +22,20 @@ import type { Check, Experiment, SolutionStep } from './types.ts';
  */
 
 const NOW = '2026-12-16T00:00:00.000Z';
+
+/** Every call in an expression, with its arguments. */
+function callsIn(node: Node): Extract<Node, { kind: 'call' }>[] {
+  switch (node.kind) {
+    case 'call':
+      return [node, ...node.args.flatMap(callsIn)];
+    case 'neg':
+      return callsIn(node.operand);
+    case 'binary':
+      return [...callsIn(node.left), ...callsIn(node.right)];
+    default:
+      return [];
+  }
+}
 
 const reasonOf = (read: Read): string | undefined => (read.ok ? undefined : read.reason);
 
@@ -66,13 +81,13 @@ const FN_FORMULA = new Set([
   'min',
   'max',
 ]);
-const FN_TABLE = new Set(['t', 'e', 'part', 'abs', 'sqrt', 'ln', 'hypot']);
+const FN_TABLE = new Set(['t', 'e', 'ln', 'hypot', ...FN_FORMULA]);
 const isFormula = (kind: string, topology: boolean): boolean =>
   topology || ['acVoltage', 'waveform', 'transfer'].includes(kind);
 
 describe('every experiment', () => {
   it('is listed once, with a name that is a slug and ids that are its own', () => {
-    assert.equal(EXPERIMENTS.length, 24);
+    assert.equal(EXPERIMENTS.length, 34);
     assert.equal(new Set(EXPERIMENTS.map((e) => e.slug)).size, EXPERIMENTS.length);
     for (const e of EXPERIMENTS) {
       assert.match(e.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, e.slug);
@@ -204,11 +219,21 @@ describe('every experiment', () => {
                 for (const fn of used.calls) assert.ok(FN_TABLE.has(fn), `${table.title}: ${fn}`);
                 for (const v of used.vars)
                   assert.ok(columns.has(v), `${table.title}: no column ${v}`);
-                for (const s of stringsIn(node)) {
-                  const isTask = taskIds.has(s);
-                  const isPart = onTable(experiment).parts.has(s);
-                  const isKey = ['resistance', 'capacitance', 'inductance'].includes(s);
-                  assert.ok(isTask || isPart || isKey, `${table.title}: ${s} is nothing`);
+                // The words a closed form is called with ('gain', 'LM741') are its own: what is checked is what names the
+                // bench, the task of t() and e() and the part of part().
+                const { parts, instruments } = onTable(experiment);
+                for (const call of callsIn(node)) {
+                  const first = call.args[0];
+                  if ((call.name === 't' || call.name === 'e') && first?.kind === 'string')
+                    assert.ok(
+                      taskIds.has(first.value),
+                      `${table.title}: ${first.value} is not a task`,
+                    );
+                  if (call.name === 'part' && first?.kind === 'string')
+                    assert.ok(
+                      parts.has(first.value) || instruments.has(first.value),
+                      `${table.title}: ${first.value} is nothing`,
+                    );
                 }
               }
             }

@@ -10,6 +10,12 @@ import { diodeCharacteristics } from './experiments/diode-characteristics.ts';
 import { zenerCharacteristics } from './experiments/zener-characteristics.ts';
 import { zenerRegulation } from './experiments/zener-regulation.ts';
 import { bjtCharacteristics } from './experiments/bjt-characteristics.ts';
+import { regulatorCharacteristics } from './experiments/regulator-characteristics.ts';
+import { opampInverting } from './experiments/opamp-inverting.ts';
+import { opampNonInverting } from './experiments/opamp-non-inverting.ts';
+import { opampIntegrator } from './experiments/opamp-integrator.ts';
+import { ceAmplifier } from './experiments/ce-amplifier.ts';
+import { opampDifferentiator } from './experiments/opamp-differentiator.ts';
 import { binaryCounter } from './experiments/binary-counter.ts';
 import { colourCode } from './experiments/colour-code.ts';
 import { diodeDrop } from './experiments/diode-drop.ts';
@@ -58,6 +64,12 @@ export const EXPERIMENTS: readonly Experiment[] = [
   zenerCharacteristics,
   zenerRegulation,
   bjtCharacteristics,
+  regulatorCharacteristics,
+  opampInverting,
+  opampNonInverting,
+  opampIntegrator,
+  opampDifferentiator,
+  ceAmplifier,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>

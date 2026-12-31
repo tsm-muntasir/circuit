@@ -125,7 +125,7 @@ const steps: Step[] = [
   {
     id: 'load',
     text: 'With the supply at 12 V, change the load R2 to 470 Ω, 220 Ω and 100 Ω in turn, and read the output at each. Read the voltage across R1 at 100 Ω.',
-    why: 'Load regulation is how little the output changes when the load current does. The heavier the load, the less is left for the Zener diode, until at 100 Ω there is none and the regulator has stopped regulating.',
+    why: 'Load regulation is how little the output changes when the load current does. The heavier the load, the less is left for the Zener diode, until at 100 Ω there is none and the regulator has stopped regulating. At 100 Ω R1 also dissipates 0.31 W, more than the 0.25 W of a quarter-watt resistor: read it, and put the load back to 1 kΩ.',
     done: recorded([...LOADS.map((r) => `vo-load-${r}`), 'vrs-100']),
   },
 ];
@@ -311,5 +311,6 @@ export const zenerRegulation: Experiment = {
       { do: 'record', task: `vo-load-${r}` } as const,
     ]),
     { do: 'record', task: 'vrs-100' },
+    { do: 'set', ref: 'R2', key: 'resistance', value: 1000 },
   ],
 };

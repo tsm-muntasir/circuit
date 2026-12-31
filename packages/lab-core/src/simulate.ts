@@ -1060,6 +1060,9 @@ function solvingNets(doc: BenchDocument, res: NetResolution): NetResolution {
 /** Below this much resistance across its output a source is in a short circuit. */
 export const SHORT_CIRCUIT_OHMS = 1;
 
+/** A supply set below this is asked for nothing: the volts and amps it shows are the circuit's offsets, and their ratio is not a resistance. */
+export const SHORT_CIRCUIT_MIN_SET = 0.01;
+
 /** The bench settled, with what the pass that settled it was made of. `simulate` reads the displays from it. */
 export interface Settled {
   /** The nets the bench was solved on: those of the picture, or with a node for each lead when contacts have resistance. */
@@ -1250,7 +1253,11 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
           params: { ref: instrument.ref },
         });
       }
-      if (!display.failed && wiring.active && (wiring.shorted || shortAcross(display))) {
+      if (
+        !display.failed &&
+        wiring.active &&
+        (wiring.shorted || (panel.voltage > SHORT_CIRCUIT_MIN_SET && shortAcross(display)))
+      ) {
         findings.push(
           shortFinding(instrument.ref, objectOf(instrument), display.volts, display.amps),
         );

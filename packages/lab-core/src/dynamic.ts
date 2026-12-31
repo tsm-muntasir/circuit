@@ -182,6 +182,9 @@ export type TransientOutcome =
 export const WARM_PERIODS = 12;
 /** The steps in each of those periods. The charging of a filter capacitor is a pulse of a fifth of a period or so, which this follows. */
 const WARM_STEPS_PER_PERIOD = 100;
+/** The most chunks of WARM_PERIODS a warm start is run for, and the change of the memory between two chunks, as a fraction of its size, that it has settled at. */
+const WARM_CHUNKS = 16;
+const WARM_SETTLED = 2e-4;
 
 const hasMemory = (e: Element): boolean =>
   e.type === 'capacitor' || e.type === 'inductor' || e.type === 'coupled_inductors';
@@ -212,37 +215,108 @@ function warmStartOnce(circuit: Circuit): Circuit {
   const slowest = Math.min(...sources.map((s) => waveformOf(s.params).frequency));
   if (!(slowest > 0)) return circuit;
   const period = 1 / slowest;
-  const warm = solveTransient(circuit, {
-    stopTime: WARM_PERIODS * period,
-    timeStep: period / WARM_STEPS_PER_PERIOD,
-    initial: 'zero',
-    maxOutputPoints: 2,
-  });
-  if (warm.status !== 'ok') return circuit;
-  const last = warm.time.length - 1;
-  const at = (series: readonly number[] | undefined): number => series?.[last] ?? 0;
-  return {
-    ...circuit,
-    elements: circuit.elements.map((e) => {
-      if (e.type === 'capacitor')
-        return {
-          ...e,
-          params: { ...e.params, initialVoltage: at(warm.elementVoltages[e.id]) },
-        };
-      if (e.type === 'inductor')
-        return { ...e, params: { ...e.params, initialCurrent: at(warm.elementCurrents[e.id]) } };
-      if (e.type === 'coupled_inductors')
-        return {
-          ...e,
-          params: {
-            ...e.params,
-            initialCurrent1: at(warm.elementCurrents[e.id]),
-            initialCurrent2: at(warm.elementCurrents[`${e.id}:2`]),
-          },
-        };
-      return e;
-    }),
-  };
+  // Run in chunks of WARM_PERIODS periods, each from where the last ended, until the memory of the circuit is the same at
+  // the end of a chunk as it was at the start of it (a whole number of periods apart, so the sources are where they were).
+  // A circuit with a time constant of a few periods is settled after the first chunk; one whose time constant is tens of
+  // periods, a leaky integrator or a coupling network at low frequency, takes more. The number of chunks is bounded.
+  let current = circuit;
+  for (let chunk = 0; chunk < WARM_CHUNKS; chunk += 1) {
+    const options = {
+      stopTime: WARM_PERIODS * period,
+      timeStep: period / WARM_STEPS_PER_PERIOD,
+      maxOutputPoints: 2,
+    };
+    // The first chunk begins at the DC operating point when the circuit has one (an amplifier's coupling and bypass
+    // capacitors then start at their bias voltages, not at nothing), and from rest when it has not. A capacitor with
+    // one lead loose would leave a node with no DC path, so each capacitor is given WARM_LEAK across it for that
+    // solve: enough to define the node, too large to move any other.
+    const warm =
+      chunk === 0
+        ? (() => {
+            const dc = solveTransient(withLeaks(current), { ...options, initial: 'dc' });
+            return dc.status === 'ok'
+              ? dc
+              : solveTransient(current, { ...options, initial: 'zero' });
+          })()
+        : solveTransient(current, { ...options, initial: 'specified' });
+    if (warm.status !== 'ok') return current;
+    const last = warm.time.length - 1;
+    const at = (series: readonly number[] | undefined): number => series?.[last] ?? 0;
+    const next: Circuit = {
+      ...circuit,
+      elements: circuit.elements.map((e) => {
+        if (e.type === 'capacitor')
+          return {
+            ...e,
+            params: { ...e.params, initialVoltage: at(warm.elementVoltages[e.id]) },
+          };
+        if (e.type === 'inductor')
+          return {
+            ...e,
+            params: { ...e.params, initialCurrent: at(warm.elementCurrents[e.id]) },
+          };
+        if (e.type === 'coupled_inductors')
+          return {
+            ...e,
+            params: {
+              ...e.params,
+              initialCurrent1: at(warm.elementCurrents[e.id]),
+              initialCurrent2: at(warm.elementCurrents[`${e.id}:2`]),
+            },
+          };
+        return e;
+      }),
+    };
+    const settled = chunk > 0 && memoryMoved(current, next) <= WARM_SETTLED;
+    current = next;
+    if (settled) break;
+  }
+  return current;
+}
+
+/** The resistance put across each capacitor while the DC operating point is found, in ohms. */
+const WARM_LEAK = 1e9;
+
+/** The circuit with a resistor of WARM_LEAK across each of its capacitors. */
+function withLeaks(circuit: Circuit): Circuit {
+  const leaks: Element[] = circuit.elements
+    .filter((e) => e.type === 'capacitor')
+    .map((e) => ({
+      id: `${e.id}.leak`,
+      type: 'resistor',
+      nodes: { A: e.nodes.A!, B: e.nodes.B! },
+      params: { resistance: WARM_LEAK },
+    }));
+  return leaks.length === 0 ? circuit : { ...circuit, elements: [...circuit.elements, ...leaks] };
+}
+
+/** The numbers a circuit's memory holds, by kind: capacitor voltages, then inductor currents. */
+function memoryOf(circuit: Circuit): { kind: 'v' | 'i'; value: number }[] {
+  const out: { kind: 'v' | 'i'; value: number }[] = [];
+  for (const e of circuit.elements) {
+    const p = e.params as Record<string, number | undefined>;
+    if (e.type === 'capacitor') out.push({ kind: 'v', value: p.initialVoltage ?? 0 });
+    else if (e.type === 'inductor') out.push({ kind: 'i', value: p.initialCurrent ?? 0 });
+    else if (e.type === 'coupled_inductors') {
+      out.push({ kind: 'i', value: p.initialCurrent1 ?? 0 });
+      out.push({ kind: 'i', value: p.initialCurrent2 ?? 0 });
+    }
+  }
+  return out;
+}
+
+/** The largest change of any memory between two states, as a fraction of the largest of its kind. */
+function memoryMoved(before: Circuit, after: Circuit): number {
+  const a = memoryOf(before);
+  const b = memoryOf(after);
+  let worst = 0;
+  for (const kind of ['v', 'i'] as const) {
+    const scale = Math.max(1e-9, ...b.filter((m) => m.kind === kind).map((m) => Math.abs(m.value)));
+    for (let k = 0; k < b.length; k += 1)
+      if (b[k]!.kind === kind)
+        worst = Math.max(worst, Math.abs(b[k]!.value - (a[k]?.value ?? 0)) / scale);
+  }
+  return worst;
 }
 
 /**

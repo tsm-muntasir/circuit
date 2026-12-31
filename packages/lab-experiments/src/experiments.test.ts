@@ -19,7 +19,7 @@ const near = (a: number, b: number, relative: number, absolute = 0): void =>
 
 describe('the results of the experiments', () => {
   it('has twenty-four, each found by its slug', () => {
-    assert.equal(EXPERIMENTS.length, 24);
+    assert.equal(EXPERIMENTS.length, 34);
     for (const e of EXPERIMENTS) assert.equal(findExperiment(e.slug), e);
     assert.equal(findExperiment('nope'), undefined);
   });

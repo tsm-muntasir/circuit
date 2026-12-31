@@ -1,3 +1,5 @@
+import { cabs, cadd, cangle, cdiv, cmul, cx } from '../ac/formulas.ts';
+import type { Cx } from '../ac/formulas.ts';
 import { GMIN, VT } from './diode.ts';
 
 /**
@@ -191,6 +193,33 @@ export function commonEmitterGainWithEmitter(
   const load = rl === Infinity ? rc : (rc * rl) / (rc + rl);
   return (-beta * load) / (s.rpi + (beta + 1) * re);
 }
+
+/**
+ * The voltage gain of a common-emitter stage from the base to the output, with any impedance `ze` from the emitter to the common
+ * (the emitter resistor, in parallel with the bypass capacitor's) and the transistor's output resistance ro kept. The two nodes,
+ * collector and emitter, are solved with complex admittances from the hybrid-pi model:
+ *   collector:  (1/Rc' + 1/ro) vc - (gm + 1/ro) ve = -gm vb
+ *   emitter:    -(1/ro) vc + (1/ze + 1/rpi + gm + 1/ro) ve = (1/rpi + gm) vb
+ * `rc` is the load as the collector sees it, the collector resistor in parallel with whatever follows it.
+ */
+export function commonEmitterResponse(s: SmallSignal, rc: number, rl: number, ze: Cx): Cx {
+  const load = rl === Infinity ? rc : (rc * rl) / (rc + rl);
+  const go = 1 / s.ro;
+  const gpi = 1 / s.rpi;
+  const a11 = cx(1 / load + go);
+  const a12 = cx(-(s.gm + go));
+  const a21 = cx(-go);
+  const a22 = cadd(cdiv(cx(1), ze), cx(gpi + s.gm + go));
+  const det = cadd(cmul(a11, a22), cmul(cx(-1), cmul(a12, a21)));
+  // vc = (b1 a22 - a12 b2) / det
+  const numerator = cadd(cmul(cx(-s.gm), a22), cmul(cx(-1), cmul(a12, cx(gpi + s.gm))));
+  return cdiv(numerator, det);
+}
+
+export const gainOf = (h: Cx): { gain: number; phase: number } => ({
+  gain: cabs(h),
+  phase: cangle(h),
+});
 
 /** The common-collector (emitter follower) gain: (beta + 1) Re' / (rpi + (beta + 1) Re'), where Re' = Re || RL. */
 export function commonCollectorGain(s: SmallSignal, beta: number, re: number, rl: number): number {

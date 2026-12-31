@@ -5,6 +5,7 @@ import {
   OPAMP_MODELS,
   REGULATOR_MODELS,
   ZENER_FORWARD,
+  ac,
   analog,
   ledModel,
 } from '@eee/lab-core';
@@ -23,7 +24,8 @@ import type { Fn } from './expr.ts';
  *   zreg(key, vz, vin, rs, rl)             Zener regulator: 'out', 'iz', 'il', 'iin'
  *   bias(key, model, vcc, r1, r2, rc, re)  divider bias: 'vb' 've' 'vc' 'vbe' 'vce' 'ib' 'ic'
  *   bjtic(model, ib, vce), bjtvbe(model, ib, vce)      points of the output and input characteristics
- *   ce(key, model, vcc, r1, r2, rc, re, rl, reac)      'gain' (emitter bypassed), 'gainsw' (reac unbypassed), 'gm' 'rpi' 'ro' 'rin' 'ic' 'vce'
+ *   ce(key, model, vcc, r1, r2, rc, re, rl, reac, cbyp, f)   'gain' (emitter bypassed), 'gainsw' (reac unbypassed), 'gainz' and 'phasez' (re in
+ *                                          parallel with a bypass capacitor cbyp at f, ro kept), 'gm' 'rpi' 'ro' 'rin' 'ic' 'vce'
  *   cc(key, ...), cb(key, ...)             emitter follower and common base, same arguments: 'gain'
  *   oainv(key, model, f, ri, rf)           inverting amplifier: 'gain' or 'phase' (degrees)
  *   oanon(key, model, f, rg, rf)           non-inverting
@@ -33,7 +35,7 @@ import type { Fn } from './expr.ts';
  *   oaslew(model)                          the slew rate in volts a second
  *   oaclip(value, model, vplus, vminus)    the value held inside the output swing; oarise(model, vpp, bw) the rise time; oasq(vp, f, r, c, rf)
  *   bjtfixed(key, model, vbb, rb, vcc, rc) transistor with base and collector on their own supplies: 'vbe' 'ib' 'ic' 'vce' 'vrc'
- *   reg(key, model, vin, rl)               'out', 'il', 'power', 'temp' of a fixed regulator into a resistance
+ *   reg(key, model, vin, rl)               'out', 'il', 'iin', 'power', 'temp' of a fixed regulator into a resistance
  *   radj(key, vin, r1, r2, rl)             LM317: 'out', 'il', 'power', 'temp'
  */
 
@@ -195,8 +197,8 @@ export const analogFns: Record<string, Fn> = {
     analog.bjt.collectorCurrent(num(ib), num(vce), transistor(word(model))),
   bjtvbe: (model, ib, vce) =>
     analog.bjt.baseEmitterVoltage(num(ib), num(vce), transistor(word(model))),
-  ce: (key, model, vcc, r1, r2, rc, re, rl, reac = 0) =>
-    memo('ce', [key, model, vcc, r1, r2, rc, re, rl, reac], () => {
+  ce: (key, model, vcc, r1, r2, rc, re, rl, reac = 0, cbyp = 0, f = 1000) =>
+    memo('ce', [key, model, vcc, r1, r2, rc, re, rl, reac, cbyp, f], () => {
       const t = transistor(word(model));
       const p = analog.bjt.dividerBias(num(vcc), num(r1), num(r2), num(rc), num(re), t);
       const beta = p.ic / p.ib;
@@ -205,6 +207,14 @@ export const analogFns: Record<string, Fn> = {
       switch (word(key)) {
         case 'gain':
           return analog.bjt.commonEmitterGain(s, num(rc), load);
+        case 'gainz':
+        case 'phasez': {
+          // The emitter resistor in parallel with the bypass capacitor (none when cbyp is 0), at the frequency f.
+          const zre = ac.cx(num(re));
+          const ze = num(cbyp) > 0 ? ac.parallel(zre, ac.zC(num(f), num(cbyp))) : zre;
+          const h = analog.bjt.gainOf(analog.bjt.commonEmitterResponse(s, num(rc), load, ze));
+          return word(key) === 'gainz' ? h.gain : h.phase;
+        }
         case 'gainsw':
           return analog.bjt.commonEmitterGainWithEmitter(
             s,
@@ -381,6 +391,9 @@ function regulatorKey(
       return out;
     case 'il':
       return il;
+    case 'iin':
+      // The load current and the quiescent current, which the model takes as vin / (10 V / Iq).
+      return il + (hot ? 0 : (vin * m.quiescentCurrent) / 10) + extra;
     case 'power':
       return analog.regulator.regulatorPower(vin, out, il, m.quiescentCurrent + extra);
     case 'temp':

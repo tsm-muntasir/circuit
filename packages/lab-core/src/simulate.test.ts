@@ -834,6 +834,15 @@ describe('short circuits', () => {
     assert.ok(!codes(normal.run()).includes('SHORT_CIRCUIT'));
   });
 
+  it('a supply set to 0 V across a small resistance is not a short: it is asked for no current', () => {
+    const b = new Bench();
+    const psu = b.psu({ voltage: 0, currentLimit: 3 });
+    b.part('resistor', 'e1', { resistance: 0.5 });
+    b.lead(psu, 'POS', 'a1');
+    b.lead(psu, 'NEG', 'a5');
+    assert.ok(!codes(b.run()).includes('SHORT_CIRCUIT'));
+  });
+
   it('a battery across a wire', () => {
     const b = new Bench();
     b.doc = apply(b.doc, { type: 'add', objectType: 'battery-9v', x: -500, y: -300 });
