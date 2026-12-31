@@ -1,3 +1,5 @@
+import { NEW_CELLS } from '../digital/cells.ts';
+import type { CellSpec } from '../digital/cells.ts';
 import type {
   Completeness,
   Fidelity,
@@ -1223,7 +1225,9 @@ const gate4 = (
     model:
       'The truth table on the levels read from the pins, driving each output as a source of 3.4 V or 0.25 V with a resistance, and an input resistance to the supply. A floating input reads high.',
     simplifications: ['One set of output levels and resistances for the whole family.'],
-    unsupported: ['Propagation delay, fan-out limits, input clamp diodes, and supply spikes.'],
+    unsupported: [
+      'Fan-out limits, input clamp diodes, and supply spikes. The propagation delay is in the timing view only.',
+    ],
     reference: `SN74LS${id.slice(2)} data sheet (Texas Instruments)`,
     figures: [
       fig('VIL', '0.8 V'),
@@ -1364,10 +1368,10 @@ const logic: LibraryEntry[] = [
     fidelity: 'behavioural',
     model:
       'Each flip-flop remembers one bit, saved with the bench. Clear and preset act at once; the data is taken when the clock input is seen to rise.',
-    simplifications: ['The clock is seen once the circuit has settled. No set-up or hold time.'],
-    unsupported: [
-      'Propagation delay, metastability, and a free-running clock (the clock must be set by hand or by a switch).',
+    simplifications: [
+      'On the bench the clock is seen once the circuit has settled, with no set-up or hold time. In the timing view of the digital laboratory the part has the delays and the set-up (20 ns) and hold (5 ns) times of the data sheet, and data that changes inside them leaves the output unknown.',
     ],
+    unsupported: ['Metastability beyond an unknown output.'],
     reference: 'SN74LS74A data sheet (Texas Instruments)',
     figures: [fig('fmax', '25 MHz (not modelled)'), fig('Icc', '4 mA')],
   }),
@@ -1400,8 +1404,10 @@ const logic: LibraryEntry[] = [
     fidelity: 'behavioural',
     model:
       'A count of four bits kept with the bench; the first clock toggles QA and the second counts QB to QD, each on a falling edge; two high resets clear it.',
-    simplifications: ['The ripple is not delayed: all the bits change at once.'],
-    unsupported: ['Propagation delay and a free-running clock.'],
+    simplifications: [
+      'The bench settles each count at once. In the timing view of the digital laboratory the stages ripple, each after the one before, with the delays of the data sheet.',
+    ],
+    unsupported: ['The maximum clock frequency.'],
     reference: 'SN74LS93 data sheet (Texas Instruments)',
     figures: [fig('fmax', '32 MHz (not modelled)'), fig('Icc', '9 mA')],
   }),
@@ -1438,7 +1444,9 @@ const logic: LibraryEntry[] = [
     simplifications: [
       'The register starts at zero as if cleared; a real part powers up in an unknown state. A data input that is not a level shifts in a 0.',
     ],
-    unsupported: ['Propagation delay, set-up and hold, and a free-running clock.'],
+    unsupported: [
+      'The maximum clock frequency. The delays and the set-up and hold times are in the timing view only.',
+    ],
     reference: 'SN74LS164 data sheet (Texas Instruments)',
     figures: [fig('fmax', '36 MHz (not modelled)'), fig('Icc', '16 mA')],
   }),
@@ -1588,9 +1596,7 @@ const logic: LibraryEntry[] = [
       model:
         'The function table of the data sheet on the levels read from the pins; each output is a source of 3.4 V or 0.25 V with a resistance. An input between the thresholds makes the outputs it decides undefined.',
       simplifications: ['One set of output levels for the family.'],
-      unsupported: [
-        'Propagation delay, and the enable-to-output timing of a demultiplexer carrying a fast signal.',
-      ],
+      unsupported: ['The delays are in the timing view only.'],
       reference: String(ref),
       figures: [fig('Package', 'DIP-16'), fig('VIL / VIH', '0.8 V / 2.0 V')],
     }),
@@ -2002,12 +2008,188 @@ const instruments: LibraryEntry[] = [
   }),
 ];
 
+// ---------------------------------------------------------------------------------------------------------------
+// The logic ICs of the digital laboratory (Phase 8): each defined once as a cell, its pins read from the cell.
+
+interface CellEntryInfo {
+  title: string;
+  tags: string[];
+  summary: string;
+  model: string;
+  reference: string;
+  simplifications?: string[];
+  /** What a pin does, by name, where the name alone does not say. */
+  notes?: Record<string, string>;
+}
+
+const CELL_ENTRIES: Record<string, CellEntryInfo> = {
+  '74266': {
+    title: 'quad 2-input XNOR gate',
+    tags: ['gate', 'xnor', 'equivalence'],
+    summary: 'Four XNOR gates: the output is 1 when the two inputs are the same.',
+    model:
+      'The truth table of the data sheet on the levels read from the pins. The pins are arranged like the 7486; the real 74LS266 has open-collector outputs, which are not modelled.',
+    reference: 'SN74LS266 data sheet (Texas Instruments)',
+  },
+  '7476': {
+    title: 'dual JK flip-flop with preset and clear',
+    tags: ['flip-flop', 'jk', 'toggle', 'sr', 'preset', 'clear'],
+    summary:
+      'Two JK flip-flops that act on the falling edge of the clock, with asynchronous preset and clear.',
+    model:
+      'Two stored bits. On a falling edge of the clock, with preset and clear high, Q takes J K Q-bar + K-bar Q; preset and clear (active low) act at once. In time the output follows the clock by 16 ns going high and 24 ns going low, the inputs need 20 ns before the edge, and data that changes inside that window leaves the output unknown.',
+    reference: 'SN74LS76A data sheet (Texas Instruments)',
+    simplifications: [
+      'The package is 16-pin with the supply on pins 5 and 13. The master-slave pulse-catching of the original 7476 is not modelled: it is edge-triggered.',
+    ],
+  },
+  '7490': {
+    title: 'decade counter',
+    tags: ['counter', 'decade', 'bcd', 'ripple', 'divide by ten'],
+    summary:
+      'A divide-by-2 and a divide-by-5 ripple counter that make a decade counter when QA is joined to CKB.',
+    model:
+      'A count of QA with a count of 0 to 4, each on a falling edge; two high R0 reset it to 0 and two high R9 set it to 9. The outputs ripple in time, each after the one before.',
+    reference: 'SN74LS90 data sheet (Texas Instruments)',
+  },
+  '74161': {
+    title: '4-bit synchronous binary counter, asynchronous clear',
+    tags: ['counter', 'binary', 'synchronous', 'up counter', 'load', 'divide by 16'],
+    summary:
+      'Counts up on the rising clock when both enables are high, with a parallel load and a carry out.',
+    model:
+      'A count of four bits kept with the bench. On a rising edge with the clear high: the load, if low, takes A to D; otherwise the count rises by one when ENP and ENT are high. RCO is high at fifteen with ENT high. The clear acts at once.',
+    reference: 'SN74LS161A data sheet (Texas Instruments)',
+  },
+  '74163': {
+    title: '4-bit synchronous binary counter, synchronous clear',
+    tags: ['counter', 'binary', 'synchronous', 'up counter', 'load', 'divide by 16'],
+    summary: 'The 74161 with a clear that waits for the clock edge.',
+    model:
+      'As the 74161, but a low clear takes effect at the next rising edge and has priority over the load.',
+    reference: 'SN74LS163A data sheet (Texas Instruments)',
+  },
+  '74175': {
+    title: 'quad D flip-flop (register) with clear',
+    tags: ['register', 'flip-flop', 'd', 'storage', 'quad'],
+    summary: 'Four D flip-flops on one clock and one clear, with Q and Q-bar outputs.',
+    model:
+      'Four stored bits. On a rising clock with the clear high each takes its D; the clear (active low) acts at once. In time the outputs follow the clock by 20 ns going high and 25 ns going low.',
+    reference: 'SN74LS175 data sheet (Texas Instruments)',
+  },
+  '74193': {
+    title: '4-bit synchronous up/down binary counter with clear and load',
+    tags: ['counter', 'up counter', 'down counter', 'binary', 'up down', 'load'],
+    summary:
+      'Counts up on a rise of UP (with DOWN high) and down on a rise of DOWN (with UP high), with carry and borrow outputs.',
+    model:
+      'A count of four bits. The clear (active high) and the load (active low) act at once, the clear first; the carry output is low at fifteen while UP is low and the borrow output is low at zero while DOWN is low.',
+    reference: 'SN74LS193 data sheet (Texas Instruments)',
+  },
+  '74194': {
+    title: '4-bit bidirectional universal shift register',
+    tags: [
+      'shift register',
+      'universal',
+      'bidirectional',
+      'ring counter',
+      'johnson counter',
+      'parallel load',
+    ],
+    summary:
+      'Holds, shifts right, shifts left or loads in parallel, by S1 and S0, on the rising clock.',
+    model:
+      'Four stored bits. S1 S0 = 00 holds, 01 shifts right (SR into QA), 10 shifts left (SL into QD), 11 loads A to D; the clear (active low) acts at once. Joined QD to SR it is a ring counter, with the inverse of QD it is a Johnson counter.',
+    reference: 'SN74LS194A data sheet (Texas Instruments)',
+  },
+  '7483': {
+    title: '4-bit binary full adder with fast carry',
+    tags: ['adder', 'full adder', 'binary', 'arithmetic', 'carry'],
+    summary: 'Adds two four-bit numbers and a carry in, giving four sum bits and a carry out.',
+    model:
+      'Four full adders in a ripple, in three-valued logic: a sum bit is unknown only where an unknown input decides it. The carry is not the fast carry of the real part: it is delayed as a whole, 24 ns.',
+    reference: 'SN74LS83A data sheet (Texas Instruments)',
+  },
+  '7485': {
+    title: '4-bit magnitude comparator',
+    tags: ['comparator', 'magnitude', 'cascade', 'arithmetic'],
+    summary:
+      'Compares two four-bit numbers: A greater than B, equal, or less than B, with cascade inputs.',
+    model:
+      'The function table of the data sheet: the magnitude decides the outputs unless the numbers are equal, when the cascade inputs do.',
+    reference: 'SN74LS85 data sheet (Texas Instruments)',
+  },
+  '7447': {
+    title: 'BCD to seven-segment decoder / driver',
+    tags: ['seven segment', 'decoder', 'display', 'bcd', 'driver'],
+    summary:
+      'Decodes a four-bit BCD digit to the seven segments of a common-anode display, active low.',
+    model:
+      'The segments of the 7447A for the digits 0 to 9 on active-low outputs (a lit segment is low), with the lamp test, the blanking input and the ripple blanking. The inputs 10 to 15 show nothing: the real part shows six odd shapes. The ripple-blanking output is not modelled, so pin 4 is an input only. The outputs are driven by the family, not open collector: the segment current goes through the display’s resistor.',
+    reference: 'SN74LS47 data sheet (Texas Instruments)',
+  },
+  BIN2BCD: {
+    title: '6-bit binary to BCD converter (teaching part)',
+    tags: ['converter', 'binary', 'bcd', 'double dabble', 'shift and add 3', 'arithmetic'],
+    summary: 'Converts a six-bit binary number, 0 to 63, to two BCD digits: tens and units.',
+    model:
+      'The shift-and-add-3 algorithm worked as a function of the six inputs. It is a teaching part with no counterpart in the 74 series: its package is a 16-pin DIP of its own.',
+    reference: 'Shift-and-add-3 (double dabble) algorithm',
+    simplifications: [
+      'A part for the laboratory only: the 74184 and 74185 of the real family have other pins.',
+    ],
+  },
+};
+
+const pinFunction = (spec: CellSpec, p: string): [string, string] => {
+  if (p === spec.vcc) return ['VCC', 'The supply, 5 V.'];
+  if (p === spec.gnd) return ['GND', 'Ground.'];
+  const name = spec.labels[p];
+  if (name === undefined) return ['NC', 'Not connected.'];
+  return [name, spec.outputs.includes(p) ? 'Output.' : 'Input.'];
+};
+
+const cellLogic: LibraryEntry[] = Object.entries(CELL_ENTRIES).map(([id, info]) => {
+  const spec = NEW_CELLS[id]!;
+  const pins = Array.from({ length: spec.pins }, (_, i) => String(i + 1)).map(
+    (n): [string, string, string] => {
+      const [name, fn] = pinFunction(spec, n);
+      return [n, name, info.notes?.[n] ?? fn];
+    },
+  );
+  return entry({
+    id,
+    name: `${id} ${info.title}`,
+    group: 'logic-ic',
+    tags: ['logic', 'ttl', ...info.tags],
+    type: spec.pins === 14 ? 'ic-dip14' : 'ic-dip16',
+    preset: { device: id },
+    summary: info.summary,
+    package: `DIP-${spec.pins}`,
+    pins: numbered(pins),
+    limits: [
+      fig('Supply', '4.5 V to 5.5 V'),
+      fig('VIL / VIH', '0.8 V / 2.0 V'),
+      fig('Icc', `${(spec.supplyCurrent * 1000).toFixed(0)} mA typical`),
+    ],
+    fidelity: 'behavioural',
+    model: info.model,
+    simplifications: info.simplifications ?? [
+      'One set of output levels for the family. The delays are the typical figures of the data sheet, entered from memory and not re-read from it.',
+    ],
+    unsupported: ['The maximum clock frequency, and the load that a part can drive.'],
+    reference: info.reference,
+    figures: [fig('Package', `DIP-${spec.pins}`), fig('VIL / VIH', '0.8 V / 2.0 V')],
+  });
+});
+
 export const ENTRIES: readonly LibraryEntry[] = [
   ...passive,
   ...semiconductors,
   ...analog,
   adjustable,
   ...logic,
+  ...cellLogic,
   ...digitalIo,
   ...instruments,
 ];

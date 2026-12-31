@@ -197,6 +197,13 @@ export function gateCell(
     supplyCurrent,
     inputs: units.flatMap((u) => u.inputs),
     outputs: units.map((u) => u.output),
+    // 1A, 1B, 1Y for the first gate, and so on.
+    labels: Object.fromEntries(
+      units.flatMap((u, k) => [
+        ...u.inputs.map((p, i) => [p, `${k + 1}${'ABC'[i] ?? 'D'}`] as const),
+        [u.output, `${k + 1}Y`] as const,
+      ]),
+    ),
     settle: (fields, level) => ({
       fields: [...fields],
       out: Object.fromEntries(
