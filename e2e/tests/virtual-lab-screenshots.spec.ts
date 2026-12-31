@@ -17,14 +17,14 @@ async function seeded(page: Page, parts = 10, wires = 6): Promise<void> {
 }
 
 /** The page scrolls inside the app shell, so a full-page capture does not see below the first screen. */
-async function scrollEverythingDown(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    for (const el of document.querySelectorAll<HTMLElement>('*')) {
+async function scrollEverything(page: Page, to: 'top' | 'bottom'): Promise<void> {
+  await page.evaluate((where) => {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
       if (el.scrollHeight > el.clientHeight + 20 && getComputedStyle(el).overflowY !== 'visible') {
-        el.scrollTop = el.scrollHeight;
+        el.scrollTop = where === 'top' ? 0 : el.scrollHeight;
       }
     }
-  });
+  }, to);
 }
 
 const SIZES = [
@@ -40,6 +40,7 @@ for (const size of SIZES) {
     test('empty bench and bench with parts', async ({ page }) => {
       await page.goto('/virtual-lab');
       await page.getByRole('application', { name: /Laboratory bench/ }).waitFor();
+      await scrollEverything(page, 'top');
       await page.screenshot({ path: `${DIR}/vlab-${size.name}-empty.png` });
     });
 
@@ -48,8 +49,9 @@ for (const size of SIZES) {
       await page.goto('/virtual-lab');
       await page.getByRole('application', { name: /Laboratory bench/ }).waitFor();
       await page.waitForTimeout(500);
+      await scrollEverything(page, 'top');
       await page.screenshot({ path: `${DIR}/vlab-${size.name}-parts.png` });
-      await scrollEverythingDown(page);
+      await scrollEverything(page, 'bottom');
       await page.screenshot({ path: `${DIR}/vlab-${size.name}-parts-below.png` });
     });
   });

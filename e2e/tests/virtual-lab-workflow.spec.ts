@@ -19,13 +19,30 @@ test.use({ viewport: { width: 1440, height: 900 } });
 const canvasOf = (page: Page) => page.getByRole('application', { name: /Laboratory bench/ });
 const shot = (page: Page, name: string) => page.screenshot({ path: `${DIR}/workflow-${name}.png` });
 
-/** Drag a library item onto the bench so that its middle lands on the hole, the way a person drops it. */
-async function dropOnHole(page: Page, item: string, hole: string): Promise<void> {
-  const at = await holeOnScreen(page, hole);
-  const box = (await canvasOf(page).boundingBox())!;
-  await page
-    .getByRole('button', { name: item, exact: true })
-    .dragTo(canvasOf(page), { targetPosition: { x: at.x - box.x, y: at.y - box.y } });
+/**
+ * Drag a library item onto the bench so that its middle lands on the hole, the way a person drops it. A part lands in
+ * the holes nearest its first lead, so a drop that is a pixel or two off puts it a column away. A person sees that and
+ * moves it; here the part is taken off and dropped again, shifted by the columns it was off, once.
+ */
+async function dropOnHole(page: Page, item: string, hole: string, leadA: string): Promise<void> {
+  const column = (label: string) => Number(/\d+/.exec(label)![0]);
+  const row = hole[0]!;
+  let target = column(hole);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const at = await holeOnScreen(page, `${row}${target}`);
+    const box = (await canvasOf(page).boundingBox())!;
+    await page
+      .getByRole('button', { name: item, exact: true })
+      .dragTo(canvasOf(page), { targetPosition: { x: at.x - box.x, y: at.y - box.y } });
+    const seated = page.getByText(/In the breadboard: A [a-j]\d+/);
+    await expect(seated).toBeVisible();
+    const text = (await seated.textContent()) ?? '';
+    const actual = /A ([a-j]\d+)/.exec(text)![1]!;
+    if (actual === leadA) return;
+    expect(attempt, `the part landed with lead A in ${actual}, not ${leadA}`).toBe(0);
+    await page.getByRole('button', { name: 'Delete (Del)' }).click();
+    target += column(leadA) - column(actual);
+  }
 }
 
 test('open the lab, build a divider with the mouse, read it, save it, reload it, and find it as it was', async ({
@@ -45,11 +62,12 @@ test('open the lab, build a divider with the mouse, read it, save it, reload it,
   await expect(page.getByRole('button', { name: 'Resistor', exact: true })).toBeVisible();
   await shot(page, '01-open');
 
-  // 2. Drag a resistor onto the breadboard. The bench opens fitted to the board, so a hole is a few pixels wide.
-  await dropOnHole(page, 'Resistor', 'e3');
+  // 2. Drag a resistor onto the breadboard. The view is zoomed in a little so that a hole is several pixels wide.
+  for (let i = 0; i < 3; i += 1) await page.getByRole('button', { name: 'Zoom in (+)' }).click();
+  await dropOnHole(page, 'Resistor', 'e3', 'e1');
   await expect(page.getByRole('heading', { level: 2, name: 'Resistor' })).toBeVisible();
   await expect(page.getByText(/In the breadboard: A e1, B e5/)).toBeVisible();
-  await dropOnHole(page, 'Resistor', 'd7');
+  await dropOnHole(page, 'Resistor', 'd7', 'd5');
   await expect(page.getByText(/In the breadboard: A d5, B d9/)).toBeVisible();
   const resistance = page.getByLabel(/^Resistance/);
   await resistance.fill('2k');
