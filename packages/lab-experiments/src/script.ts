@@ -46,7 +46,7 @@ export function applyStep(
   step: SolutionStep,
 ): BenchDocument {
   const next = applyRaw(experiment, doc, step);
-  if (!next.parts.some((p) => p.type === 'ic-dip14')) return next;
+  if (!next.parts.some((p) => p.type === 'ic-dip14' || p.type === 'ic-dip16')) return next;
   let settled = next;
   for (let i = 0; i < 4; i += 1) {
     const written = withLogic(settled, simulate(settled).logic);

@@ -20,6 +20,9 @@ import { universalGates } from './experiments/universal-gates.ts';
 import { fullAdder } from './experiments/full-adder.ts';
 import { multiplexer } from './experiments/multiplexer.ts';
 import { decoder } from './experiments/decoder.ts';
+import { sevenSegment } from './experiments/seven-segment.ts';
+import { flipFlop } from './experiments/flip-flop.ts';
+import { shiftRegister } from './experiments/shift-register.ts';
 import { opampDifferentiator } from './experiments/opamp-differentiator.ts';
 import { binaryCounter } from './experiments/binary-counter.ts';
 import { colourCode } from './experiments/colour-code.ts';
@@ -80,6 +83,9 @@ export const EXPERIMENTS: readonly Experiment[] = [
   fullAdder,
   multiplexer,
   decoder,
+  sevenSegment,
+  flipFlop,
+  shiftRegister,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>

@@ -89,7 +89,7 @@ const isFormula = (kind: string, topology: boolean): boolean =>
 
 describe('every experiment', () => {
   it('is listed once, with a name that is a slug and ids that are its own', () => {
-    assert.equal(EXPERIMENTS.length, 34);
+    assert.equal(EXPERIMENTS.length, 42);
     assert.equal(new Set(EXPERIMENTS.map((e) => e.slug)).size, EXPERIMENTS.length);
     for (const e of EXPERIMENTS) {
       assert.match(e.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, e.slug);
