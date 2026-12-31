@@ -62,6 +62,12 @@ beforeEach(() => {
   state().markStarted();
   state().setView({ x: 0, y: 0, zoom: 1 });
   state().clearLog();
+  // The aids are switches on the bench, and a test must not inherit the last one's.
+  useBenchStore.setState({
+    ui: { ...state().ui, snap: true, grid: true, pinLabels: false },
+    helpOpen: false,
+    notice: null,
+  });
 });
 afterEach(() => {
   vi.restoreAllMocks();

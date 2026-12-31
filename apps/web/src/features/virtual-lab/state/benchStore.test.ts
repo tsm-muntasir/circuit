@@ -141,7 +141,9 @@ describe('the bench store: editing', () => {
     state().zoomBy(2);
     expect(state().ui.view.zoom).toBeCloseTo(2);
     state().fit();
-    expect(state().ui.view.zoom).toBeLessThan(2);
+    // A new bench is the board and the least view, 360 by 240 mm, in a canvas of 1000 by 600 pixels with a margin of
+    // 24 on each side: the smaller of (1000 - 48) / 360 and (600 - 48) / 240, which is 2.3.
+    expect(state().ui.view.zoom).toBeCloseTo(2.3, 6);
   });
 });
 
