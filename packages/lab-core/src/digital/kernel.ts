@@ -43,6 +43,11 @@ export interface Violation {
   process: string;
   pin: string;
   detail: string;
+  /** How long the input was steady (set-up), changed after the edge (hold), or the pulse was, and the least that is allowed: in picoseconds. */
+  gap?: number;
+  limit?: number;
+  /** The name of the pin as the data sheet gives it. */
+  label?: string;
 }
 
 export interface Oscillation {

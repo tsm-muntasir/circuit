@@ -98,6 +98,9 @@ export function addCell(
               kind: 'hold',
               process: name,
               pin,
+              gap: since,
+              limit: hold,
+              label: spec.labels[pin] ?? pin,
               detail: `${spec.labels[pin] ?? pin} changed ${(since / NS).toFixed(1)} ns after the clock edge; hold time is ${check.hold} ns`,
             });
             instance.fields.splice(0, fields.length, ...violated(spec, fields));
@@ -122,6 +125,9 @@ export function addCell(
             kind: 'pulse',
             process: name,
             pin: clock.pin,
+            gap: ended,
+            limit: minimum,
+            label: spec.labels[clock.pin] ?? clock.pin,
             detail: `${spec.labels[clock.pin] ?? clock.pin} was ${e === 'rise' ? 'low' : 'high'} for ${(ended / NS).toFixed(1)} ns; the least is ${(minimum / NS).toFixed(0)} ns`,
           });
         }
@@ -144,6 +150,9 @@ export function addCell(
                 kind: 'setup',
                 process: name,
                 pin,
+                gap,
+                limit: setup,
+                label: spec.labels[pin] ?? pin,
                 detail: `${spec.labels[pin] ?? pin} changed ${(gap / NS).toFixed(1)} ns before the clock edge; set-up time is ${check.setup} ns`,
               });
               bad = true;

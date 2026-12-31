@@ -52,6 +52,12 @@ export async function playStep(
         await field.fill(String(step.value));
         await field.press('Enter');
         await expect(page.locator('.invalid-feedback')).toHaveCount(0);
+      } else if (step.key === 'timeDiv' && step.ref.startsWith('LA')) {
+        // The analyzer's time base is a number with its unit, as the generator's frequency is.
+        const field = page.getByRole('textbox', { name: /^Time per division/ });
+        await field.fill(String(step.value));
+        await field.press('Enter');
+        await expect(page.locator('.invalid-feedback')).toHaveCount(0);
       } else if (step.key === 'timeDiv') {
         // The time base is a list of the 1-2-5 steps, valued by the number of seconds.
         await page.getByLabel('Time per division').selectOption(String(step.value));
@@ -66,10 +72,18 @@ export async function playStep(
         else await channel.getByLabel('Coupling').selectOption(String(step.value));
       } else if (typeof step.value === 'boolean') {
         // A setting that is on or off is a box to tick: the switch of a part is Closed.
-        await page.getByLabel(step.key === 'closed' ? /^Closed$/ : step.key).setChecked(step.value);
+        await page
+          .getByLabel(
+            step.key === 'closed' ? /^Closed$/ : step.key === 'level' ? /^Output high/ : step.key,
+          )
+          .setChecked(step.value);
         // A flip-flop or a counter sees an edge only in a bench that was solved. The next step is taken when this one has been.
         await page.waitForTimeout(150);
-        await pick(page, 'DMM1');
+        // Any instrument of the experiment that shows a reading: the multimeter, or else the logic analyzer.
+        const reader = experiment.start.find(
+          (x) => x.do === 'instrument' && (x.type === 'dmm' || x.type === 'la'),
+        );
+        await pick(page, reader?.do === 'instrument' ? reader.ref : 'DMM1');
         await expect(page.locator('.vlab-readout[aria-busy="false"]').first()).toBeVisible();
       } else {
         const label =

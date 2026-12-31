@@ -1646,6 +1646,39 @@ export const en = {
     '{ref} is dissipating {power}, which takes its junction to {temperature} in free air.',
   'vlab.finding.regulatorHot.fix':
     'A regulator that is this hot is near its thermal limit. Lower the input voltage, or reduce the load current.',
+
+  // Virtual Lab: Phase 8 timing diagram
+  'vlab.page.timing': 'Timing diagram',
+  'vlab.timing.duration': 'Time shown',
+  'vlab.timing.auto': 'Automatic',
+  'vlab.timing.ideal': 'Ideal parts (no delays)',
+  'vlab.timing.constants': 'Show levels that never change',
+  'vlab.timing.cursorA': 'Cursor A (ns)',
+  'vlab.timing.cursorB': 'Cursor B (ns)',
+  'vlab.timing.computing': 'Running the logic in time…',
+  'vlab.timing.noLogic': 'There is no logic IC on the bench to show in time.',
+  'vlab.timing.truncated':
+    'The run was cut short: a clock is too fast for the time shown. Shorten the time shown.',
+  'vlab.timing.oscillation':
+    'At {time} the logic does not settle, a loop with no delay in it: {nets} were made unknown.',
+  'vlab.timing.window': 'Showing {duration}. Clocks running: {clocks}.',
+  'vlab.timing.signals': 'Signals',
+  'vlab.timing.pick': 'Choose the signals to draw.',
+  'vlab.timing.cursorHint':
+    'Click a trace to place cursor A and then cursor B, or type their times.',
+  'vlab.timing.between':
+    'Between the cursors: {dt}. A signal with that period has the frequency {frequency}.',
+  'vlab.timing.word': 'The outputs at cursor A read {word}.',
+  'vlab.timing.violations': 'Timing violations',
+  'vlab.timing.noViolations': 'No set-up, hold or pulse-width violation in this run.',
+  'vlab.timing.violation.setup':
+    'At {time}, {part}: {pin} changed {gap} before the clock edge, and the set-up time is {limit}.',
+  'vlab.timing.violation.hold':
+    'At {time}, {part}: {pin} changed {gap} after the clock edge, and the hold time is {limit}.',
+  'vlab.timing.violation.pulse':
+    'At {time}, {part}: {pin} was steady for {gap}, and the narrowest pulse is {limit}.',
+  'vlab.timing.states':
+    'What the parts remember at the end of the run, as the number saved with each part',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;
