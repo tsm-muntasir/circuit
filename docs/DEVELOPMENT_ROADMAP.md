@@ -51,7 +51,7 @@ readings.
 
 ## Phase 4. Virtual Lab quality (2 to 3 weeks)
 
-**Status.** The bench workspace work of the second Phase 3 (the 2D laboratory) took part of this: tablet and phone layouts, a keyboard shortcut list and a context menu. See [`PHASE3_VIRTUAL_LAB.md`](PHASE3_VIRTUAL_LAB.md). Not done: assertions at each layout, a screen-reader pass, the 3D decision, TD-12, TD-14, TD-17.
+**Status.** The bench workspace work of the second Phase 3 (the 2D laboratory) took part of this: tablet and phone layouts, a keyboard shortcut list and a context menu. See [`PHASE3_VIRTUAL_LAB.md`](PHASE3_VIRTUAL_LAB.md). The component library (Phase 4 of the second plan) added 72 library entries; see [`COMPONENT_LIBRARY.md`](COMPONENT_LIBRARY.md). Not done: assertions at each layout, a screen-reader pass, the 3D decision, TD-12, TD-14, TD-17.
 
 - Three layout classes (phone, tablet, desktop) with a Playwright check and axe at each, for the lab and the experiment pages
   (TD-11). A manual screen-reader pass on the Designer and the bench.

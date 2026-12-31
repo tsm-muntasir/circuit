@@ -37,7 +37,7 @@ test('the library is searched, filtered, starred and read, and a part from it go
   await expect(sheet.locator('[data-pin]')).toHaveCount(8);
   await expect(sheet.getByRole('table', { name: 'Pins' }).getByRole('row')).toHaveCount(9);
   await expect(sheet.getByText('Partly built')).toBeVisible();
-  await expect(sheet.getByText('Not modelled')).toBeVisible();
+  await expect(sheet.getByText('Not modelled', { exact: true })).toBeVisible();
   await page.screenshot({ path: `${DIR}/library-2-datasheet.png` });
 
   // The sheet has no accessibility violations.
