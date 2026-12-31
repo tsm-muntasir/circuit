@@ -37,6 +37,13 @@ import { PartArt } from './bench/art/PartArt';
  * a pointer at client (x, y) is at table point (x, y) millimetres.
  */
 
+/**
+ * Most of the tests of this page take 5 to 20 seconds on a CI runner, because every query searches the whole page, library included, and the library
+ * has grown with each phase (the wire-request test went from 3 s to 19 s, with 20 s the limit). The limit is raised so that the
+ * size of the library does not decide whether a test passes. Scoping the queries to the panel they are about would make them fast.
+ */
+vi.setConfig({ testTimeout: 60_000 });
+
 const state = () => useBenchStore.getState();
 const doc = (): BenchDocument => state().history.present;
 
