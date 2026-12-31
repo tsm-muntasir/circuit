@@ -54,6 +54,7 @@ export function ExperimentPanel() {
   const progress = useExperimentStore((s) => s.progress);
   const edit = useBenchStore((s) => s.edit);
   const doc = useBenchStore((s) => s.history.present);
+  const solving = useBenchStore((s) => s.solving);
   const modeId = useId();
   if (experiment === null || progress === null) return null;
   const assessing = doc.settings.mode === 'assessment';
@@ -144,7 +145,8 @@ export function ExperimentPanel() {
               <button
                 type="button"
                 className="btn btn-sm btn-outline-primary"
-                disabled={!item.read.ok || submission !== undefined}
+                // A reading is taken from the bench as it is solved: while a new solution is awaited, what is shown is of the circuit before it.
+                disabled={!item.read.ok || submission !== undefined || solving}
                 // The name of the button starts with the words on it, so that a person who speaks the name can find it.
                 aria-label={t(
                   item.record === undefined ? 'vlab.exp.recordLabel' : 'vlab.exp.recordAgainLabel',

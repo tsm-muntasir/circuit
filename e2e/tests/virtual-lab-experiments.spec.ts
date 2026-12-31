@@ -19,7 +19,7 @@ test('the list of experiments passes axe in both themes, and each one is a link'
     await page.goto('/virtual-lab/experiments');
     await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
     for (const e of EXPERIMENTS)
-      await expect(page.getByRole('link', { name: e.title })).toBeVisible();
+      await expect(page.getByRole('link', { name: e.title, exact: true })).toBeVisible();
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
@@ -75,7 +75,7 @@ for (const experiment of EXPERIMENTS) {
     // The observation table is filled in, and no reading is marked as outside its tolerance.
     await page.getByRole('tab', { name: 'Observations' }).click();
     for (const spec of experiment.tables) {
-      const table = page.getByRole('table', { name: spec.title });
+      const table = page.getByRole('table', { name: spec.title, exact: true });
       await expect(table).toBeVisible();
       for (const row of spec.rows)
         await expect(table.getByRole('rowheader', { name: row.label, exact: true })).toBeVisible();
