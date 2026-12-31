@@ -108,6 +108,52 @@ export function ExperimentPage() {
         ))}
       </ul>
 
+      {experiment.expectedObservations !== undefined && (
+        <>
+          <h2 className="h5">{t('vlab.exp.observations')}</h2>
+          <ul>
+            {experiment.expectedObservations.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {experiment.equations !== undefined && (
+        <>
+          <h2 className="h5">{t('vlab.exp.equations')}</h2>
+          <dl>
+            {experiment.equations.map((eq) => (
+              <div key={eq.label}>
+                <dt className="small fw-normal text-secondary">{eq.label}</dt>
+                <dd>
+                  <MathBlock latex={eq.latex} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+
+      {experiment.analysis !== undefined && (
+        <>
+          <h2 className="h5">{t('vlab.exp.analysis')}</h2>
+          {experiment.analysis.map((block, i) =>
+            block.kind === 'p' ? (
+              <p key={i}>{block.text}</p>
+            ) : block.kind === 'math' ? (
+              <MathBlock key={i} latex={block.latex} />
+            ) : (
+              <ul key={i}>
+                {block.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            ),
+          )}
+        </>
+      )}
+
       <h2 className="h5">{t('vlab.exp.questions')}</h2>
       <ol>
         {experiment.questions.map((q) => (

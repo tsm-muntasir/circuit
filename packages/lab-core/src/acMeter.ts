@@ -62,7 +62,8 @@ function transientRms(
   const outcome = solveWindow(circuit, plan.stopTime, plan.step);
   if (!outcome.ok) return { error: outcome.diagnostics.map((d) => d.message).join(' ') };
   const raw = read(outcome.result);
-  if (raw === undefined) return { value: 0, mean: 0, verified: outcome.result.verification.verified };
+  if (raw === undefined)
+    return { value: 0, mean: 0, verified: outcome.result.verification.verified };
   const { time, values: series } = withJumps(outcome.result.time, raw, outcome.jumps);
   const from = plan.settle;
   const to = plan.settle + plan.window;
@@ -113,8 +114,7 @@ export function acReadings(doc: BenchDocument, settled: Settled): Map<string, Ac
   );
   const meters = doc.instruments.filter(
     (i) =>
-      i.type === 'dmm' &&
-      (isAcMode(dmmPanel(i).mode) || (varies && isDcMode(dmmPanel(i).mode))),
+      i.type === 'dmm' && (isAcMode(dmmPanel(i).mode) || (varies && isDcMode(dmmPanel(i).mode))),
   );
   if (meters.length === 0) return out;
   const bench = dynamicBench(doc, settled);

@@ -6,7 +6,7 @@ import {
   startBench,
 } from '@eee/lab-experiments';
 import type { Experiment } from '@eee/lab-experiments';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../../app/App';
@@ -376,12 +376,18 @@ describe('assessment', () => {
   });
 });
 
+/** The polylines of the symbols of the parts: those that are not the wires. */
+const symbolLines = (container: HTMLElement): number =>
+  [...container.querySelectorAll('polyline')].filter(
+    (p) => !p.parentElement?.hasAttribute('data-wires'),
+  ).length;
+
 describe('the diagrams', () => {
   it('draw every part and every wire of every experiment, and name the circuit', () => {
     for (const e of EXPERIMENTS) {
       const { container, unmount } = render(<DiagramSvg doc={e.diagram} title={e.title} />);
       expect(container.querySelector('svg')?.getAttribute('aria-label')).toBe(e.title);
-      expect(container.querySelectorAll('polyline')).toHaveLength(
+      expect(container.querySelectorAll('[data-wires] > polyline')).toHaveLength(
         Object.keys(e.diagram.wires).length,
       );
       const text = container.textContent ?? '';
@@ -389,6 +395,25 @@ describe('the diagrams', () => {
         if (c.type !== 'ground') expect(text, `${e.slug}: ${c.ref}`).toContain(c.ref);
       unmount();
     }
+  });
+
+  it('draw a capacitor, an inductor, an AC source and a pair of coupled windings, with their values', () => {
+    const rc = findExperiment('rc-circuit')!;
+    const rl = findExperiment('rl-circuit')!;
+    const rectifier = findExperiment('half-wave-rectifier')!;
+    const first = render(<DiagramSvg doc={rc.diagram} title="rc" />);
+    expect(first.container.textContent).toContain('100 nF');
+    expect(first.container.textContent).toContain('V1');
+    // The two plates of the capacitor and the sine inside the source: lines and a polyline that the wires do not account for.
+    expect(symbolLines(first.container)).toBeGreaterThan(0);
+    first.unmount();
+    const second = render(<DiagramSvg doc={rl.diagram} title="rl" />);
+    expect(second.container.textContent).toContain('100 mH');
+    second.unmount();
+    const third = render(<DiagramSvg doc={rectifier.diagram} title="hw" />);
+    expect(third.container.textContent).toContain('K1');
+    // Two coils, four leads: more than the wires alone.
+    expect(symbolLines(third.container)).toBeGreaterThanOrEqual(6);
   });
 
   it('give the values of the parts in the units a person reads', () => {
@@ -417,4 +442,39 @@ describe('the progress of the experiment', () => {
     });
     expect(useExperimentStore.getState().experiment).toBeNull();
   });
+});
+
+describe('the waveforms of the bench', () => {
+  it('say what is missing when nothing on the bench varies', async () => {
+    show('/virtual-lab');
+    fireEvent.click(screen.getByRole('tab', { name: 'Waveforms' }));
+    expect(
+      await screen.findByText(/Wire a part between two points to see the voltage across it/),
+    ).toBeInTheDocument();
+  });
+
+  it('draw the generator and the capacitor of a finished RC circuit, and measure them from the samples', async () => {
+    const rc = findExperiment('rc-circuit')!;
+    act(() => state().load(applySteps(rc, startBench(rc, 't', NOW), rc.solution), null));
+    show('/virtual-lab');
+    fireEvent.click(screen.getByRole('tab', { name: 'Waveforms' }));
+    const plot = await screen.findByRole(
+      'img',
+      { name: 'FG1: output voltage' },
+      { timeout: 20_000 },
+    );
+    expect(plot).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'C1: voltage across' })).toBeInTheDocument();
+    // The table is what is measured from the same samples: the frequency of the generator, 5 kHz.
+    const table = screen.getByRole('table', { name: /Measured from the samples/ });
+    expect(within(table).getByRole('columnheader', { name: 'Peak to peak' })).toBeInTheDocument();
+    expect(within(table).getAllByText(/5 kHz/).length).toBeGreaterThan(0);
+    // The phase of the capacitor's voltage against the generator's: about -72 degrees at 5 kHz.
+    fireEvent.change(screen.getByLabelText('First trace (the reference)'), {
+      target: { value: 'FG1:supply' },
+    });
+    fireEvent.change(screen.getByLabelText('Second trace'), { target: { value: 'C1:across' } });
+    await waitFor(() => expect(screen.getByText(/ahead of the first/)).toBeInTheDocument());
+    expect(screen.getByText(/ahead of the first/).textContent).toMatch(/-7[0-4]\.\d°/);
+  }, 60_000);
 });

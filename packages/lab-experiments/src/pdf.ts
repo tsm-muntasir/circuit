@@ -148,10 +148,18 @@ function layout(report: Report, labels: ReportLabels): Line[] {
     });
   }
 
+  if (report.expectedObservations.length > 0) {
+    heading(labels.expectedObservations);
+    for (const o of report.expectedObservations) paragraph(`- ${o}`);
+  }
   heading(labels.findings);
   if (report.findings.length === 0) paragraph(labels.noFindings);
   for (const f of report.findings) paragraph(`- ${f}`);
 
+  if (report.analysis.length > 0) {
+    heading(labels.analysis);
+    for (const a of report.analysis) paragraph(a);
+  }
   heading(labels.questions);
   for (const q of report.questions) {
     paragraph(q.text, 10.5, 6);

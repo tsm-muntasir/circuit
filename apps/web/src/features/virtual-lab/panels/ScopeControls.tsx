@@ -42,6 +42,11 @@ const PERSISTENCE_NAME = {
   long: 'vlab.scope.persistence.long',
 } as const satisfies Record<string, MessageKey>;
 
+const STARTUP_NAME = {
+  steady: 'vlab.scope.startup.steady',
+  'switch-on': 'vlab.scope.startup.switchOn',
+} as const satisfies Record<string, MessageKey>;
+
 const CAUSE_NAME = {
   timebase: 'vlab.scope.cause.timebase',
   frequency: 'vlab.scope.cause.frequency',
@@ -407,6 +412,13 @@ export function ScopeControls({ instrument }: { instrument: PlacedInstrument }) 
         value={panel.persistence}
         names={PERSISTENCE_NAME}
         onChange={(v) => set('persistence', v)}
+      />
+
+      <Choice
+        label={t('vlab.scope.startup')}
+        value={panel.startup}
+        names={STARTUP_NAME}
+        onChange={(v) => set('startup', v)}
       />
 
       <fieldset className="border rounded p-2 mb-2">

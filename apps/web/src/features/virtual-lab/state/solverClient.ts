@@ -16,13 +16,13 @@ export interface SolverWorkerLike {
   onerror: (() => void) | null;
 }
 
-export interface Solver {
+export interface Solver<T = BenchSolution> {
   /** Whether answers come later. Without a worker the answer is the return value, so a caller can use it at once. */
   readonly async: boolean;
   /** Where the answer that was given last was worked out. */
   readonly lastBy: 'worker' | 'page';
-  solveNow: (doc: BenchDocument) => BenchSolution;
-  request: (doc: BenchDocument) => Promise<BenchSolution>;
+  solveNow: (doc: BenchDocument) => T;
+  request: (doc: BenchDocument) => Promise<T>;
   dispose: () => void;
 }
 
@@ -32,10 +32,10 @@ export class Cancelled extends Error {
   }
 }
 
-export interface SolverOptions {
+export interface SolverOptions<T = BenchSolution> {
   /** Makes a worker, or returns undefined where there are none (tests, old browsers). */
   make?: () => SolverWorkerLike | undefined;
-  solve?: (doc: BenchDocument) => BenchSolution;
+  solve?: (doc: BenchDocument) => T;
   stuckMs?: number;
   timeoutMs?: number;
   now?: () => number;
@@ -51,9 +51,9 @@ const defaultMake = (): SolverWorkerLike | undefined =>
         type: 'module',
       }) as unknown as SolverWorkerLike);
 
-export function createSolver(options: SolverOptions = {}): Solver {
+export function createSolver<T = BenchSolution>(options: SolverOptions<T> = {}): Solver<T> {
   const make = options.make ?? defaultMake;
-  const solve = options.solve ?? simulate;
+  const solve = options.solve ?? (simulate as unknown as (doc: BenchDocument) => T);
   const stuckMs = options.stuckMs ?? SOLVER_STUCK_MS;
   const timeoutMs = options.timeoutMs ?? SOLVER_TIMEOUT_MS;
   const now = options.now ?? (() => Date.now());
@@ -67,7 +67,7 @@ export function createSolver(options: SolverOptions = {}): Solver {
     {
       doc: BenchDocument;
       since: number;
-      resolve: (s: BenchSolution) => void;
+      resolve: (s: T) => void;
       reject: (e: Error) => void;
       timer: ReturnType<typeof setTimeout>;
     }
@@ -113,7 +113,7 @@ export function createSolver(options: SolverOptions = {}): Solver {
       pending.delete(event.data.id);
       if (event.data.ok) {
         lastBy = 'worker';
-        entry.resolve(event.data.solution);
+        entry.resolve(event.data.solution as T);
       } else {
         lastBy = 'page';
         try {
@@ -159,7 +159,7 @@ export function createSolver(options: SolverOptions = {}): Solver {
         worker = start();
         if (worker === undefined) return Promise.resolve().then(() => solve(doc));
       }
-      return new Promise<BenchSolution>((resolve, reject) => {
+      return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(fallBack, timeoutMs);
         pending.set(id, { doc, since: now(), resolve, reject, timer });
         worker!.postMessage({ id, doc });

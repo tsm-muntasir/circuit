@@ -382,7 +382,8 @@ export function scopePanel(instrument: PlacedInstrument): ScopePanel {
     persistence: ((p: string) => (p === 'short' || p === 'long' ? p : 'off'))(
       valueOf<string>(instrument, 'persistence', 'off'),
     ),
-    startup: valueOf<string>(instrument, 'startup', 'steady') === 'switch-on' ? 'switch-on' : 'steady',
+    startup:
+      valueOf<string>(instrument, 'startup', 'steady') === 'switch-on' ? 'switch-on' : 'steady',
     cursors: valueOf(instrument, 'cursors', false),
     cursorSource: source('cursorSource'),
     cursorA: valueOf(instrument, 'cursorA', 3),

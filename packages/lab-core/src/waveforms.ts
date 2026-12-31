@@ -87,11 +87,7 @@ const THROUGH = new Set([
   'zener',
 ]);
 
-function partProbes(
-  doc: BenchDocument,
-  part: PlacedPart,
-  netOf: (v: string) => string | undefined,
-): ProbeSource[] {
+function partProbes(part: PlacedPart, netOf: (v: string) => string | undefined): ProbeSource[] {
   const def = objectDef(part.type);
   if (def === undefined) return [];
   const net = (terminal: string): string | undefined => netOf(terminalVertex(part.id, terminal));
@@ -139,7 +135,6 @@ function partProbes(
         });
     }
   }
-  void doc;
   return out;
 }
 
@@ -192,13 +187,20 @@ function probeSources(doc: BenchDocument): ProbeSource[] {
         });
     }
   }
-  for (const part of doc.parts) out.push(...partProbes(doc, part, netOf));
+  for (const part of doc.parts) out.push(...partProbes(part, netOf));
   return out;
 }
 
 /** The probes of a bench, for the list the application offers. */
 export function waveformProbes(doc: BenchDocument): Probe[] {
-  return probeSources(doc).map(({ nets: _n, element: _e, sign: _s, ...probe }) => probe);
+  return probeSources(doc).map((p) => ({
+    id: p.id,
+    ref: p.ref,
+    quantity: p.quantity,
+    kind: p.kind,
+    unit: p.unit,
+    partType: p.partType,
+  }));
 }
 
 export interface TraceMetrics {

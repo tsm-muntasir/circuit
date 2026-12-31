@@ -30,6 +30,8 @@ const LABELS: ReportLabels = {
   noAnswer: 'No answer.',
   conclusion: 'Conclusion',
   noConclusion: 'No conclusion.',
+  expectedObservations: 'What to expect',
+  analysis: 'Analysis',
 };
 
 describe('the report', () => {

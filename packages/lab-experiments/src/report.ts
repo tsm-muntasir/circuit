@@ -35,6 +35,9 @@ export interface Report {
   tables: BuiltTable[];
   /** What was wrong with the circuit, in words. */
   findings: string[];
+  /** What a correct circuit shows, and the analysis of the readings, as the experiment gives them: empty for those that have none. */
+  expectedObservations: string[];
+  analysis: string[];
   questions: { text: string; answer: string }[];
   conclusion: string;
 }
@@ -67,6 +70,8 @@ export function buildReport(
     })),
     tables: experiment.tables.map((spec) => buildTable(experiment, spec, doc)),
     findings: [...(details.findings ?? [])],
+    expectedObservations: [...(experiment.expectedObservations ?? [])],
+    analysis: (experiment.analysis ?? []).flatMap((b) => (b.kind === 'p' ? [b.text] : [])),
     questions: experiment.questions.map((q) => ({
       text: q.text,
       answer: doc.experiment?.answers[q.id] ?? '',
@@ -95,6 +100,8 @@ export interface ReportLabels {
   observations: string;
   findings: string;
   noFindings: string;
+  expectedObservations: string;
+  analysis: string;
   questions: string;
   noAnswer: string;
   conclusion: string;
@@ -164,11 +171,13 @@ ${report.diagramSvg === undefined ? '' : `<h2>${e(labels.circuit)}</h2>${report.
     )
     .join('')}</tbody></table>
 <h2>${e(labels.observations)}</h2>${report.tables.map(table).join('')}
+${report.expectedObservations.length === 0 ? '' : `<h2>${e(labels.expectedObservations)}</h2><ul>${report.expectedObservations.map((o) => `<li>${e(o)}</li>`).join('')}</ul>`}
 <h2>${e(labels.findings)}</h2>${
     report.findings.length === 0
       ? `<p>${e(labels.noFindings)}</p>`
       : `<ul>${report.findings.map((f) => `<li>${e(f)}</li>`).join('')}</ul>`
   }
+${report.analysis.length === 0 ? '' : `<h2>${e(labels.analysis)}</h2>${report.analysis.map(paragraphs).join('')}`}
 <h2>${e(labels.questions)}</h2>${report.questions
     .map(
       (q) =>

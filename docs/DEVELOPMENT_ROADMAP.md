@@ -51,7 +51,7 @@ readings.
 
 ## Phase 4. Virtual Lab quality (2 to 3 weeks)
 
-**Status.** The bench workspace work of the second Phase 3 (the 2D laboratory) took part of this: tablet and phone layouts, a keyboard shortcut list and a context menu. See [`PHASE3_VIRTUAL_LAB.md`](PHASE3_VIRTUAL_LAB.md). The component library (Phase 4 of the second plan) added 72 library entries; see [`COMPONENT_LIBRARY.md`](COMPONENT_LIBRARY.md). Not done: assertions at each layout, a screen-reader pass, the 3D decision, TD-12, TD-14, TD-17. The instruments (second plan, Phase 5) added an analog voltmeter and ammeter, an LCR meter and a logic analyzer, scope persistence and a peak measurement, and a selectable generator output impedance; see [`INSTRUMENTS.md`](INSTRUMENTS.md).
+**Status.** The bench workspace work of the second Phase 3 (the 2D laboratory) took part of this: tablet and phone layouts, a keyboard shortcut list and a context menu. See [`PHASE3_VIRTUAL_LAB.md`](PHASE3_VIRTUAL_LAB.md). The component library (Phase 4 of the second plan) added 72 library entries; see [`COMPONENT_LIBRARY.md`](COMPONENT_LIBRARY.md). Not done: assertions at each layout, a screen-reader pass, the 3D decision, TD-12, TD-14, TD-17. The AC laboratory (second plan, Phase 6) added a mains supply, a centre-tap transformer, a waveform study and eight experiments (24 in all); see [`AC_LAB.md`](AC_LAB.md). The instruments (second plan, Phase 5) added an analog voltmeter and ammeter, an LCR meter and a logic analyzer, scope persistence and a peak measurement, and a selectable generator output impedance; see [`INSTRUMENTS.md`](INSTRUMENTS.md).
 
 - Three layout classes (phone, tablet, desktop) with a Playwright check and axe at each, for the lab and the experiment pages
   (TD-11). A manual screen-reader pass on the Designer and the bench.
@@ -106,5 +106,5 @@ Excluded until you say so. When asked: choose a host that runs containers and Po
 | D3  | Instructor model: who creates classes, whether students can join by code | Phase 6   |
 | D4  | A Control Systems module (root locus, step response), or lessons only    | Phase 8   |
 | D5  | Which languages, and who translates and reviews                          | Phase 8   |
-| D6  | Which experiments the teachers want (the 16 now are the author's choice) | Phase 5   |
+| D6  | Which experiments the teachers want (the 24 now are the author's choice) | Phase 5   |
 | D7  | Hosting target                                                           | Phase 9   |

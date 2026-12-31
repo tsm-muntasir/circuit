@@ -1547,6 +1547,67 @@ export const en = {
   'vlab.mains.off': 'Off. Set to {volts} RMS at {frequency}.',
   'vlab.mains.note':
     'An isolated supply with live and neutral sockets, joined to nothing else. Use it through a transformer.',
+
+  // Virtual Lab: Phase 6 waveform study
+  'vlab.page.waveforms': 'Waveforms',
+  'vlab.waves.across': '{ref}: voltage across',
+  'vlab.waves.through': '{ref}: current through',
+  'vlab.waves.primary': '{ref}: primary voltage',
+  'vlab.waves.secondary': '{ref}: secondary voltage',
+  'vlab.waves.half1': '{ref}: voltage, S1 to centre tap',
+  'vlab.waves.half2': '{ref}: voltage, S2 to centre tap',
+  'vlab.waves.input': '{ref}: AC input voltage',
+  'vlab.waves.output': '{ref}: DC output voltage',
+  'vlab.waves.supply': '{ref}: output voltage',
+  'vlab.waves.supplyCurrent': '{ref}: current delivered',
+  'vlab.waves.computing': 'Working out the waveforms…',
+  'vlab.waves.noSource':
+    'No source on the bench varies with time. Switch on a mains supply or a function generator, and wire the circuit to it.',
+  'vlab.waves.noProbes':
+    'Wire a part between two points to see the voltage across it and the current through it.',
+  'vlab.waves.refused':
+    'The circuit has a source that is too fast against the slowest one to draw in one record.',
+  'vlab.waves.failed': 'The waveforms could not be worked out for this circuit.',
+  'vlab.waves.window':
+    '{periods} periods of the slowest source, {frequency}. Started from its steady state.',
+  'vlab.waves.probes': 'Traces',
+  'vlab.waves.pick': 'Choose one or more traces to draw.',
+  'vlab.waves.metrics': 'Measured from the samples of each trace, over whole periods',
+  'vlab.waves.trace': 'Trace',
+  'vlab.waves.max': 'Maximum',
+  'vlab.waves.min': 'Minimum',
+  'vlab.waves.pp': 'Peak to peak',
+  'vlab.waves.mean': 'Mean (DC)',
+  'vlab.waves.rms': 'RMS',
+  'vlab.waves.acRms': 'RMS of the AC part',
+  'vlab.waves.ripple': 'Ripple factor',
+  'vlab.waves.frequency': 'Frequency',
+  'vlab.waves.piv': 'Peak inverse voltage',
+  'vlab.waves.choose': 'Choose…',
+  'vlab.waves.phaseTitle': 'Phase between two traces',
+  'vlab.waves.phaseFirst': 'First trace (the reference)',
+  'vlab.waves.phaseSecond': 'Second trace',
+  'vlab.waves.phaseHint': 'Choose two traces to see how far the second is ahead of the first.',
+  'vlab.waves.phaseResult':
+    'The second is {phase} ahead of the first, at {gain} times its amplitude.',
+  'vlab.waves.powerTitle': 'Power',
+  'vlab.waves.powerVoltage': 'Voltage trace',
+  'vlab.waves.powerCurrent': 'Current trace',
+  'vlab.waves.powerHint': 'Choose a voltage and a current to see the power.',
+  'vlab.waves.powerResult':
+    'Real {real}, reactive {reactive}, apparent {apparent}, power factor {factor}.',
+
+  // Virtual Lab: Phase 6 experiment page and report
+  'vlab.report.expectedObservations': 'What to expect',
+  'vlab.report.analysis': 'Analysis of the results',
+  'vlab.exp.observations': 'What you should see',
+  'vlab.exp.equations': 'Equations',
+  'vlab.exp.analysis': 'Analysis of the results',
+
+  // Virtual Lab: Phase 6 scope start-up
+  'vlab.scope.startup': 'Circuit at the start',
+  'vlab.scope.startup.steady': 'Settled (steady state)',
+  'vlab.scope.startup.switchOn': 'Just switched on',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

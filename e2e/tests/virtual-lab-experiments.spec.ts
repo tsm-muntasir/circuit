@@ -8,7 +8,8 @@ import { playStep } from './support/experimentDriver';
  * every step ticked, every reading recorded and inside its tolerance, the table full, and the report made.
  */
 
-test.setTimeout(120_000);
+// The rectifier experiments solve a circuit in time for each reading, which the page does in a worker: a few seconds each, on a slow runner.
+test.setTimeout(300_000);
 
 test('the list of experiments passes axe in both themes, and each one is a link', async ({
   page,
@@ -28,8 +29,16 @@ test('the list of experiments passes axe in both themes, and each one is a link'
   }
 });
 
-// The first experiment, and the three with the diode, the Zener diode and the transistor, which have their own symbols.
-for (const slug of ['series-kvl', 'diode-drop', 'zener-regulator', 'transistor-bias']) {
+// The first experiment, the three with the diode, the Zener diode and the transistor, which have their own symbols, and the AC ones with the capacitor, the coupled windings and the AC source.
+for (const slug of [
+  'series-kvl',
+  'diode-drop',
+  'zener-regulator',
+  'transistor-bias',
+  'rc-circuit',
+  'half-wave-rectifier',
+  'capacitor-filter',
+]) {
   test(`the page of the experiment ${slug} passes axe in both themes`, async ({ page }) => {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });

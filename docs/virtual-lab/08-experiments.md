@@ -57,11 +57,13 @@ Numbers, `+ - * / ^`, brackets, a minus sign, and calls. It has a hand-written p
 | `r('R1')`: the resistance of a resistor         | `e('v1')`: the expected value of a task                   |
 | `abs`, `sqrt`, `min`, `max`                     | `part('R1','resistance')`: a value of a part on the bench |
 
-A formula cell stays empty until what it needs has been recorded.
+A formula cell stays empty until what it needs has been recorded. Table formulas also have `ln` and `hypot`.
+
+An experiment with `reference: 'topology'` (the AC experiments) has no DC solution: its diagram only gives the connections the bench is compared with, and every `expected` is an expression in the functions of `acFns.ts` (`rclow`, `rchigh`, `rlhigh`, `rllow`, `rlcc`, `rlcr`, `rlc`, `rect`, `cap`, `rcf`, `sawrc`, `xfmr`, `wave`, `xc`, `xl`, `par`, `hypot`, `atand`, `sin`, `cos`, `exp`, `ln`), which call `lab-core/ac` and nothing of the engine. Terminals are given other names on the bench by the `names` of the experiment (`K1.A1` is `T1.P1`). The tasks of such an experiment read a waveform on the scope (`waveform`: `max`, `min`, `mean`, `rms`, `vpp`, `frequency`, `period`, `duty`), the gain or phase between the channels (`transfer`), or AC volts (`acVoltage`). An experiment may also give `expectedObservations`, `equations` and `analysis`, which the experiment page and the report show.
 
 ## The scripted solution
 
-`part`, `seat`, `instrument`, `set`, `lead`, `unlead`, `record`, `setting`. The contract test applies it to the start and requires: every step done, every task recorded and inside its tolerance, no finding against the circuit, the result verified by the engine, no warning in the Connections tab, and the tables full. The browser test plays the same steps through the controls of the page.
+`part`, `seat`, `instrument` (power supply, multimeter, generator, scope, mains), `set`, `lead`, `unlead`, `record`, `setting`. A lead may name the terminal of a part that is not in the breadboard (`T1.S1`). The contract test applies it to the start and requires: every step done, every task recorded and inside its tolerance, no finding against the circuit, the result verified by the engine, no warning in the Connections tab, and the tables full. The browser test plays the same steps through the controls of the page.
 
 ## What the page says about a circuit
 

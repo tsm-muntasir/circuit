@@ -312,6 +312,17 @@ pulse into an RC against the piecewise exponential of each half period; the half
 (peak `V_p - V_d` with `V_d` by bisection, nothing on the negative half); and the filtered rectifier's ripple against `V_p / (f R C)`
 (within 0.7 to 1.1 of it, because the diode conducts for part of the period).
 
+### 7.6 Switching circuits and the steady-state start (Phase 6)
+
+A rectifier on a transformer is a circuit that switches. Four changes in `transient.ts` and `lab-core/dynamic.ts` made the time solve hold it (docs/AC_LAB.md section 3):
+
+- The Newton tolerances of a time step are 1e-9 relative and 1 microvolt, and a solve that does not converge is retried with larger leaks to ground (1e-12, 1e-10, 1e-9 siemens).
+- A step that does not converge is split into 16 backward-Euler steps, to a depth of two, before it is given up.
+- The check for an initial condition that the circuit cannot have allows for the rise of an inductor's current from rest.
+- `coupled_inductors` takes `initialCurrent1` and `initialCurrent2` (the second winding's current is exposed as `id:2`), so that a state can be carried from one run to the next.
+
+Above the engine, `warmStart` runs a circuit with a source that varies and a part with memory for 12 periods of its slowest source (100 steps each) and starts the window from that state, `initial: 'specified'`. It is on by default and off for a scope set to `Just switched on`.
+
 ## 8. Performance
 
 Measured in the development sandbox with `node scripts/bench.ts --check` (best of three, the result must be verified). The

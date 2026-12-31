@@ -119,6 +119,7 @@ export const PARAM_NAME: Record<string, MessageKey> = {
   load: 'vlab.param.load',
   outputImpedance: 'vlab.param.outputImpedance',
   persistence: 'vlab.scope.persistence',
+  startup: 'vlab.scope.startup',
   sensitivity: 'vlab.param.sensitivity',
   function: 'vlab.param.lcrFunction',
   circuit: 'vlab.param.circuit',

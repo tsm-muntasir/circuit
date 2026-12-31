@@ -79,6 +79,8 @@ export function ReportPanel() {
     observations: t('vlab.report.observations'),
     findings: t('vlab.report.findings'),
     noFindings: t('vlab.report.noFindings'),
+    expectedObservations: t('vlab.report.expectedObservations'),
+    analysis: t('vlab.report.analysis'),
     questions: t('vlab.report.questions'),
     noAnswer: t('vlab.report.noAnswer'),
     conclusion: t('vlab.report.conclusion'),
@@ -102,7 +104,7 @@ export function ReportPanel() {
             return fix === undefined ? main : `${main} ${t(fix)}`;
           }),
         ];
-    const made = buildReport(experiment, doc, {
+    const built = buildReport(experiment, doc, {
       student,
       date,
       findings,
@@ -110,6 +112,8 @@ export function ReportPanel() {
         <DiagramSvg doc={experiment.diagram} title={experiment.title} />,
       ),
     });
+    // What a right circuit shows is not given in the report of an assessment until it is handed in, as with the findings.
+    const made = hidden ? { ...built, expectedObservations: [] } : built;
     return { html: renderReportHtml(made, labels, translator.locale), report: made };
     // The labels change with the language, which `t` follows.
     // eslint-disable-next-line react-hooks/exhaustive-deps

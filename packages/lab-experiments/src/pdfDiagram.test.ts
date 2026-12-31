@@ -40,6 +40,8 @@ const LABELS: ReportLabels = {
   noAnswer: 'No answer.',
   conclusion: 'Conclusion',
   noConclusion: 'No conclusion.',
+  expectedObservations: 'What to expect',
+  analysis: 'Analysis',
 } as ReportLabels;
 
 describe('the drawing of a circuit in a PDF', () => {

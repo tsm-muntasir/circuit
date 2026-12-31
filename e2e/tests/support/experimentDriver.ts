@@ -41,6 +41,26 @@ export async function playStep(
         await expect(button).toHaveAttribute('aria-pressed', String(step.value === true));
       } else if (step.key === 'mode') {
         await page.getByLabel('Function').selectOption(String(step.value));
+      } else if (step.key === 'shape') {
+        // The generator's waveform: a select whose options are valued by the name of the shape.
+        await page.getByLabel('Waveform').selectOption(String(step.value));
+      } else if (step.key === 'frequency' || step.key === 'amplitude') {
+        // A box that takes a number with its unit: "Amplitude is for" beside it is a select, so the role says which.
+        const field = page.getByRole('textbox', {
+          name: step.key === 'frequency' ? /^Frequency/ : /^Amplitude/,
+        });
+        await field.fill(String(step.value));
+        await field.press('Enter');
+        await expect(page.locator('.invalid-feedback')).toHaveCount(0);
+      } else if (step.key === 'timeDiv') {
+        // The time base is a list of the 1-2-5 steps, valued by the number of seconds.
+        await page.getByLabel('Time per division').selectOption(String(step.value));
+      } else if (/^ch[12](Coupling|On)$/.test(step.key)) {
+        // Each channel of the scope is a group of its own.
+        const channel = page.getByRole('group', { name: new RegExp(`Channel ${step.key[2]}`) });
+        if (step.key.endsWith('On'))
+          await channel.getByLabel('On', { exact: true }).setChecked(step.value === true);
+        else await channel.getByLabel('Coupling').selectOption(String(step.value));
       } else if (typeof step.value === 'boolean') {
         // A setting that is on or off is a box to tick: the switch of a part is Closed.
         await page.getByLabel(step.key === 'closed' ? /^Closed$/ : step.key).setChecked(step.value);
@@ -86,7 +106,7 @@ export async function playStep(
         name: new RegExp(`^Record( again)?: ${escaped}$`),
       });
       // The bench is calculated in a worker, so the button is enabled when the answer has come.
-      await expect(button).toBeEnabled();
+      await expect(button).toBeEnabled({ timeout: 60_000 });
       await button.click();
       await expect(button).toHaveText('Record again');
       return;

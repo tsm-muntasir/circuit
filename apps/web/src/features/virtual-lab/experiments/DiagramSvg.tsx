@@ -19,6 +19,12 @@ function valueText(component: SchematicComponent): string {
   if (component.type === 'dc_voltage') return formatValue(Number(p['voltage']), 'V', { digits: 3 });
   if (component.type === 'zener')
     return formatValue(Number(p['breakdownVoltage']), 'V', { digits: 3 });
+  if (component.type === 'capacitor')
+    return formatValue(Number(p['capacitance']), 'F', { digits: 3 });
+  if (component.type === 'inductor')
+    return formatValue(Number(p['inductance']), 'H', { digits: 3 });
+  if (component.type === 'ac_voltage')
+    return formatValue(Number(p['amplitude']), 'V', { digits: 3 });
   return '';
 }
 
@@ -116,6 +122,80 @@ function OpAmp({ component, doc }: { component: SchematicComponent; doc: Schemat
   );
 }
 
+/** The humps of a coil along the x axis from `from` to `to`, bulging towards `side` (-1 up, 1 down): a polyline of short steps. */
+function coilPoints(from: number, to: number, humps: number, side: 1 | -1): string {
+  const width = (to - from) / humps;
+  const out: string[] = [];
+  for (let h = 0; h < humps; h += 1)
+    for (let k = 0; k <= 10; k += 1) {
+      const angle = (Math.PI * k) / 10;
+      const x = from + width * h + (width / 2) * (1 - Math.cos(angle));
+      out.push(`${x.toFixed(1)},${(side * 6 * Math.sin(angle)).toFixed(1)}`);
+    }
+  return out.join(' ');
+}
+
+/** Two windings on one core: a coil on each side of a pair of lines, and a dot at the first terminal of each. */
+function CoupledInductors({
+  component,
+  doc,
+}: {
+  component: SchematicComponent;
+  doc: SchematicDocument;
+}) {
+  const grid = doc.settings.gridSize;
+  const a1 = terminalPosition(component, 'A1', grid);
+  const b1 = terminalPosition(component, 'B1', grid);
+  const a2 = terminalPosition(component, 'A2', grid);
+  const b2 = terminalPosition(component, 'B2', grid);
+  if (a1 === undefined || b1 === undefined || a2 === undefined || b2 === undefined) return null;
+  const c = component.position;
+  // Drawn upright about the origin and turned with the part: the windings are vertical, the core between them.
+  const left = -18;
+  const right = 18;
+  const reach = 28;
+  const turn = `translate(${c.x} ${c.y}) rotate(${component.rotation})`;
+  const local = (p: Point): Point => {
+    const t = (-component.rotation * Math.PI) / 180;
+    const dx = p.x - c.x;
+    const dy = p.y - c.y;
+    return { x: dx * Math.cos(t) - dy * Math.sin(t), y: dx * Math.sin(t) + dy * Math.cos(t) };
+  };
+  const [la1, lb1, la2, lb2] = [a1, b1, a2, b2].map(local) as [Point, Point, Point, Point];
+  const lead = (p: Point, x: number, y: number): string => `${p.x},${p.y} ${x},${p.y} ${x},${y}`;
+  return (
+    <g stroke="currentColor" strokeWidth={2} fill="none" strokeLinejoin="round">
+      <g transform={turn}>
+        <polyline points={lead(la1, left, -reach)} />
+        <polyline points={lead(lb1, left, reach)} />
+        <polyline points={lead(la2, right, -reach)} />
+        <polyline points={lead(lb2, right, reach)} />
+        {/* A winding is a coil along the vertical, drawn by turning one that lies along x. */}
+        <g transform={`translate(${left} ${-reach}) rotate(90)`}>
+          <polyline points={coilPoints(0, reach * 2, 4, -1)} />
+        </g>
+        <g transform={`translate(${right} ${-reach}) rotate(90)`}>
+          <polyline points={coilPoints(0, reach * 2, 4, 1)} />
+        </g>
+        <line x1={-3} y1={-reach} x2={-3} y2={reach} />
+        <line x1={3} y1={-reach} x2={3} y2={reach} />
+        <circle cx={left - 9} cy={-reach + 6} r={2.5} fill="currentColor" stroke="none" />
+        <circle cx={right + 9} cy={-reach + 6} r={2.5} fill="currentColor" stroke="none" />
+      </g>
+      <text
+        x={c.x}
+        y={c.y + reach + 30}
+        fontSize={13}
+        textAnchor="middle"
+        fill="currentColor"
+        stroke="none"
+      >
+        {component.ref}
+      </text>
+    </g>
+  );
+}
+
 function Part({ component, doc }: { component: SchematicComponent; doc: SchematicDocument }) {
   const grid = doc.settings.gridSize;
   if (component.type === 'ground') {
@@ -132,10 +212,12 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
   if (component.type === 'bjt_npn' || component.type === 'bjt_pnp')
     return <Transistor component={component} doc={doc} />;
   if (component.type === 'opamp_ideal') return <OpAmp component={component} doc={doc} />;
+  if (component.type === 'coupled_inductors')
+    return <CoupledInductors component={component} doc={doc} />;
   const diode = DIODES.has(component.type);
   const names = diode
     ? (['A', 'K'] as const)
-    : component.type === 'dc_voltage'
+    : component.type === 'dc_voltage' || component.type === 'ac_voltage'
       ? (['P', 'N'] as const)
       : (['A', 'B'] as const);
   const a = terminalPosition(component, names[0], grid);
@@ -144,7 +226,8 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
   const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const u = unit(a, b);
   const angle = (Math.atan2(u.y, u.x) * 180) / Math.PI;
-  const half = diode ? 10 : component.type === 'dc_voltage' ? 16 : 18;
+  const source = component.type === 'dc_voltage' || component.type === 'ac_voltage';
+  const half = diode ? 10 : component.type === 'capacitor' ? 5 : source ? 16 : 18;
   // The label goes above a part that lies flat and beside one that stands, so it never sits on a wire.
   const standing = Math.abs(u.y) > 0.5;
   const label = standing ? { x: c.x + 26, y: c.y } : { x: c.x, y: c.y - 24 };
@@ -168,6 +251,31 @@ function Part({ component, doc }: { component: SchematicComponent; doc: Schemati
           <polygon points="-8,-9 -8,9 8,0" />
           <line x1={8} y1={-9} x2={8} y2={9} />
         </g>
+      )}
+      {component.type === 'capacitor' && (
+        // Two plates across the axis.
+        <g transform={`translate(${c.x} ${c.y}) rotate(${angle})`}>
+          <line x1={-5} y1={-12} x2={-5} y2={12} />
+          <line x1={5} y1={-12} x2={5} y2={12} />
+        </g>
+      )}
+      {component.type === 'inductor' && (
+        <g transform={`translate(${c.x} ${c.y}) rotate(${angle})`}>
+          <polyline points={coilPoints(-18, 18, 4, -1)} />
+        </g>
+      )}
+      {component.type === 'ac_voltage' && (
+        <>
+          <circle cx={c.x} cy={c.y} r={half} />
+          <g transform={`translate(${c.x} ${c.y}) rotate(${angle})`}>
+            <polyline
+              points={Array.from({ length: 17 }, (_, k) => {
+                const x = -10 + (20 * k) / 16;
+                return `${x.toFixed(1)},${(-6 * Math.sin((2 * Math.PI * k) / 16)).toFixed(1)}`;
+              }).join(' ')}
+            />
+          </g>
+        </>
       )}
       {component.type === 'dc_voltage' && (
         <>
@@ -242,7 +350,7 @@ export function DiagramSvg({ doc, title }: { doc: SchematicDocument; title: stri
       width="100%"
       style={{ maxWidth: `${Math.round(w * 1.1)}px`, color: 'currentColor' }}
     >
-      <g stroke="currentColor" strokeWidth={2} fill="none" strokeLinejoin="round">
+      <g data-wires="" stroke="currentColor" strokeWidth={2} fill="none" strokeLinejoin="round">
         {lines.map((line, i) => (
           <polyline key={i} points={line.map((p) => `${p.x},${p.y}`).join(' ')} />
         ))}
