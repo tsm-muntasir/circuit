@@ -6,6 +6,7 @@ import type {
   DmmDisplay,
   FgenDisplay,
   InstrumentDisplay,
+  MainsDisplay,
   PlacedInstrument,
   PsuDisplay,
   ScopeDisplay,
@@ -643,6 +644,37 @@ function LogicAnalyzer({ display }: { display?: AnalyzerDisplay | undefined }) {
   );
 }
 
+/** The mains supply: a switch lamp, the voltage and frequency printed on it, and the live and neutral sockets. */
+function MainsSupply({ display }: { display?: MainsDisplay | undefined }) {
+  const def = objectDef('mains')!;
+  const t = (n: string) => def.terminals.find((x) => x.name === n)!.at;
+  return (
+    <Frame w={def.size.w} h={def.size.h}>
+      <Segments
+        x={-80}
+        y={-40}
+        w={160}
+        h={26}
+        text={display === undefined ? '---' : `${display.volts} V ${display.frequency} Hz`}
+        dim={display?.output !== true}
+      />
+      <circle
+        cx={-80}
+        cy={0}
+        r={3}
+        fill={display?.output === true ? '#e04b3a' : '#4a2420'}
+        stroke="#000"
+        strokeWidth={0.3}
+      />
+      <text x={-72} y={2} fontSize={5} fill={MARK} fontFamily="sans-serif">
+        AC
+      </text>
+      <Jack name="L" x={t('L').x} y={t('L').y} colour="#8b5a2b" label="L" />
+      <Jack name="N" x={t('N').x} y={t('N').y} colour="#2b4f8b" label="N" />
+    </Frame>
+  );
+}
+
 function InstrumentArtBase({
   type,
   display,
@@ -672,6 +704,8 @@ function InstrumentArtBase({
       return <AnalogMeter kind={type} display={display?.kind === 'analog' ? display : undefined} />;
     case 'lcr':
       return <LcrMeter display={display?.kind === 'lcr' ? display : undefined} />;
+    case 'mains':
+      return <MainsSupply display={display?.kind === 'mains' ? display : undefined} />;
     case 'la':
       return <LogicAnalyzer display={display?.kind === 'analyzer' ? display : undefined} />;
     default:

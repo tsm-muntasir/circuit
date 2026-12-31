@@ -28,10 +28,13 @@ const reading = (s: ReturnType<Bench['run']>, id: string): number =>
   (s.displays[id] as DmmDisplay).value!;
 
 describe('the op-amp in time', () => {
+  // The input sits at 0.4 V, so that ten times it, 4 V, and the 0.7 V peak of the signal at 100 kHz are inside the rails of a 9 V supply.
+  // At 1 V the output would be held at its limit, and what this test measured before the scope began from the steady state was the
+  // output climbing to the limit from nothing at switch-on.
   it('the gain falls with frequency as the gain-bandwidth product says: 10 at low frequency, 7.07 at 100 kHz', () => {
     const b = new Bench();
     const supply = b.psu({ voltage: 9 });
-    const generator = b.fgen({ shape: 'sine', frequency: 1e5, amplitude: 0.1, offset: 1 });
+    const generator = b.fgen({ shape: 'sine', frequency: 1e5, amplitude: 0.1, offset: 0.4 });
     const scope = b.scope({ timeDiv: 2e-6, ch2On: true });
     b.part('ic-dip8', 'f1', { device: 'LM741' });
     b.part('resistor', 'b3', { resistance: 9000, tolerance: 0 });

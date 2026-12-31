@@ -2,10 +2,13 @@ import {
   ANALOG_MODEL,
   ANALYZER_MODEL,
   LCR_MODEL,
+  MAINS_MODEL,
   aamPanel,
   analyzerPanel,
   avmPanel,
   lcrPanel,
+  mainsPanel,
+  mainsPeak,
 } from '@eee/lab-core';
 import type { AnalogDisplay, AnalyzerDisplay, LcrDisplay, PlacedInstrument } from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
@@ -375,6 +378,57 @@ export function AnalyzerControls({ instrument }: { instrument: PlacedInstrument 
       <p className="small text-secondary mb-2">
         {t(timing ? 'vlab.la.noteTiming' : 'vlab.la.noteState')}
       </p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Mains supply
+
+export function MainsControls({ instrument }: { instrument: PlacedInstrument }) {
+  const t = useT();
+  const set = useSet(instrument);
+  const panel = mainsPanel(instrument);
+  return (
+    <div className="vlab-instrument mb-2">
+      <div className="mb-2">
+        <button
+          type="button"
+          className={`btn btn-sm ${panel.output ? 'btn-danger' : 'btn-outline-secondary'}`}
+          aria-pressed={panel.output}
+          onClick={() => set('output', !panel.output)}
+        >
+          {t(panel.output ? 'vlab.mains.outputOn' : 'vlab.mains.outputOff')}
+        </button>
+      </div>
+      <Select
+        label={t('vlab.param.voltage')}
+        value={String(panel.voltage)}
+        options={MAINS_MODEL.voltages.map((v) => ({
+          value: String(v),
+          label: formatValue(v, 'V', { digits: 3 }),
+        }))}
+        onChange={(v) => set('voltage', v)}
+      />
+      <Select
+        label={t('vlab.param.frequency')}
+        value={String(panel.frequency)}
+        options={MAINS_MODEL.frequencies.map((hz) => ({
+          value: String(hz),
+          label: formatValue(hz, 'Hz', { digits: 3 }),
+        }))}
+        onChange={(v) => set('frequency', v)}
+      />
+      <Readout
+        lines={[
+          t(panel.output ? 'vlab.mains.on' : 'vlab.mains.off', {
+            volts: formatValue(panel.voltage, 'V', { digits: 3 }),
+            frequency: formatValue(panel.frequency, 'Hz', { digits: 3 }),
+            peak: formatValue(mainsPeak(panel), 'V', { digits: 4 }),
+          }),
+        ]}
+      />
+      <p className="small text-secondary mb-2">{t('vlab.mains.note')}</p>
     </div>
   );
 }

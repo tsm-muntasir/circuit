@@ -1537,6 +1537,16 @@ export const en = {
   'vlab.finding.laNoGround.fix':
     'Clip the ground lead of the analyzer on the ground of the circuit.',
   'vlab.la.mode': 'Display mode',
+
+  // Virtual Lab: Phase 6 AC laboratory
+  'vlab.part.transformerCt': 'Transformer with centre tap',
+  'vlab.part.mains': 'Mains supply',
+  'vlab.mains.outputOn': 'Output on',
+  'vlab.mains.outputOff': 'Output off',
+  'vlab.mains.on': 'On: {volts} RMS at {frequency}, peak {peak}.',
+  'vlab.mains.off': 'Off. Set to {volts} RMS at {frequency}.',
+  'vlab.mains.note':
+    'An isolated supply with live and neutral sockets, joined to nothing else. Use it through a transformer.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

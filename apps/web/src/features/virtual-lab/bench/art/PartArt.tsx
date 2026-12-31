@@ -15,6 +15,7 @@ import {
   SlideSwitch,
   To220,
   Transformer,
+  TransformerCt,
 } from './NewPartArt';
 
 /*
@@ -449,6 +450,8 @@ function PartArtBase({
       return <Rheostat />;
     case 'transformer':
       return <Transformer />;
+    case 'transformer-ct':
+      return <TransformerCt />;
     case 'fuse':
       return <Fuse />;
     case 'relay':

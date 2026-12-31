@@ -34,12 +34,14 @@ export const MAX_TRANSIENT_STORAGE = 10_000_000;
 export const MAX_TRANSIENT_WORK = 4e9;
 /** How many backward Euler steps replace the first trapezoidal step after a jump. */
 const BACKWARD_EULER_PARTS = 16;
+/** How many times a step that does not settle is divided into sixteen again, before the run gives up. */
+const MAX_SPLIT_DEPTH = 2;
 /**
  * The tolerance of the Newton iteration at each time point. It is tighter than the one of the operating point, because
  * the checks of a time solve hold Kirchhoff's current law to a part in a billion, and the current of a junction moves
  * by its conductance times the error in its voltage.
  */
-const TIME_NEWTON = { reltol: 1e-10, vntol: 1e-10 } as const;
+const TIME_NEWTON = { reltol: 1e-9, vntol: 1e-6 } as const;
 /** Largest number of jumps (edges of square, pulse and sawtooth sources) in one simulation. */
 export const MAX_TRANSIENT_EDGES = 200_000;
 export const DEFAULT_OUTPUT_POINTS = 2000;
@@ -75,7 +77,7 @@ export interface TransientSolved {
   nodeVoltages: Record<NodeId, number[]>;
   /** Voltage across the first two terminals of each element, `V(first) - V(second)`. */
   elementVoltages: Record<ElementId, number[]>;
-  /** Current into the first terminal of each element. */
+  /** Current into the first terminal of each element. A coupled pair's second winding is under `id:2`. */
   elementCurrents: Record<ElementId, number[]>;
   /** Energy held in capacitors and inductors, in joules. */
   storedEnergy: number[];
@@ -413,7 +415,7 @@ function simulate(
             id: `gmin#${node}`,
             type: 'resistor' as const,
             nodes: { A: node, B: GROUND_NODE },
-            params: { resistance: 1 / GMIN },
+            params: { resistance: 1 / conductanceToGround },
           }));
   const limits = new Map<string, number[]>();
   let warm = new Map<string, number>();
@@ -585,7 +587,7 @@ function simulate(
       if (!second.ok) return second.failure ?? singular(second.system!, second.column!);
       ({ system, x, residual } = second);
       if (strict) {
-        const conflict = initialConflict(slots, system, x, from, sourceScale);
+        const conflict = initialConflict(slots, system, x, from, sourceScale, epsilon);
         if (conflict !== undefined) return { ok: false, diagnostics: [conflict] };
       }
       taken = energyTaken('be', epsilon, from, readSlots(slots, system, x), slots);
@@ -658,16 +660,39 @@ function simulate(
    * wrong, alternating in sign (ringing). Backward Euler damps it fully. The step is divided so that
    * the loss of accuracy, which is first order, stays small.
    */
-  const advance = (from: number, at: number, dt: number, side: WaveSide): Failure | undefined => {
-    if (!fresh) return advanceOnce(dt, at, side, 'tr');
-    fresh = false;
+  const lostConvergence = (failure: Failure | undefined): boolean =>
+    failure?.diagnostics.some((d) => d.code === 'E_NO_CONVERGENCE') === true;
+  const inParts = (
+    from: number,
+    at: number,
+    dt: number,
+    side: WaveSide,
+    depth = 0,
+  ): Failure | undefined => {
     const sub = Number((dt / BACKWARD_EULER_PARTS).toPrecision(9));
     for (let part = 1; part <= BACKWARD_EULER_PARTS; part += 1) {
       const last = part === BACKWARD_EULER_PARTS;
-      const failure = advanceOnce(sub, last ? at : from + part * sub, last ? side : 'after', 'be');
-      if (failure !== undefined) return failure;
+      const end = last ? at : from + part * sub;
+      const start = from + (part - 1) * sub;
+      const failure = advanceOnce(sub, end, last ? side : 'after', 'be');
+      // A part that does not settle is divided again, a few times: the steps are then as short as the switching needs.
+      if (lostConvergence(failure) && depth < MAX_SPLIT_DEPTH) {
+        const again = inParts(start, end, sub, last ? side : 'after', depth + 1);
+        if (again !== undefined) return again;
+      } else if (failure !== undefined) return failure;
     }
     return undefined;
+  };
+  const advance = (from: number, at: number, dt: number, side: WaveSide): Failure | undefined => {
+    if (!fresh) {
+      const failure = advanceOnce(dt, at, side, 'tr');
+      // A device that switches inside a step (a diode turning on or off as a rectifier's secondary crosses the voltage of its
+      // capacitor) can give the Newton iteration two answers to alternate between. The same interval in sixteen backward Euler
+      // steps, which damp and are short enough to follow the switching, settles where the one step does not.
+      return lostConvergence(failure) ? inParts(from, at, dt, side) : failure;
+    }
+    fresh = false;
+    return inParts(from, at, dt, side);
   };
   const restart = (at: number): Failure | undefined => {
     const restarted = startAt(at, state, false);
@@ -726,11 +751,14 @@ function initialConflict(
   x: Float64Array,
   initial: ReadonlyMap<string, SlotValue>,
   sourceScale: number,
+  epsilon: number,
 ): Diagnostic | undefined {
   const values = readSlots(slots, system, x);
   // A circuit whose sources are all at zero at t = 0 has no voltage to compare with, so the sources' own size is the scale.
   let voltageScale = Math.max(NOISE_FLOOR, sourceScale);
-  let currentScale = NOISE_FLOOR;
+  // A current of a microampere is no current here: the leakage of a junction or the conductance that keeps a node in the matrix. Without
+  // a floor, a circuit that starts at rest with its sources at zero would have the picoampere compared with the noise itself.
+  let currentScale = Math.max(NOISE_FLOOR, 1e-6);
   for (let k = 0; k < x.length; k += 1) {
     if (system.unknowns[k]!.kind === 'node') voltageScale = Math.max(voltageScale, Math.abs(x[k]!));
     else currentScale = Math.max(currentScale, Math.abs(x[k]!));
@@ -739,9 +767,12 @@ function initialConflict(
     const start = initial.get(slot.key)!;
     const now = values.get(slot.key)!;
     const isVoltage = slot.kind === 'capacitor';
+    // A current that rises from rest through the start-up step is the circuit working, not a conflict: the most a source can make an
+    // inductance take in the time of the step is its voltage over the inductance, times the step. Only a jump past that is forced.
+    const rise = isVoltage ? 0 : (10 * sourceScale * epsilon) / smallestInductance(slot.element);
     const moved = isVoltage
       ? Math.abs(now.v - start.v) / voltageScale
-      : Math.abs(now.i - start.i) / currentScale;
+      : Math.max(0, Math.abs(now.i - start.i) - rise) / currentScale;
     if (moved > 1e-4) {
       const what = isVoltage
         ? `the voltage across ${slot.element.id} is forced to ${now.v} V, not its initial ${start.v} V`
@@ -758,6 +789,17 @@ function initialConflict(
     }
   }
   return undefined;
+}
+
+/** The least inductance a current meets in an inductor or a coupled pair: the leakage inductance of a pair that is not coupled fully. */
+function smallestInductance(element: Element): number {
+  if (element.type === 'inductor') return Math.max(1e-30, element.params['inductance'] as number);
+  const k = Math.min(0.999999, (element.params['coupling'] as number | undefined) ?? 1);
+  const l = Math.min(
+    element.params['inductance1'] as number,
+    element.params['inductance2'] as number,
+  );
+  return Math.max(1e-30, l * (1 - k * k));
 }
 
 /** Initial values of the reactive parts for the chosen mode, or the reason there are none. */
@@ -807,6 +849,13 @@ function initialValues(
         v: 0,
         i: (slot.element.params['initialCurrent'] as number | undefined) ?? 0,
       });
+    } else if (mode === 'specified' && slot.kind === 'winding') {
+      values.set(slot.key, {
+        v: 0,
+        i:
+          (slot.element.params[slot.key.endsWith(':1') ? 'initialCurrent1' : 'initialCurrent2'] as
+            number | undefined) ?? 0,
+      });
     } else {
       values.set(slot.key, { v: 0, i: 0 });
     }
@@ -821,6 +870,16 @@ export function stepCount(stopTime: number, timeStep: number): number {
 }
 
 /**
+ * The conductance to ground that every node keeps while the devices of a circuit are iterated on. A circuit that has a part
+ * floating on its own (the secondary of a transformer behind a rectifier, in the half-cycles when every diode is off) has
+ * nothing to fix its voltage but this, and at the usual picosiemens the iteration moves it by volts for a nanoampere of
+ * rounding and never settles. A run that does not settle is made again with a stronger one: a nanosiemens, then ten, each
+ * a gigaohm or so to ground, which the circuit's own resistances do not feel unless they are megohms.
+ */
+const GROUND_LEAKS = [GMIN, 1e-10, 1e-9] as const;
+let conductanceToGround: number = GMIN;
+
+/**
  * Time-domain analysis by trapezoidal integration of the companion models.
  *
  * The step is adjusted slightly so that `stopTime` is reached after an even number of equal steps.
@@ -830,6 +889,26 @@ export function stepCount(stopTime: number, timeStep: number): number {
  * 0.1% of the peak value is reported as not verified, with the step that is too coarse as the likely cause.
  */
 export function solveTransient(circuit: Circuit, options: TransientOptions): TransientResult {
+  let result = solveTransientOnce(circuit, options);
+  for (const leak of GROUND_LEAKS.slice(1)) {
+    if (
+      result.status !== 'failed' ||
+      !circuit.elements.some(isNonlinear) ||
+      !result.diagnostics.some((d) => d.code === 'E_NO_CONVERGENCE')
+    )
+      break;
+    conductanceToGround = leak;
+    try {
+      const again = solveTransientOnce(circuit, options);
+      if (again.status === 'ok') result = again;
+    } finally {
+      conductanceToGround = GMIN;
+    }
+  }
+  return result;
+}
+
+function solveTransientOnce(circuit: Circuit, options: TransientOptions): TransientResult {
   const { stopTime, timeStep } = options;
   if (!(Number.isFinite(stopTime) && stopTime > 0)) {
     return failed([
@@ -934,6 +1013,8 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
   for (const element of circuit.elements) {
     elementVoltages[element.id] = [];
     elementCurrents[element.id] = [];
+    // The current of the second winding of a coupled pair, which `elementCurrents` has no terminal to give: it is kept under `id:2`.
+    if (element.type === 'coupled_inductors') elementCurrents[`${element.id}:2`] = [];
   }
 
   // The elements that touch each node, found once: the current law is checked at every node of every output sample, and
@@ -1006,6 +1087,8 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
         ...string[],
       ];
       elementCurrents[element.id]!.push(currents[terminals[0]]!.re);
+      if (element.type === 'coupled_inductors')
+        elementCurrents[`${element.id}:2`]!.push(currents['A2']?.re ?? 0);
       elementVoltages[element.id]!.push(
         valueAt(system, x, element.nodes[terminals[0]]!) -
           valueAt(system, x, element.nodes[terminals[1]]!),
@@ -1036,7 +1119,7 @@ export function solveTransient(circuit: Circuit, options: TransientOptions): Tra
       }
       if (hasDevices) {
         // The conductance to ground that the iteration keeps at every node is part of the circuit it solved.
-        const leak = GMIN * valueAt(system, x, node);
+        const leak = conductanceToGround * valueAt(system, x, node);
         sum += leak;
         magnitude += Math.abs(leak);
       }

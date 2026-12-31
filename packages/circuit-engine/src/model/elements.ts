@@ -337,6 +337,8 @@ export const COMPONENT_DEFS: Readonly<Record<ComponentType, ComponentDef>> = {
       num('inductance1', 'Inductance L1', 'H', 1e-3, positive),
       num('inductance2', 'Inductance L2', 'H', 1e-3, positive),
       num('coupling', 'Coupling coefficient k', '', 0.9, { min: -1, max: 1 }),
+      num('initialCurrent1', 'Initial current of winding 1', 'A', 0, { optional: true }),
+      num('initialCurrent2', 'Initial current of winding 2', 'A', 0, { optional: true }),
     ],
     release: '0.2',
   },

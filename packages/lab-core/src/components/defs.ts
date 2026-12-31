@@ -54,6 +54,32 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
     seatable: true,
   },
   {
+    type: 'transformer-ct',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'T',
+    size: { w: 18, h: 14 },
+    // Primary on the top row, the two halves of the secondary and their centre tap on the bottom.
+    terminals: [
+      t('P1', -PITCH, -1.5 * PITCH),
+      t('P2', PITCH, -1.5 * PITCH),
+      t('S1', -PITCH, 1.5 * PITCH),
+      t('CT', 0, 1.5 * PITCH),
+      t('S2', PITCH, 1.5 * PITCH),
+    ],
+    params: [
+      // The turns of the primary for each turn of one half of the secondary: 230 V to 12 V, 12-0-12 V.
+      number('turnsRatio', '', 19.2, 0.01, 1000),
+      number('primaryInductance', 'H', 20, 1e-6, 1000),
+      number('coupling', '', 0.995, 0.5, 0.9999),
+      number('primaryResistance', 'Ω', 60, 0, 1e4),
+      // The resistance of each half of the secondary.
+      number('secondaryResistance', 'Ω', 3, 0, 1e4),
+    ],
+    modelPhase: 6,
+    seatable: true,
+  },
+  {
     type: 'fuse',
     kind: 'part',
     category: 'passive',
@@ -339,6 +365,22 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
       bool('run', true),
     ],
     modelPhase: 5,
+    seatable: false,
+  },
+  {
+    type: 'mains',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'AC',
+    size: { w: 200, h: 110 },
+    // The supply of a bench: live and neutral, isolated from the chassis. Nothing is bonded to the earth of the bench.
+    terminals: [t('L', -30, 38), t('N', 30, 38)],
+    params: [
+      bool('output', false),
+      choice('frequency', '50', ['50', '60']),
+      choice('voltage', '230', ['230', '120']),
+    ],
+    modelPhase: 6,
     seatable: false,
   },
 ];

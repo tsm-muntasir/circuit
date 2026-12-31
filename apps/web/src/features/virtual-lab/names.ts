@@ -27,6 +27,7 @@ export const OBJECT_NAME: Record<ObjectType, MessageKey> = {
   'battery-9v': 'vlab.part.battery9v',
   rheostat: 'vlab.part.rheostat',
   transformer: 'vlab.part.transformer',
+  'transformer-ct': 'vlab.part.transformerCt',
   fuse: 'vlab.part.fuse',
   relay: 'vlab.part.relay',
   photodiode: 'vlab.part.photodiode',
@@ -50,6 +51,7 @@ export const OBJECT_NAME: Record<ObjectType, MessageKey> = {
   aam: 'vlab.part.aam',
   lcr: 'vlab.part.lcr',
   la: 'vlab.part.la',
+  mains: 'vlab.part.mains',
 };
 
 export const CATEGORY_NAME: Record<Category, MessageKey> = {

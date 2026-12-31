@@ -48,10 +48,22 @@ export const PART_TYPES = [
   'logic-probe',
   'logic-indicator',
   'clock-source',
+  // Phase 6: the AC laboratory.
+  'transformer-ct',
 ] as const;
 export type PartType = (typeof PART_TYPES)[number];
 
-export const INSTRUMENT_TYPES = ['psu', 'dmm', 'scope', 'fgen', 'avm', 'aam', 'lcr', 'la'] as const;
+export const INSTRUMENT_TYPES = [
+  'psu',
+  'dmm',
+  'scope',
+  'fgen',
+  'avm',
+  'aam',
+  'lcr',
+  'la',
+  'mains',
+] as const;
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
 
 export type ObjectType = PartType | InstrumentType;

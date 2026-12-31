@@ -45,6 +45,28 @@ export class Bench {
     return id;
   }
 
+  /** A part left on the table, not in the breadboard: a transformer, which is joined up with leads. Returns its reference. */
+  loose(type: string, params: Panel = {}, x = -500, y = 150): string {
+    this.doc = apply(this.doc, { type: 'add', objectType: type, x, y });
+    const part = this.doc.parts.at(-1)!;
+    for (const [key, value] of Object.entries(params))
+      this.doc = apply(this.doc, {
+        type: 'setParam',
+        target: { kind: 'part', id: part.id },
+        key,
+        value,
+      });
+    return part.ref;
+  }
+
+  /** A lead between two places by their names on the bench: `T1.S1`, `MAINS1.L`, `a5`. */
+  connect(from: string, to: string, colour: 'red' | 'black' | 'green' = 'red'): void {
+    const a = parseSeatLabel(this.doc, from);
+    const b = parseSeatLabel(this.doc, to);
+    assert.ok(a && b, `${from} or ${to} is not a place`);
+    this.doc = apply(this.doc, { type: 'addWire', a, b, colour });
+  }
+
   instrument(type: InstrumentType, x: number, panel: Panel = {}): string {
     this.doc = apply(this.doc, { type: 'add', objectType: type, x, y: -250 });
     const id = this.doc.instruments.at(-1)!.id;
@@ -76,6 +98,10 @@ export class Bench {
   }
   la(panel: Panel = {}): string {
     return this.instrument('la', 350, panel);
+  }
+
+  mains(panel: Panel = {}): string {
+    return this.instrument('mains', -500, { output: true, ...panel });
   }
 
   lead(instrumentId: string, jack: string, to: string): void {

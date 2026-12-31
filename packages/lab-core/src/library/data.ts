@@ -30,6 +30,7 @@ const SYMBOLS: Readonly<Record<string, string>> = {
   'capacitor-electrolytic': 'capacitor',
   inductor: 'inductor',
   transformer: 'coupled_inductors',
+  'transformer-ct': 'coupled_inductors',
   switch: 'switch',
   'switch-spdt': 'switch',
   relay: 'relay',
@@ -259,6 +260,78 @@ const passive: LibraryEntry[] = [
       ],
     }),
   ),
+  entry({
+    id: 'transformer-mains-12',
+    name: 'Mains transformer 230 V to 12 V',
+    group: 'passive',
+    tags: ['transformer', 'mains', 'rectifier', 'step down', '230 V'],
+    type: 'transformer',
+    preset: {
+      turnsRatio: 19.2,
+      primaryInductance: 20,
+      coupling: 0.995,
+      primaryResistance: 60,
+      secondaryResistance: 3,
+    },
+    summary:
+      'A small mains transformer: 230 V on the primary, 12 V RMS on the secondary when unloaded. For a half-wave or bridge rectifier.',
+    package: '4 pins, 2 x 2',
+    pins: [
+      pin('P1', 'Primary, dot', 'Start of the primary winding (dotted): live.', '1'),
+      pin('P2', 'Primary', 'End of the primary winding: neutral.', '2'),
+      pin('S1', 'Secondary, dot', 'Start of the secondary winding (dotted).', '3'),
+      pin('S2', 'Secondary', 'End of the secondary winding.', '4'),
+    ],
+    limits: [
+      fig('Primary', '230 V, 50 or 60 Hz'),
+      fig('Secondary', '12 V RMS unloaded, 3 ohm winding resistance'),
+    ],
+    fidelity: 'datasheet-typical',
+    model:
+      'Two coupled inductors (20 H on the primary, 19.2 turns to one, coupling 0.995) with 60 ohm in the primary and 3 ohm in the secondary. The secondary is isolated: 1 gigaohm to the primary in the DC solve, 10 kilohm in a solve in time.',
+    simplifications: [
+      'No core saturation, core loss, winding capacitance or temperature rise: the part never overheats.',
+      'The 12 V of the secondary is 12 V times the coupling, 11.9 V, with nothing on it, and falls by the winding resistance with a load.',
+    ],
+    unsupported: ['Power rating and overheating are not modelled.'],
+    reference: 'Generic 6 VA 230 V / 12 V transformer',
+    figures: [fig('Ratio', '19.2 : 1'), fig('Primary', '20 H, 60 ohm'), fig('Secondary', '3 ohm')],
+  }),
+  entry({
+    id: 'transformer-ct',
+    name: 'Mains transformer 230 V, 12-0-12 V (centre tap)',
+    group: 'passive',
+    tags: ['transformer', 'centre tap', 'center tap', 'mains', 'full wave', 'rectifier'],
+    type: 'transformer-ct',
+    summary:
+      'A mains transformer with a centre tap: two secondary halves of 12 V RMS each, 180 degrees apart, for the full-wave rectifier of two diodes.',
+    package: '5 pins',
+    pins: [
+      pin('P1', 'Primary, dot', 'Start of the primary: live.', '1'),
+      pin('P2', 'Primary', 'End of the primary: neutral.', '2'),
+      pin('S1', 'Secondary, end 1', 'One end of the secondary.', '3'),
+      pin('CT', 'Centre tap', 'The middle of the secondary: the common of the rectifier.', '4'),
+      pin('S2', 'Secondary, end 2', 'The other end, in antiphase with S1 about the tap.', '5'),
+    ],
+    limits: [
+      fig('Primary', '230 V, 50 or 60 Hz'),
+      fig('Secondary', '12 V RMS each side of the tap, 3 ohm each half'),
+    ],
+    fidelity: 'datasheet-typical',
+    model:
+      'Each half of the secondary is coupled to its own copy of the primary, the copies in parallel across the primary pins with twice the primary inductance each. Each half has the primary voltage over the ratio, and draws 1 / ratio of its current from the primary.',
+    simplifications: [
+      'The two halves are coupled to the primary and not to each other: a current in one half does not induce a voltage in the other beyond what the primary carries.',
+      'No core saturation, core loss, winding capacitance or temperature rise.',
+    ],
+    unsupported: ['Power rating and overheating are not modelled.'],
+    reference: 'Generic 12-0-12 V mains transformer',
+    figures: [
+      fig('Ratio', '19.2 : 1 to each half'),
+      fig('Primary', '20 H, 60 ohm'),
+      fig('Secondary', '3 ohm each half'),
+    ],
+  }),
   entry({
     id: 'fuse',
     name: 'Fuse',
@@ -1859,6 +1932,30 @@ const instruments: LibraryEntry[] = [
     ],
     reference: 'Generic 8-channel logic analyzer',
     figures: [fig('Channels', '8'), fig('Input', '1 Mohm')],
+  }),
+  entry({
+    id: 'mains',
+    name: 'Mains supply',
+    group: 'instrument',
+    tags: ['ac', 'mains', '230 V', 'wall', 'supply', 'live', 'neutral'],
+    type: 'mains',
+    summary:
+      'An isolated AC supply of 230 V or 120 V RMS at 50 or 60 Hz, as a sine, behind 0.5 ohm.',
+    package: 'bench instrument',
+    pins: [pin('L', 'Live', 'The live socket.'), pin('N', 'Neutral', 'The neutral socket.')],
+    limits: [fig('Voltage', '230 V or 120 V RMS'), fig('Frequency', '50 or 60 Hz')],
+    fidelity: 'datasheet-typical',
+    model:
+      'A sine source behind 0.5 ohm (the lead and the wiring). Neither socket is joined to the chassis: connect it to a transformer.',
+    simplifications: [
+      'No fuse or breaker, no harmonic distortion, no change of voltage with load beyond the 0.5 ohm.',
+      'It closes at the peak of the wave, where a transformer takes no inrush.',
+    ],
+    unsupported: [
+      'Overload protection: a short circuit across the sockets is only limited by 0.5 ohm.',
+    ],
+    reference: 'Generic isolated mains supply',
+    figures: [fig('Source resistance', '0.5 ohm')],
   }),
 ];
 

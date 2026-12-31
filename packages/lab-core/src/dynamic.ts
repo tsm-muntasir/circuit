@@ -1,5 +1,6 @@
 import {
   MAX_OUTPUT_POINTS,
+  isNonlinear,
   solveAC,
   solveTransient,
   suggestTransientSettings,
@@ -146,12 +147,85 @@ export function planGrid(request: GridRequest): GridPlan {
 export type TransientOutcome =
   { ok: true; result: TransientSolved; jumps: number[] } | { ok: false; diagnostics: Diagnostic[] };
 
+/** The periods of the slowest source that a circuit with devices and memory is run for before the window, to be in step with its sources. */
+export const WARM_PERIODS = 12;
+/** The steps in each of those periods. The charging of a filter capacitor is a pulse of a fifth of a period or so, which this follows. */
+const WARM_STEPS_PER_PERIOD = 100;
+
+const hasMemory = (e: Element): boolean =>
+  e.type === 'capacitor' || e.type === 'inductor' || e.type === 'coupled_inductors';
+
+/**
+ * A rectifier with a filter capacitor settles in a few cycles of its supply: the capacitor is charged to the peak at once and
+ * the rest is the droop and the next charge, which repeat. A scope that began at switch-on would draw the first of them, the
+ * capacitor charging from nothing, and measure a mean and a ripple that are not the circuit's. So a circuit with a device that
+ * is not linear, a part with memory and a source that varies is first run for `WARM_PERIODS` periods of its slowest source,
+ * on a coarse grid, and the window starts from the voltages and currents it ended at. The sources start again at t = 0 there,
+ * and a whole number of periods of the slowest one has passed, so they are where they were. Circuits that are linear, and those
+ * without memory, are solved from switch-on as before: what they show of the start is the circuit's own transient.
+ */
+export function warmStart(circuit: Circuit): Circuit {
+  const known = warmed.get(circuit);
+  if (known !== undefined) return known;
+  const made = warmStartOnce(circuit);
+  warmed.set(circuit, made);
+  return made;
+}
+
+/** A circuit's warm start is worked out once: a window that is solved again on a finer grid starts from the same state. */
+const warmed = new WeakMap<Circuit, Circuit>();
+
+function warmStartOnce(circuit: Circuit): Circuit {
+  const sources = circuit.elements.filter(isSource);
+  if (
+    sources.length === 0 ||
+    !circuit.elements.some(isNonlinear) ||
+    !circuit.elements.some(hasMemory)
+  )
+    return circuit;
+  const slowest = Math.min(...sources.map((s) => waveformOf(s.params).frequency));
+  if (!(slowest > 0)) return circuit;
+  const period = 1 / slowest;
+  const warm = solveTransient(circuit, {
+    stopTime: WARM_PERIODS * period,
+    timeStep: period / WARM_STEPS_PER_PERIOD,
+    initial: 'zero',
+    maxOutputPoints: 2,
+  });
+  if (warm.status !== 'ok') return circuit;
+  const last = warm.time.length - 1;
+  const at = (series: readonly number[] | undefined): number => series?.[last] ?? 0;
+  return {
+    ...circuit,
+    elements: circuit.elements.map((e) => {
+      if (e.type === 'capacitor')
+        return {
+          ...e,
+          params: { ...e.params, initialVoltage: at(warm.elementVoltages[e.id]) },
+        };
+      if (e.type === 'inductor')
+        return { ...e, params: { ...e.params, initialCurrent: at(warm.elementCurrents[e.id]) } };
+      if (e.type === 'coupled_inductors')
+        return {
+          ...e,
+          params: {
+            ...e.params,
+            initialCurrent1: at(warm.elementCurrents[e.id]),
+            initialCurrent2: at(warm.elementCurrents[`${e.id}:2`]),
+          },
+        };
+      return e;
+    }),
+  };
+}
+
 /** Solves one island from switch-on, on a grid. All sources are off before t = 0 and on from it. */
 export function solveWindow(circuit: Circuit, stopTime: number, step: number): TransientOutcome {
-  const result = solveTransient(circuit, {
+  const warm = warmStart(circuit);
+  const result = solveTransient(warm, {
     stopTime,
     timeStep: step,
-    initial: 'zero',
+    initial: warm === circuit ? 'zero' : 'specified',
     maxOutputPoints: Math.min(MAX_OUTPUT_POINTS, Math.round(stopTime / step) + 1),
   });
   return result.status === 'ok'

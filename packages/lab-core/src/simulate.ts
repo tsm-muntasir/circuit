@@ -48,6 +48,7 @@ import { LATCH_MODELS, NE555, latchKind } from './components/latch.ts';
 import { readProbes, segmentCurrents } from './components/readouts.ts';
 import type { ProbeState } from './components/readouts.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
+import { mainsPanel } from './ac/mains.ts';
 import { meterDisplays } from './meters/index.ts';
 import type { MeterDisplay } from './meters/index.ts';
 import { scopeDisplays } from './scopeSolve.ts';
@@ -175,7 +176,17 @@ export interface FgenDisplay {
   limited: boolean;
 }
 
-export type InstrumentDisplay = PsuDisplay | DmmDisplay | FgenDisplay | ScopeDisplay | MeterDisplay;
+/** What the mains supply's panel shows: its settings, and whether it is on. */
+export interface MainsDisplay {
+  kind: 'mains';
+  output: boolean;
+  /** RMS volts and the frequency. */
+  volts: number;
+  frequency: number;
+}
+
+export type InstrumentDisplay =
+  PsuDisplay | DmmDisplay | FgenDisplay | ScopeDisplay | MeterDisplay | MainsDisplay;
 
 export interface DamageEvent {
   instrumentId: string;
@@ -1192,6 +1203,15 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
         load: panel.load,
       };
     }
+    if (instrument.type === 'mains') {
+      const panel = mainsPanel(instrument);
+      displays[instrument.id] = {
+        kind: 'mains',
+        output: panel.output,
+        volts: panel.voltage,
+        frequency: panel.frequency,
+      };
+    }
     if (instrument.type === 'scope') {
       const entry = scopes.byId.get(instrument.id)!;
       displays[instrument.id] = entry.display;
@@ -1697,7 +1717,8 @@ export function withMistakes(
   const energised = doc.instruments.some(
     (i) =>
       (i.type === 'psu' && psuPanel(i).power && psuPanel(i).output) ||
-      (i.type === 'fgen' && fgenPanel(i).output),
+      (i.type === 'fgen' && fgenPanel(i).output) ||
+      (i.type === 'mains' && mainsPanel(i).output),
   );
   if (!energised) return doc;
   const known = experiment.mistakes ?? {};

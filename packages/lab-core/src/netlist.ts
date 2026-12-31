@@ -29,6 +29,8 @@ import {
 } from './logic.ts';
 import type { Drive } from './logic.ts';
 import { LATCH_MODELS, latchKind } from './components/latch.ts';
+import { compileMains } from './ac/mains.ts';
+import type { MainsWiring } from './ac/mains.ts';
 import { compileAnalog, compileAnalyzer, compileLcr } from './meters/compile.ts';
 import type { AnalogWiring, AnalyzerWiring, LcrWiring } from './meters/compile.ts';
 import { STATELESS } from './components/models.ts';
@@ -162,6 +164,8 @@ export interface Compiled {
   analogs: Map<string, AnalogWiring>;
   lcrs: Map<string, LcrWiring>;
   analyzers: Map<string, AnalyzerWiring>;
+  /** The mains supplies (Phase 6). */
+  mains: Map<string, MainsWiring>;
 }
 
 export interface LatchWiring {
@@ -613,6 +617,7 @@ export function compile(
           text,
           bool: (key) => part.params[key] === true,
           analysis: options.analysis ?? 'dc',
+          ...(plugged(EARTH_VERTEX) && { earth: nodeOf(EARTH_VERTEX) }),
         }))
           elements.push({ element, owner });
         break;
@@ -644,7 +649,13 @@ export function compile(
   const analogs = new Map<string, AnalogWiring>();
   const lcrs = new Map<string, LcrWiring>();
   const analyzers = new Map<string, AnalyzerWiring>();
+  const mains = new Map<string, MainsWiring>();
   for (const instrument of doc.instruments) {
+    if (instrument.type === 'mains')
+      mains.set(
+        instrument.id,
+        compileMains(instrument, nodeOf, options.analysis ?? 'dc', elements),
+      );
     if (instrument.type === 'avm' || instrument.type === 'aam')
       analogs.set(instrument.id, compileAnalog(instrument, nodeOf, plugged, options, elements));
     if (instrument.type === 'lcr')
@@ -680,6 +691,7 @@ export function compile(
     analogs,
     lcrs,
     analyzers,
+    mains,
   };
 }
 

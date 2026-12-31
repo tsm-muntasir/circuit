@@ -17,6 +17,8 @@ export interface PartContext {
   text: (key: string, fallback: string) => string;
   bool: (key: string) => boolean;
   analysis: 'dc' | 'dynamic';
+  /** The chassis, as a node, when something on the bench is clipped to it. */
+  earth?: string;
 }
 
 /**
@@ -25,6 +27,40 @@ export interface PartContext {
  * anything the bench measures, and joins the two sides in the solver so that each has a reference to be solved against.
  */
 export const ISOLATION_OHMS = 1e9;
+
+/**
+ * The same resistance in a solve in time. A secondary that floats on 1 gigaohm has a common-mode voltage that the Newton
+ * iteration of a diode in its loop cannot settle: an error of a nanoampere moves it by a volt, and the solve never agrees with
+ * itself. At 10 kilohm it settles, and nothing in the loop sees the difference, because the current of a closed secondary loop
+ * is the same at both ends of it. What it does change is a current from one side to the other when a lead joins them: a
+ * transformer measured with a lead from the primary to the secondary has 10 kilohm of isolation in the scope, and 1 gigaohm
+ * in the ohmmeter.
+ */
+export const ISOLATION_DYNAMIC_OHMS = 1e4;
+
+const isolation = (c: { analysis: 'dc' | 'dynamic' }): number =>
+  c.analysis === 'dynamic' ? ISOLATION_DYNAMIC_OHMS : ISOLATION_OHMS;
+
+/**
+ * What keeps the two sides of a transformer in one solve, and each of them referenced. The windings are joined by the isolation
+ * resistance. In a solve in time the primary is also tied to the chassis when something is clipped to it, by the same
+ * resistance: the primary side is then solid, as it is on a real bench where the neutral is at the chassis through the
+ * building's earth. Without that tie, the primary and the secondary float together as one cluster when every diode behind the
+ * secondary is off, and the iteration that solves for the diodes loses its footing at each zero crossing of the supply.
+ */
+function isolationElements(
+  c: PartContext,
+  primary: string,
+  secondary: string,
+  ref: string,
+): Element[] {
+  const out = between(primary, secondary, () => [
+    resistor(`${ref}.Riso`, primary, secondary, isolation(c)),
+  ]);
+  if (c.analysis === 'dynamic' && c.earth !== undefined && c.earth !== primary)
+    out.push(resistor(`${ref}.Rearth`, primary, c.earth, ISOLATION_DYNAMIC_OHMS));
+  return out;
+}
 
 const resistor = (id: string, a: string, b: string, resistance: number): Element => ({
   id,
@@ -95,7 +131,7 @@ export function transformerElements(c: PartContext): Element[] {
   const sIn = rs > 0 ? `x:${c.ref}.s` : s1;
   if (rp > 0) out.push(resistor(`${c.ref}.Rp`, p1, pIn, rp));
   if (rs > 0) out.push(resistor(`${c.ref}.Rs`, s1, sIn, rs));
-  out.push(...between(p2, s2, () => [resistor(`${c.ref}.Riso`, p2, s2, ISOLATION_OHMS)]));
+  out.push(...isolationElements(c, p2, s2, c.ref));
   out.push({
     id: c.ref,
     type: 'coupled_inductors',
@@ -106,6 +142,45 @@ export function transformerElements(c: PartContext): Element[] {
       coupling: c.number('coupling', 0.98),
     },
   });
+  return out;
+}
+
+/**
+ * A transformer with a centre tap on its secondary: 230 V to 12-0-12 V. Each half of the secondary is coupled to its own copy
+ * of the primary, and the two copies are in parallel across the primary pins, each with twice the primary inductance, so
+ * that together they are the primary's. A half of the secondary then has the voltage of the primary over the turns ratio,
+ * and takes a current of 1 / ratio of its own from the primary, as one winding on one core does. The windings of the halves
+ * have the opposite sense about the centre tap, so S1 and S2 are 180 degrees apart. The resistance of each half is in series
+ * with its end. A part of this kind has no DC path between the primary and the secondary but the 1 gigaohm of isolation.
+ */
+export function transformerCtElements(c: PartContext): Element[] {
+  const ratio = c.number('turnsRatio', 19.2);
+  const lp = c.number('primaryInductance', 20);
+  const rp = c.number('primaryResistance', 60);
+  const rs = c.number('secondaryResistance', 3);
+  const k = c.number('coupling', 0.995);
+  const p1 = c.node('P1');
+  const p2 = c.node('P2');
+  const s1 = c.node('S1');
+  const ct = c.node('CT');
+  const s2 = c.node('S2');
+  const out: Element[] = [];
+  const pIn = rp > 0 ? `x:${c.ref}.p` : p1;
+  const aIn = rs > 0 ? `x:${c.ref}.a` : s1;
+  const bIn = rs > 0 ? `x:${c.ref}.b` : s2;
+  if (rp > 0) out.push(resistor(`${c.ref}.Rp`, p1, pIn, rp));
+  if (rs > 0) {
+    out.push(resistor(`${c.ref}.Ra`, s1, aIn, rs));
+    out.push(resistor(`${c.ref}.Rb`, s2, bIn, rs));
+  }
+  out.push(...isolationElements(c, p2, ct, c.ref));
+  const half = (id: string, from: string, to: string): Element => ({
+    id: `${c.ref}.${id}`,
+    type: 'coupled_inductors',
+    nodes: { A1: pIn, B1: p2, A2: from, B2: to },
+    params: { inductance1: 2 * lp, inductance2: (2 * lp) / (ratio * ratio), coupling: k },
+  });
+  out.push(half('La', aIn, ct), half('Lb', ct, bIn));
   return out;
 }
 
@@ -385,6 +460,7 @@ export function negativeRegulatorElements(c: PartContext): Element[] {
 export const STATELESS: Readonly<Record<string, (c: PartContext) => Element[]>> = {
   rheostat: rheostatElements,
   transformer: transformerElements,
+  'transformer-ct': transformerCtElements,
   fuse: fuseElements,
   photodiode: photodiodeElements,
   'bridge-rectifier': bridgeElements,

@@ -83,6 +83,60 @@ export function Transformer() {
   );
 }
 
+/** The transformer with a centre tap: one primary above, two halves of the secondary below, and the third lead of the bottom row. */
+export function TransformerCt() {
+  return (
+    <g>
+      {[-PITCH, PITCH].map((x) => (
+        <rect
+          key={`p${x}`}
+          x={x - 0.3}
+          y={-1.5 * PITCH - 0.8}
+          width={0.6}
+          height={1.6}
+          fill={LEAD}
+        />
+      ))}
+      {[-PITCH, 0, PITCH].map((x) => (
+        <rect
+          key={`s${x}`}
+          x={x - 0.3}
+          y={1.5 * PITCH - 0.8}
+          width={0.6}
+          height={1.6}
+          fill={LEAD}
+        />
+      ))}
+      <rect
+        x={-9}
+        y={-6.5}
+        width={18}
+        height={13}
+        rx={0.8}
+        fill="#2c3e50"
+        stroke={EDGE}
+        strokeWidth={0.2}
+      />
+      <path
+        d="M-4 -3.2 q1 -1.4 2 0 q1 -1.4 2 0 q1 -1.4 2 0 q1 -1.4 2 0"
+        fill="none"
+        stroke="#d8b46a"
+        strokeWidth={0.5}
+      />
+      <path
+        d="M-5 3.2 q1 1.4 2 0 q1 1.4 2 0 q1 1.4 2 0 q1 1.4 2 0 q1 1.4 2 0"
+        fill="none"
+        stroke="#d8b46a"
+        strokeWidth={0.5}
+      />
+      <line x1={-4.5} x2={4.5} y1={-0.4} y2={-0.4} stroke="#aab" strokeWidth={0.4} />
+      <line x1={-4.5} x2={4.5} y1={0.4} y2={0.4} stroke="#aab" strokeWidth={0.4} />
+      <circle cx={-7.3} cy={-4.8} r={0.5} fill="#eee" />
+      <circle cx={-7.3} cy={4.8} r={0.5} fill="#eee" />
+    </g>
+  );
+}
+
 export function Fuse() {
   return (
     <g>
