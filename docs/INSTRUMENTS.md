@@ -245,3 +245,9 @@ pnpm --filter @eee/e2e test virtual-lab-instruments   # the browser spec
 - **Mains supply** (`mains`, jacks L and N): 230 V or 120 V RMS at 50 or 60 Hz, a sine behind 0.5 ohm, closing at the peak. It is isolated: neither jack is the chassis. In a DC solve it is a 0 V source. Use it through a transformer.
 - **Scope, `Circuit at the start`**: `steady` (the default) starts a circuit with a source that varies and a part with memory from its steady state; `switch-on` draws its switch-on. A multimeter on DC volts or DC current in a circuit with a rectifier reads the mean of the output from a time solve, and on AC volts the RMS of the AC part.
 - **Transformer with a centre tap** (`transformer-ct`: P1, P2, S1, CT, S2) in the component library, next to the transformer, with the figures of `components/defs.ts` (ratio 19.2, 20 H, coupling 0.995, 60 ohm, 3 ohm in each half). It cannot be put in a breadboard: it is joined with leads.
+
+## Phase 7 additions
+
+- The scope starts from the settled state with the capacitors at their bias voltages (see `SIMULATION_ENGINE.md`), so an amplifier with coupling capacitors reads its gain at once. A signal of a few millivolts on a DC level needs the volts per division set to match and the channel AC coupled, as on a real scope.
+- The frequency-response tab (`lab-core/src/response.ts`) sweeps the generator through the AC solve and gives gain, phase, -3 dB frequencies, bandwidth and gain-bandwidth product. See [`ANALOG_LAB.md`](ANALOG_LAB.md) section 8.
+- The multimeter's loading (10 megohm, 1 gigaohm on the 400 mV range) and the scope's (1 megohm, 15 pF) are part of what the analog experiments measure.

@@ -68,6 +68,7 @@ export const MIGRATED = [
   'features/virtual-lab/panels/MeterControls.tsx',
   'features/virtual-lab/panels/ObjectsPanel.tsx',
   'features/virtual-lab/panels/PropertiesPanel.tsx',
+  'features/virtual-lab/panels/ResponsePanel.tsx',
   'features/virtual-lab/panels/ScopeControls.tsx',
   'features/virtual-lab/panels/ScopeScreen.tsx',
   'features/virtual-lab/panels/SessionsPanel.tsx',

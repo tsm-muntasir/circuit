@@ -29,7 +29,7 @@ test('the list of experiments passes axe in both themes, and each one is a link'
   }
 });
 
-// The first experiment, the three with the diode, the Zener diode and the transistor, which have their own symbols, and the AC ones with the capacitor, the coupled windings and the AC source.
+// The first experiment, the three with the diode, the Zener diode and the transistor, which have their own symbols, the AC ones with the capacitor, the coupled windings and the AC source, and the analog ones: the amplifier with its junctions and electrolytic capacitors, the op-amp and the Zener curve.
 for (const slug of [
   'series-kvl',
   'diode-drop',
@@ -38,6 +38,9 @@ for (const slug of [
   'rc-circuit',
   'half-wave-rectifier',
   'capacitor-filter',
+  'ce-amplifier',
+  'opamp-inverting',
+  'zener-characteristics',
 ]) {
   test(`the page of the experiment ${slug} passes axe in both themes`, async ({ page }) => {
     for (const colorScheme of ['light', 'dark'] as const) {

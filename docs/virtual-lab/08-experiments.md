@@ -68,3 +68,13 @@ An experiment with `reference: 'topology'` (the AC experiments) has no DC soluti
 ## What the page says about a circuit
 
 By terminal identity, against the reference: `MISSING_CONNECTION` (two terminals the reference joins are not joined, once something is), `UNEXPECTED_CONNECTION` (two it keeps apart are), and `OPEN_CIRCUIT` (everything is joined, the supply is on and nothing flows). A meter on a current range counts as a wire between its socket and COM. `compare: false` turns this off for an experiment that is not a circuit to be joined up.
+
+## Phase 7 additions: analog experiments
+
+- An experiment with `reference: 'topology'` may call the functions of `analogFns.ts` in an expected value: `dloop`, `fwd`, `zloop`, `zreg` (diodes), `bias`, `bjtic`, `bjtvbe`, `bjtfixed`, `ce`, `cc`, `cb` (transistors), `oainv`, `oanon`, `oaint`, `oadif`, `oalpf`, `oaoff`, `oaslew`, `oaclip`, `oarise`, `oasq` (op-amps), `reg`, `radj` (regulators). They call `lab-core/analog` and nothing of the engine. A function may return a word as well as a number (`Fn` returns `number | string`).
+- `part('R1', 'resistance')` reads a setting of the bench as it is now: the part's own setting, then the instrument panel, then the experiment's start, then the catalogue default. A student who changes a value sees the expected value follow.
+- The expected value is stored in the observation (`Observation.expected`, also in `packages/schemas`), so a reading is compared with what was asked of the bench when it was taken, and a later change does not move it. Tables and the report use the stored value.
+- The check `partIs` (`{ kind: 'partIs', ref, key, value }`) is true when a setting that is a word (a model, a colour) or an exact number is as given.
+- Table formulas may call the same closed forms and `part()`.
+- The scope quantity `riseTime` can be a task.
+- Details, closed forms and validation tables: [`../ANALOG_LAB.md`](../ANALOG_LAB.md).

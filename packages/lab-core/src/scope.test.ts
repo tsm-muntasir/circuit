@@ -617,3 +617,37 @@ describe('the controls of the scope', () => {
     assert.deepEqual(autoset(scopeOf(b.run(), scope), panelOf(b, scope)), {});
   });
 });
+
+describe('the steady state a scope starts from', () => {
+  /** 1 MΩ and 10 nF, a time constant of 10 ms, on a 1 kHz sine of 1 V: the output is 15.9 mV peak, with no DC. */
+  const slow = (loose = false) => {
+    const { b, scope } = rc({
+      source: 'fgen',
+      panel: { shape: 'sine', frequency: 1000, amplitude: 1 },
+      scope: { timeDiv: 1e-3, ch1Scale: 0.005, trigLevel: 0 },
+      r: 1e6,
+      c: 1e-8,
+    });
+    if (loose) {
+      // A capacitor with one lead on the node and the other in the air has no DC path of its own.
+      const open = b.loose('capacitor', { capacitance: 1e-7 });
+      b.connect(`${open}.A`, 'c5');
+    }
+    return scopeOf(b.run(), scope).channels[0].measurements!;
+  };
+
+  it('a time constant of ten periods is settled: no offset is left from the first cycle, and the amplitude is the phasor answer', () => {
+    const m = slow();
+    const expected = 1 / Math.hypot(1, 2 * Math.PI * 1000 * 1e6 * 1e-8);
+    within(m.vpp! / 2, expected, 0.02, 'peak');
+    assert.ok(Math.abs(m.mean!) < 0.01 * expected, `mean ${m.mean}`);
+  });
+
+  it('a capacitor with a loose lead does not stop the start from the DC point', () => {
+    // The loose capacitor has no connection to anything else, so it does not change the circuit: the same reading.
+    const withLoose = slow(true);
+    const without = slow();
+    within(withLoose.vpp, without.vpp!, 1e-3, 'peak to peak');
+    assert.ok(Math.abs(withLoose.mean!) < 1e-3, `mean ${withLoose.mean}`);
+  });
+});

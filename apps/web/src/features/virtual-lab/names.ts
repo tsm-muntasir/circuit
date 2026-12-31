@@ -37,6 +37,7 @@ export const OBJECT_NAME: Record<ObjectType, MessageKey> = {
   triac: 'vlab.part.triac',
   optocoupler: 'vlab.part.optocoupler',
   'regulator-neg': 'vlab.part.regulatorNeg',
+  'regulator-adj': 'vlab.part.regulatorAdj',
   'ic-dip16': 'vlab.part.icDip16',
   'switch-spdt': 'vlab.part.switchSpdt',
   'seven-segment': 'vlab.part.sevenSegment',

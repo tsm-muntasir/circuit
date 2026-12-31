@@ -1371,6 +1371,7 @@ export const en = {
   'vlab.part.triac': 'TRIAC',
   'vlab.part.optocoupler': 'Optocoupler',
   'vlab.part.regulatorNeg': 'Negative regulator (79xx)',
+  'vlab.part.regulatorAdj': 'Adjustable regulator (LM317)',
   'vlab.part.icDip16': 'IC, 16-pin DIP',
   'vlab.part.switchSpdt': 'Slide switch (SPDT)',
   'vlab.part.sevenSegment': 'Seven-segment display',
@@ -1608,6 +1609,43 @@ export const en = {
   'vlab.scope.startup': 'Circuit at the start',
   'vlab.scope.startup.steady': 'Settled (steady state)',
   'vlab.scope.startup.switchOn': 'Just switched on',
+
+  // Virtual Lab: Phase 7 frequency response
+  'vlab.page.response': 'Frequency response',
+  'vlab.response.input': 'Input',
+  'vlab.response.output': 'Output',
+  'vlab.response.from': 'From',
+  'vlab.response.to': 'To',
+  'vlab.response.choose': 'Choose',
+  'vlab.response.probe': 'Across {ref}',
+  'vlab.response.generator': 'The generator {ref}',
+  'vlab.response.computing': 'Sweeping the frequency…',
+  'vlab.response.range': 'The sweep has to start below where it stops.',
+  'vlab.response.noProbe':
+    'Choose the input and the output of the response. Each is a voltage across a part of the circuit.',
+  'vlab.response.noSource':
+    'A function generator that is switched on and joined to the circuit is needed: it is the frequency that is swept.',
+  'vlab.response.notTogether': 'The input and the output are not in the same circuit.',
+  'vlab.response.failed': 'The sweep could not be worked out.',
+  'vlab.response.metrics': 'What the curve shows',
+  'vlab.response.reference': 'Gain in the passband',
+  'vlab.response.highCutoff': 'Upper −3 dB frequency',
+  'vlab.response.lowCutoff': 'Lower −3 dB frequency',
+  'vlab.response.bandwidth': 'Bandwidth',
+  'vlab.response.gbw': 'Gain-bandwidth product',
+  'vlab.response.peaking': 'Peaking above the passband',
+  'vlab.response.rolloff': 'Roll-off above the cutoff',
+  'vlab.response.phaseHigh': 'Phase at the upper cutoff',
+
+  // Virtual Lab: Phase 7 regulator thermal findings
+  'vlab.finding.regulatorShutdown':
+    '{ref} would have to dissipate {power}, which takes its junction to {temperature}, above its {shutdown} limit. It has switched itself off, and its output is open.',
+  'vlab.finding.regulatorShutdown.fix':
+    'Lower the input voltage or the load current so that the power in the regulator is smaller, or add a heat sink. The regulator starts again when the circuit changes.',
+  'vlab.finding.regulatorHot':
+    '{ref} is dissipating {power}, which takes its junction to {temperature} in free air.',
+  'vlab.finding.regulatorHot.fix':
+    'A regulator that is this hot is near its thermal limit. Lower the input voltage, or reduce the load current.',
 } as const satisfies Catalog;
 
 export type MessageKey = keyof typeof en;

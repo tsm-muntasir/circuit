@@ -443,3 +443,7 @@ CI on commit `017be9f`, green (lint, type checks, format, dependency audit, Pris
 stack and Playwright on three engines): engine 594 tests (96.7% lines, 90.9% branches, 94.4% functions), `lab-core` 407
 (99.2%, 93.2%, 97.1%), `lab-experiments` 146, `calculators` 107, `content` 28, `schemas` 75, API 324, web 545, browser 249. The tests the engine had before Phase 2 pass unchanged except for one, which expected a diode to be refused by the AC solver
 and now expects a relay to be (a diode is solved for the small signal).
+
+## Phase 7: the start of a time solve
+
+The steady-state start (`warmStart`, section 7.6) now takes the DC operating point first (each capacitor with a 1 gigaohm across it for that solve, so a capacitor with a loose lead does not leave a node without a DC path), and runs on in chunks of 12 periods of the slowest source until no capacitor voltage or inductor current has moved by more than 0.02 percent of the largest of its kind, to at most 16 chunks. Circuits that settle in the first chunk are unchanged. See [`ANALOG_LAB.md`](ANALOG_LAB.md) section 3. A supply set to below 10 mV is not reported as a short circuit: its volts and amps are the circuit's offsets.

@@ -55,6 +55,9 @@ export async function playStep(
       } else if (step.key === 'timeDiv') {
         // The time base is a list of the 1-2-5 steps, valued by the number of seconds.
         await page.getByLabel('Time per division').selectOption(String(step.value));
+      } else if (step.key === 'model') {
+        // The model of a diode, a transistor or a regulator is a choice, valued by its name.
+        await page.getByLabel('Model', { exact: true }).selectOption(String(step.value));
       } else if (/^ch[12](Coupling|On)$/.test(step.key)) {
         // Each channel of the scope is a group of its own.
         const channel = page.getByRole('group', { name: new RegExp(`Channel ${step.key[2]}`) });
@@ -74,7 +77,9 @@ export async function playStep(
             ? /^Voltage/
             : step.key === 'resistance'
               ? /^Resistance/
-              : step.key;
+              : step.key === 'breakdownVoltage'
+                ? /^Breakdown voltage/
+                : step.key;
         const field = page.getByLabel(label);
         await field.fill(String(step.value));
         await field.press('Enter');

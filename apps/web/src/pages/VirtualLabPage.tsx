@@ -17,6 +17,7 @@ import { SessionsPanel } from '../features/virtual-lab/panels/SessionsPanel';
 import { ShortcutHelp } from '../features/virtual-lab/panels/ShortcutHelp';
 import { Toolbar } from '../features/virtual-lab/panels/Toolbar';
 import { Tray } from '../features/virtual-lab/panels/Tray';
+import { ResponsePanel } from '../features/virtual-lab/panels/ResponsePanel';
 import { WaveformsPanel } from '../features/virtual-lab/panels/WaveformsPanel';
 import { loadLocalBench } from '../features/virtual-lab/state/persistence';
 import { useBenchStore } from '../features/virtual-lab/state/benchStore';
@@ -25,13 +26,15 @@ import { useAccountAutosave, useLocalAutosave } from '../features/virtual-lab/st
 import '../features/virtual-lab/virtual-lab.css';
 
 type LeftTab = 'experiment' | 'library' | 'benches';
-type BottomTab = 'console' | 'objects' | 'connections' | 'waveforms' | 'observations' | 'report';
+type BottomTab =
+  'console' | 'objects' | 'connections' | 'waveforms' | 'response' | 'observations' | 'report';
 
 const BOTTOM_TAB_LABEL = {
   console: 'vlab.page.console',
   objects: 'vlab.page.objects',
   connections: 'vlab.page.connections',
   waveforms: 'vlab.page.waveforms',
+  response: 'vlab.page.response',
   observations: 'vlab.page.observations',
   report: 'vlab.page.report',
 } as const;
@@ -63,8 +66,8 @@ export function VirtualLabPage() {
     ? ['experiment', 'library', 'benches']
     : ['library', 'benches'];
   const bottomTabs: readonly BottomTab[] = active
-    ? ['console', 'objects', 'connections', 'waveforms', 'observations', 'report']
-    : ['console', 'objects', 'connections', 'waveforms'];
+    ? ['console', 'objects', 'connections', 'waveforms', 'response', 'observations', 'report']
+    : ['console', 'objects', 'connections', 'waveforms', 'response'];
   const leftTab = leftTabs.includes(chosenLeft) ? chosenLeft : 'library';
   const bottomTab = bottomTabs.includes(chosenBottom) ? chosenBottom : 'console';
   useEffect(() => {
@@ -212,6 +215,7 @@ export function VirtualLabPage() {
           {bottomTab === 'objects' && <ObjectsPanel />}
           {bottomTab === 'connections' && <ConnectionsPanel />}
           {bottomTab === 'waveforms' && <WaveformsPanel />}
+          {bottomTab === 'response' && <ResponsePanel />}
           {bottomTab === 'observations' && <ObservationsPanel />}
           {bottomTab === 'report' && <ReportPanel />}
         </div>

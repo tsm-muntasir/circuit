@@ -468,6 +468,8 @@ function PartArtBase({
       return <To220 label={String(params['model'] ?? 'BT136')} />;
     case 'regulator-neg':
       return <To220 label={String(params['model'] ?? '7905')} />;
+    case 'regulator-adj':
+      return <To220 label="LM317" />;
     case 'optocoupler':
       return <Package type={type} label="PC817" />;
     case 'ic-dip16':
