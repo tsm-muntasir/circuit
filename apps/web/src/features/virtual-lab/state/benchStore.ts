@@ -58,6 +58,12 @@ export interface LogEntry {
 export type AccountStatus =
   'none' | 'saved' | 'pending' | 'saving' | 'conflict' | 'offline' | 'error';
 
+/** Something the bench is saying right now that is not in the log: a wire it did not make, and why. */
+export interface BenchNotice {
+  key: MessageKey;
+  params: Params;
+}
+
 export interface BenchSession {
   id: string;
   revision: number;
@@ -69,6 +75,10 @@ interface BenchState {
   /** The size of the canvas in pixels, for fitting and zooming about its middle. */
   canvas: Size;
   log: LogEntry[];
+  /** The latest thing the bench refused to do, shown over the bench until the next press or key. */
+  notice: BenchNotice | null;
+  /** Whether the list of shortcuts is open. */
+  helpOpen: boolean;
   session: BenchSession | null;
   accountStatus: AccountStatus;
   /** The revision the server holds, when a save was refused because the bench was saved somewhere else. */
@@ -85,6 +95,7 @@ interface BenchState {
   solvedBy: 'worker' | 'page';
 
   send: (event: UiEvent) => void;
+  setHelp: (open: boolean) => void;
   edit: (edit: Edit, options?: { group?: string; select?: boolean }) => EditError | undefined;
   undo: () => void;
   redo: () => void;
@@ -152,6 +163,8 @@ export const useBenchStore = create<BenchState>()((set, get) => {
     ui: initialUi(fitView(START_RECT, FALLBACK_CANVAS)),
     canvas: FALLBACK_CANVAS,
     log: [],
+    notice: null,
+    helpOpen: false,
     session: null,
     accountStatus: 'none',
     conflictRevision: null,
@@ -164,7 +177,8 @@ export const useBenchStore = create<BenchState>()((set, get) => {
     send: (event) => {
       const { ui, history, canvas } = get();
       const step = reduce(ui, event, history.present, canvas);
-      set({ ui: step.ui });
+      const clears = event.type === 'pointerDown' || event.type === 'key';
+      set({ ui: step.ui, ...(clears && get().notice !== null && { notice: null }) });
       for (const request of step.requests) {
         switch (request.kind) {
           case 'edit':
@@ -182,9 +196,25 @@ export const useBenchStore = create<BenchState>()((set, get) => {
           case 'fit':
             get().fit();
             break;
+          case 'blocked': {
+            const params = {
+              ref: request.ref,
+              plus: request.terminals[0],
+              minus: request.terminals[1],
+            };
+            set({
+              notice: { key: 'vlab.notice.supplyShort', params },
+              log: [...get().log, entry('warning', 'vlab.notice.supplyShort', params)].slice(
+                -MAX_LOG,
+              ),
+            });
+            break;
+          }
         }
       }
     },
+
+    setHelp: (helpOpen) => set({ helpOpen }),
 
     edit: (edit, options = {}) => {
       const { history, ui } = get();

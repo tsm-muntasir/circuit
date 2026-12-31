@@ -3,28 +3,34 @@ import {
   PITCH,
   SNAP,
   TABLE,
+  WIRE_HIT,
   boundsOf,
   defaultParams,
   dependentsOf,
   highlightNets,
+  hitTest,
   seatAt,
   holeRadius,
   includesRef,
   objectDef,
   rectFromPoints,
-  resolveNets,
   screenToWorld,
   seatPoint,
   snapPoint,
   wirePolyline,
+  worldToScreen,
 } from '@eee/lab-core';
 import type { NetHighlight, ObjectRef, Point } from '@eee/lab-core';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { DragEvent, KeyboardEvent, PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { useT } from '../../../i18n';
 import { useBenchStore } from '../state/benchStore';
+import { useFindings } from '../state/findings';
 import { InstrumentArt } from './art/InstrumentArt';
 import { PartArt } from './art/PartArt';
+import { FindingBadges, PinLabels, SeatTip } from './Annotations';
+import { ContextMenu } from './ContextMenu';
+import type { MenuState } from './ContextMenu';
 import { BoardView, InstrumentView, PartView, RefLabel } from './ObjectView';
 import { WirePreview, WireView } from './WireView';
 
@@ -51,6 +57,9 @@ const HANDLED = new Set([
   '-',
   '_',
   '0',
+  'g',
+  's',
+  'p',
 ]);
 
 /**
@@ -65,9 +74,15 @@ export function BenchCanvas() {
   const doc = useBenchStore((s) => s.history.present);
   const ui = useBenchStore((s) => s.ui);
   const solution = useBenchStore((s) => s.solution);
+  const setHelp = useBenchStore((s) => s.setHelp);
   const send = useBenchStore((s) => s.send);
   const setCanvas = useBenchStore((s) => s.setCanvas);
   const fit = useBenchStore((s) => s.fit);
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    svgRef.current?.focus();
+  }, []);
 
   // Track the canvas size, and fit the table to it the first time it has a size.
   const fitted = useRef(false);
@@ -134,13 +149,39 @@ export function BenchCanvas() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    send({ type: 'pointerUp', ...position(event) });
+    send({ type: 'pointerUp', ...position(event), shift: event.shiftKey });
+  };
+
+  // A right click: the object under it joins the selection if it was not in it, and the menu opens there.
+  const onContextMenu = (event: MouseEvent<SVGSVGElement>): void => {
+    event.preventDefault();
+    const p = position(event);
+    const state = useBenchStore.getState();
+    const hit = hitTest(state.history.present, p.world, Math.max(WIRE_HIT, 5 / state.ui.view.zoom));
+    if (hit !== undefined && !includesRef(state.ui.selection, hit)) {
+      send({ type: 'select', refs: [hit], additive: false });
+    } else if (hit === undefined && state.ui.selection.length > 0) {
+      send({ type: 'select', refs: [], additive: false });
+    }
+    setMenu({ at: p.client });
   };
 
   const onKeyDown = (event: KeyboardEvent<SVGSVGElement>): void => {
     if (event.key === ' ') {
       spaceDown.current = true;
       event.preventDefault();
+      return;
+    }
+    // The menu key and Shift+F10 open the menu at the keyboard cursor, as a right click does with the pointer.
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      const state = useBenchStore.getState();
+      setMenu({ at: worldToScreen(state.ui.view, state.ui.cursor) });
+      return;
+    }
+    if (event.key === '?') {
+      event.preventDefault();
+      setHelp(true);
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
@@ -171,7 +212,7 @@ export function BenchCanvas() {
   const { view, mode, selection } = ui;
   const dragging = mode.kind === 'dragging' && mode.moved ? mode : null;
   // The nets, read from what is seated. Redone only when a board, a part or a wire changes.
-  const nets = useMemo(() => resolveNets(doc), [doc]);
+  const { nets, findings } = useFindings();
   const shown = useMemo(() => highlightNets(doc, nets, selection), [doc, nets, selection]);
   const lines = useMemo(() => doc.wires.map((w) => wirePolyline(doc, w)), [doc]);
   const occupied = useMemo(() => {
@@ -209,7 +250,7 @@ export function BenchCanvas() {
   const selected = (ref: ObjectRef): boolean => includesRef(selection, ref);
 
   const armedDef = ui.armed === null ? undefined : objectDef(ui.armed);
-  const ghostAt = ui.pointer === null ? null : snapPoint(ui.pointer, SNAP);
+  const ghostAt = ui.pointer === null ? null : ui.snap ? snapPoint(ui.pointer, SNAP) : ui.pointer;
 
   return (
     <>
@@ -231,7 +272,7 @@ export function BenchCanvas() {
         onKeyUp={onKeyUp}
         onDragOver={onDragOver}
         onDrop={onDrop}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={onContextMenu}
       >
         <defs>
           <pattern id="vlab-grid" width={100} height={100} patternUnits="userSpaceOnUse">
@@ -247,14 +288,16 @@ export function BenchCanvas() {
             rx={6}
             className="vlab-table"
           />
-          <rect
-            x={TABLE.x}
-            y={TABLE.y}
-            width={TABLE.w}
-            height={TABLE.h}
-            rx={6}
-            fill="url(#vlab-grid)"
-          />
+          {ui.grid && (
+            <rect
+              x={TABLE.x}
+              y={TABLE.y}
+              width={TABLE.w}
+              height={TABLE.h}
+              rx={6}
+              fill="url(#vlab-grid)"
+            />
+          )}
 
           {doc.boards.map((b) => (
             <BoardView
@@ -301,6 +344,8 @@ export function BenchCanvas() {
               </g>
             );
           })}
+          {ui.pinLabels && <PinLabels parts={doc.parts} offset={offsetFor} />}
+          <FindingBadges doc={doc} findings={findings} zoom={view.zoom} />
           {target !== undefined && target.seat.kind !== 'hole' && (
             <circle
               className="vlab-hole-hover"
@@ -380,8 +425,10 @@ export function BenchCanvas() {
             r={PITCH}
             vectorEffect="non-scaling-stroke"
           />
+          <SeatTip doc={doc} zoom={view.zoom} />
         </g>
       </svg>
+      {menu !== null && <ContextMenu menu={menu} selection={selection} onClose={closeMenu} />}
     </>
   );
 }

@@ -44,6 +44,11 @@ export function Toolbar({ children }: { children?: ReactNode }) {
   const selection = useBenchStore((s) => s.ui.selection);
   const wireColour = useBenchStore((s) => s.ui.wireColour);
   const zoom = useBenchStore((s) => s.ui.view.zoom);
+  const snap = useBenchStore((s) => s.ui.snap);
+  const grid = useBenchStore((s) => s.ui.grid);
+  const pinLabels = useBenchStore((s) => s.ui.pinLabels);
+  const helpOpen = useBenchStore((s) => s.helpOpen);
+  const setHelp = useBenchStore((s) => s.setHelp);
   const send = useBenchStore((s) => s.send);
   const undo = useBenchStore((s) => s.undo);
   const redo = useBenchStore((s) => s.redo);
@@ -146,6 +151,32 @@ export function Toolbar({ children }: { children?: ReactNode }) {
           {percent}%
         </button>
         <ToolButton label={t('vlab.toolbar.zoomIn')} icon="zoom-in" onClick={() => zoomBy(1.25)} />
+      </div>
+      <div className="btn-group btn-group-sm" role="group" aria-label={t('vlab.toolbar.aids')}>
+        <ToolButton
+          label={t('vlab.toolbar.snap')}
+          icon="magnet"
+          pressed={snap}
+          onClick={() => send({ type: 'toggle', option: 'snap' })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.grid')}
+          icon="grid-3x3"
+          pressed={grid}
+          onClick={() => send({ type: 'toggle', option: 'grid' })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.pins')}
+          icon="tag"
+          pressed={pinLabels}
+          onClick={() => send({ type: 'toggle', option: 'pinLabels' })}
+        />
+        <ToolButton
+          label={t('vlab.toolbar.help')}
+          icon="keyboard"
+          pressed={helpOpen}
+          onClick={() => setHelp(!helpOpen)}
+        />
       </div>
       <button
         type="button"

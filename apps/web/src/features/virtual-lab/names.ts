@@ -1,4 +1,4 @@
-import type { Category, ObjectType, WireColour } from '@eee/lab-core';
+import type { AlignHow, Category, ObjectType, WireColour } from '@eee/lab-core';
 import type { Experiment } from '@eee/lab-experiments';
 import type { MessageKey } from '../../i18n';
 
@@ -120,6 +120,17 @@ export const BOARD_NAME: Record<string, MessageKey> = {
   'bb-170': 'vlab.board.bb170',
 };
 
+export const ALIGN_LABEL: Record<AlignHow, MessageKey> = {
+  left: 'vlab.align.left',
+  right: 'vlab.align.right',
+  top: 'vlab.align.top',
+  bottom: 'vlab.align.bottom',
+  'centre-x': 'vlab.align.centreX',
+  'centre-y': 'vlab.align.centreY',
+  'spread-x': 'vlab.align.spreadX',
+  'spread-y': 'vlab.align.spreadY',
+};
+
 export const WIRE_COLOUR_LABEL: Record<WireColour, MessageKey> = {
   red: 'vlab.wire.colour.red',
   black: 'vlab.wire.colour.black',
@@ -146,4 +157,44 @@ export const EXPERIMENT_GROUP_NAME: Record<Experiment['group'], MessageKey> = {
   ac: 'vlab.exp.group.ac',
   electronics: 'vlab.exp.group.electronics',
   digital: 'vlab.exp.group.digital',
+};
+
+/**
+ * What each lead of a part is for, as the data sheet of the part gives it. The leads of a package with many pins are
+ * named by their numbers and are not listed here: a pin's job depends on the device in the package.
+ */
+export const PIN_ROLE: Readonly<Record<string, MessageKey>> = {
+  'resistor.A': 'vlab.pin.lead',
+  'resistor.B': 'vlab.pin.lead',
+  'inductor.A': 'vlab.pin.lead',
+  'inductor.B': 'vlab.pin.lead',
+  'capacitor.A': 'vlab.pin.lead',
+  'capacitor.B': 'vlab.pin.lead',
+  'capacitor-electrolytic.+': 'vlab.pin.positive',
+  'capacitor-electrolytic.-': 'vlab.pin.negative',
+  'potentiometer.A': 'vlab.pin.trackEnd',
+  'potentiometer.W': 'vlab.pin.wiper',
+  'potentiometer.B': 'vlab.pin.trackEnd',
+  'diode.A': 'vlab.pin.anode',
+  'diode.K': 'vlab.pin.cathode',
+  'zener.A': 'vlab.pin.anode',
+  'zener.K': 'vlab.pin.cathode',
+  'led.A': 'vlab.pin.anode',
+  'led.K': 'vlab.pin.cathode',
+  'transistor-npn.E': 'vlab.pin.emitter',
+  'transistor-npn.B': 'vlab.pin.base',
+  'transistor-npn.C': 'vlab.pin.collector',
+  'transistor-pnp.E': 'vlab.pin.emitter',
+  'transistor-pnp.B': 'vlab.pin.base',
+  'transistor-pnp.C': 'vlab.pin.collector',
+  'mosfet-n.S': 'vlab.pin.source',
+  'mosfet-n.G': 'vlab.pin.gate',
+  'mosfet-n.D': 'vlab.pin.drain',
+  'regulator.IN': 'vlab.pin.input',
+  'regulator.COM': 'vlab.pin.common',
+  'regulator.OUT': 'vlab.pin.output',
+  'switch.1': 'vlab.pin.contact',
+  'switch.2': 'vlab.pin.contact',
+  'battery-9v.+': 'vlab.pin.positive',
+  'battery-9v.-': 'vlab.pin.negative',
 };

@@ -306,3 +306,152 @@
   border-radius: 3px;
   background: #0a1510;
 }
+
+/* Phase 3: the menu, the status strip, the shortcut list, and what is drawn over the bench to explain it. */
+.vlab-menu {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.35);
+}
+.vlab-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+}
+.vlab-menu__item:hover,
+.vlab-menu__item:focus-visible {
+  background: var(--bs-tertiary-bg);
+  outline: 2px solid var(--vlab-accent);
+  outline-offset: -2px;
+}
+.vlab-menu__item kbd {
+  margin-left: auto;
+  font-size: 0.7rem;
+}
+
+.vlab-status {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 3;
+  max-width: min(32rem, calc(100% - 1rem));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+.vlab-status__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 999px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.8rem;
+}
+.vlab-status__button:disabled {
+  opacity: 1;
+}
+.vlab-status__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #2f9e5a;
+}
+.vlab-status__button[data-state='warning'] .vlab-status__dot {
+  background: #e0a100;
+}
+.vlab-status__button[data-state='note'] .vlab-status__dot,
+.vlab-status__button[data-state='hidden'] .vlab-status__dot {
+  background: #6c8cb0;
+}
+.vlab-status__list {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  background: var(--bs-body-bg);
+}
+.vlab-status__notice {
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid #b02a37;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.8rem;
+}
+
+.vlab-help {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 4;
+  width: min(36rem, calc(100% - 1rem));
+  max-height: calc(100% - 1rem);
+  overflow: auto;
+  padding: 0.75rem;
+}
+.vlab-help__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem;
+}
+.vlab-help__row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin-bottom: 0.2rem;
+}
+.vlab-help__row dt {
+  flex: 0 0 9rem;
+  font-weight: 400;
+}
+
+.vlab-pin {
+  fill: var(--vlab-ref);
+  paint-order: stroke;
+  stroke: var(--vlab-table-edge);
+  stroke-width: 0.45px;
+  stroke-linejoin: round;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.vlab-tip {
+  fill: #101418;
+  stroke: #ffffff;
+  stroke-width: 0.5px;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.92;
+}
+.vlab-tip__text {
+  fill: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.vlab-badge {
+  fill: #ffb703;
+  stroke: #5a3d00;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.vlab-badge__mark {
+  fill: #2a1c00;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}

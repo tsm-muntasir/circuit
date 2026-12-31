@@ -8,6 +8,7 @@ export * from './view.ts';
 export * from './interaction.ts';
 export * from './colourCode.ts';
 export * from './connectivity.ts';
+export * from './wiring.ts';
 export * from './labels.ts';
 export * from './instruments.ts';
 export * from './netlist.ts';

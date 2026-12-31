@@ -5,6 +5,7 @@ import { api, errorMessage } from '../services/apiClient';
 import { useAuthStore } from '../stores/authStore';
 import { BenchCanvas } from '../features/virtual-lab/bench/BenchCanvas';
 import { AccountBar } from '../features/virtual-lab/panels/AccountBar';
+import { CircuitStatus } from '../features/virtual-lab/panels/CircuitStatus';
 import { ConsolePanel } from '../features/virtual-lab/panels/ConsolePanel';
 import { ExperimentPanel } from '../features/virtual-lab/experiments/ExperimentPanel';
 import { ObservationsPanel } from '../features/virtual-lab/experiments/ObservationsPanel';
@@ -13,6 +14,7 @@ import { ConnectionsPanel } from '../features/virtual-lab/panels/ConnectionsPane
 import { ObjectsPanel } from '../features/virtual-lab/panels/ObjectsPanel';
 import { PropertiesPanel } from '../features/virtual-lab/panels/PropertiesPanel';
 import { SessionsPanel } from '../features/virtual-lab/panels/SessionsPanel';
+import { ShortcutHelp } from '../features/virtual-lab/panels/ShortcutHelp';
 import { Toolbar } from '../features/virtual-lab/panels/Toolbar';
 import { Tray } from '../features/virtual-lab/panels/Tray';
 import { loadLocalBench } from '../features/virtual-lab/state/persistence';
@@ -175,6 +177,8 @@ export function VirtualLabPage() {
           </div>
         )}
         <BenchCanvas />
+        <CircuitStatus />
+        <ShortcutHelp />
       </div>
       <div className="vlab__right">
         <PropertiesPanel />

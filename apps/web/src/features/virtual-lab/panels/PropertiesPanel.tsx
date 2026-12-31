@@ -1,6 +1,8 @@
 import {
+  ALIGN_HOWS,
   BREADBOARD_MODELS,
   WIRE_COLOURS,
+  alignMinimum,
   findBreadboardModel,
   findObject,
   holeLabel,
@@ -20,10 +22,18 @@ import type {
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { useT } from '../../../i18n';
-import { BOARD_NAME, CHOICE_NAME, OBJECT_NAME, PARAM_NAME, WIRE_COLOUR_WORD } from '../names';
+import {
+  ALIGN_LABEL,
+  BOARD_NAME,
+  CHOICE_NAME,
+  OBJECT_NAME,
+  PARAM_NAME,
+  WIRE_COLOUR_WORD,
+} from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
 import { NumberField, TextField } from './fields';
 import { BenchSettings } from './BenchSettings';
+import { DataSheet } from './DataSheet';
 import { InstrumentPanel } from './InstrumentPanel';
 
 function ParamField({ part, param }: { part: PlacedPart; param: ParamDef }) {
@@ -235,6 +245,7 @@ function PartProperties({
         def.params.map((param) => (
           <ParamField key={param.key} part={object as PlacedPart} param={param} />
         ))}
+      {kind === 'part' && <DataSheet part={object as PlacedPart} />}
       {kind === 'instrument' && <InstrumentPanel instrument={object as PlacedInstrument} />}
       <PositionFields target={target} x={object.x} y={object.y} />
       {kind === 'part' && <SeatingFields part={object as PlacedPart} />}
@@ -334,6 +345,32 @@ function WireProperties({ wire }: { wire: Wire }) {
   );
 }
 
+/** Line up the objects that are selected, or spread them evenly. Only the ways that make sense for the count are shown. */
+function AlignTools({ selection }: { selection: readonly ObjectRef[] }) {
+  const t = useT();
+  const edit = useBenchStore((s) => s.edit);
+  const movable = selection.filter((r) => r.kind !== 'wire');
+  const hows = ALIGN_HOWS.filter((how) => movable.length >= alignMinimum(how));
+  if (hows.length === 0) return null;
+  return (
+    <div className="mb-2">
+      <p className="small mb-1">{t('vlab.align.title')}</p>
+      <div className="d-flex flex-wrap gap-1">
+        {hows.map((how) => (
+          <button
+            key={how}
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            onClick={() => void edit({ type: 'align', targets: movable, how })}
+          >
+            {t(ALIGN_LABEL[how])}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Properties of the selection, or of the bench when nothing is selected. */
 export function PropertiesPanel() {
   const t = useT();
@@ -359,6 +396,7 @@ export function PropertiesPanel() {
         <h2 id="vlab-props-title" className="h6 mb-2">
           {t('vlab.props.selected', { count: selection.length })}
         </h2>
+        <AlignTools selection={selection} />
         <ObjectActions />
       </>
     );

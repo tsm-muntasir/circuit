@@ -1,11 +1,4 @@
-import {
-  WIRE_COLOURS,
-  findBreadboardModel,
-  parseSeatLabel,
-  resolveNets,
-  seatLabel,
-  structuralFindings,
-} from '@eee/lab-core';
+import { WIRE_COLOURS, findBreadboardModel, parseSeatLabel, seatLabel } from '@eee/lab-core';
 import type {
   BenchDocument,
   BenchSolution,
@@ -17,11 +10,12 @@ import type {
   WireColour,
 } from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../../../i18n';
 import type { MessageKey } from '../../../i18n';
 import { WIRE_COLOUR_WORD } from '../names';
 import { ERROR_KEY, useBenchStore } from '../state/benchStore';
+import { useFindings } from '../state/findings';
 import { DMM_MODE_NAME } from './InstrumentPanel';
 
 export const FINDING_KEY: Record<FindingCode | SimFindingCode, MessageKey> = {
@@ -261,7 +255,13 @@ function NetLine({
   );
 }
 
-function FindingLine({ doc, finding }: { doc: BenchDocument; finding: Finding | SimFinding }) {
+export function FindingLine({
+  doc,
+  finding,
+}: {
+  doc: BenchDocument;
+  finding: Finding | SimFinding;
+}) {
   const t = useT();
   const send = useBenchStore((s) => s.send);
   const fix = FIX_KEY[finding.code];
@@ -308,16 +308,7 @@ export function ConnectionsPanel() {
 
   const solution = useBenchStore((s) => s.solution);
   const solvedBy = useBenchStore((s) => s.solvedBy);
-  const nets = useMemo(() => resolveNets(doc), [doc]);
-  // In assessment mode the checks are not shown until the experiment is handed in.
-  const hidden =
-    doc.settings.mode === 'assessment' &&
-    doc.experiment !== undefined &&
-    doc.experiment.submission === undefined;
-  const findings = useMemo(
-    () => (hidden ? [] : [...structuralFindings(doc, nets), ...(solution?.findings ?? [])]),
-    [doc, nets, solution, hidden],
-  );
+  const { nets, findings, hidden } = useFindings();
   const shown = nets.nets.filter(
     (n) => n.terminals.length > 0 || n.wires.length > 0 || n.jacks.length > 0,
   );

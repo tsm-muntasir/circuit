@@ -327,10 +327,32 @@ export function objectsInRect(doc: BenchDocument, rect: Rect): ObjectRef[] {
 // ---------------------------------------------------------------------------------------------------------------
 // Edits
 
+/**
+ * Ways to line objects up, measured on the centres of the objects: to the smallest or largest x or y of the group, to
+ * the middle of the group, or spread so the gaps between centres are equal (the two outermost stay where they are).
+ */
+export type AlignHow =
+  'left' | 'right' | 'top' | 'bottom' | 'centre-x' | 'centre-y' | 'spread-x' | 'spread-y';
+
+export const ALIGN_HOWS: readonly AlignHow[] = [
+  'left',
+  'right',
+  'top',
+  'bottom',
+  'centre-x',
+  'centre-y',
+  'spread-x',
+  'spread-y',
+];
+
+/** The fewest objects each way of lining up makes sense for: spreading needs a middle one to move. */
+export const alignMinimum = (how: AlignHow): number => (how.startsWith('spread') ? 3 : 2);
+
 export type Edit =
   | { type: 'add'; objectType: string; x: number; y: number; rotation?: Rotation }
   | { type: 'addBoard'; model: string; x: number; y: number }
   | { type: 'move'; targets: readonly ObjectRef[]; dx: number; dy: number }
+  | { type: 'align'; targets: readonly ObjectRef[]; how: AlignHow }
   | { type: 'setPosition'; target: ObjectRef; x: number; y: number }
   | { type: 'rotate'; targets: readonly ObjectRef[]; delta: number }
   | { type: 'delete'; targets: readonly ObjectRef[] }
@@ -655,6 +677,53 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
       }
       const wires = regrownWires(doc, next);
       return wires === undefined ? refuse(doc, 'wire-too-long') : done({ ...next, wires });
+    }
+
+    case 'align': {
+      const movable = edit.targets.filter((t) => t.kind !== 'wire');
+      const found = movable.map((t) => ({ ref: t, o: findObject(doc, t) }));
+      if (found.some((f) => f.o === undefined)) return refuse(doc, 'unknown-object');
+      if (movable.length < alignMinimum(edit.how)) return refuse(doc, 'bad-value');
+      const items = found.map((f) => {
+        const o = f.o as PlacedBoard | PlacedPart | PlacedInstrument;
+        return { ref: f.ref, x: o.x, y: o.y };
+      });
+      const horizontal = edit.how.endsWith('x') || edit.how === 'left' || edit.how === 'right';
+      const key = horizontal ? 'x' : 'y';
+      const values = items.map((i) => i[key]);
+      const lo = Math.min(...values);
+      const hi = Math.max(...values);
+      const target = new Map<string, number>();
+      const idOf = (r: ObjectRef): string => `${r.kind}:${r.id}`;
+      if (edit.how.startsWith('spread')) {
+        const sorted = [...items].sort((a, b) => a[key] - b[key]);
+        sorted.forEach((it, n) =>
+          target.set(idOf(it.ref), lo + ((hi - lo) * n) / (sorted.length - 1)),
+        );
+      } else {
+        const to =
+          edit.how === 'left' || edit.how === 'top'
+            ? lo
+            : edit.how === 'right' || edit.how === 'bottom'
+              ? hi
+              : (lo + hi) / 2;
+        for (const it of items) target.set(idOf(it.ref), to);
+      }
+      let next = doc;
+      for (const it of items) {
+        const d = (target.get(idOf(it.ref)) ?? it[key]) - it[key];
+        if (d === 0) continue;
+        const result = applyEdit(next, {
+          type: 'move',
+          targets: [it.ref],
+          dx: horizontal ? d : 0,
+          dy: horizontal ? 0 : d,
+        });
+        if (result.error !== undefined) return refuse(doc, result.error);
+        notices.push(...(result.notices ?? []));
+        next = result.doc;
+      }
+      return done(next);
     }
 
     case 'setPosition': {

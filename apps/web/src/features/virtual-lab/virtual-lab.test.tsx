@@ -1238,3 +1238,144 @@ describe('the drawings of the instruments and the leads', () => {
     expect(drawn[2]!.querySelector('.vlab-wire-pin')).not.toBeNull();
   });
 });
+
+describe('the workspace: menu, aids, status and data sheet', () => {
+  const dropPart = (type: string, x: number, y: number) =>
+    act(() => state().send({ type: 'drop', objectType: type, world: { x, y } }));
+
+  it('a right click on a part selects it and offers rotate, duplicate and delete', () => {
+    const canvas = renderLab();
+    dropPart('resistor', -300, -200);
+    act(() => state().send({ type: 'select', refs: [], additive: false }));
+    const at = { x: doc().parts[0]!.x, y: doc().parts[0]!.y };
+    fireEvent.contextMenu(canvas, { clientX: at.x, clientY: at.y });
+    expect(state().ui.selection).toEqual([{ kind: 'part', id: doc().parts[0]!.id }]);
+    const menu = screen.getByRole('menu', { name: 'Bench actions' });
+    expect(within(menu).getByRole('menuitem', { name: 'Rotate (R)' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Duplicate (Ctrl+D)' })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^Delete/ }));
+    expect(doc().parts).toHaveLength(0);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('a right click on the bare table offers the view aids, and the entries switch them', () => {
+    const canvas = renderLab();
+    fireEvent.contextMenu(canvas, { clientX: -300, clientY: 250 });
+    const menu = screen.getByRole('menu', { name: 'Bench actions' });
+    expect(within(menu).getByRole('menuitem', { name: 'Select everything' })).toBeInTheDocument();
+    const grid = within(menu).getByRole('menuitemcheckbox', { name: 'Show grid (G)' });
+    expect(grid).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(grid);
+    expect(state().ui.grid).toBe(false);
+  });
+
+  it('Escape closes the menu and the arrow keys move through it', () => {
+    const canvas = renderLab();
+    fireEvent.contextMenu(canvas, { clientX: -300, clientY: 250 });
+    const menu = screen.getByRole('menu');
+    const items = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('the toolbar and the keys G, S and P switch the grid, the snap and the lead names', () => {
+    const canvas = renderLab();
+    const grid = screen.getByRole('button', { name: 'Show grid (G)' });
+    expect(grid).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(grid);
+    expect(state().ui.grid).toBe(false);
+    fireEvent.keyDown(canvas, { key: 's' });
+    expect(state().ui.snap).toBe(false);
+    dropPart('resistor', -300, -200);
+    expect(canvas.querySelectorAll('.vlab-pin')).toHaveLength(0);
+    fireEvent.keyDown(canvas, { key: 'p' });
+    expect([...canvas.querySelectorAll('.vlab-pin')].map((n) => n.textContent)).toEqual(['A', 'B']);
+  });
+
+  it('? opens the list of shortcuts and Escape closes it', () => {
+    const canvas = renderLab();
+    fireEvent.keyDown(canvas, { key: '?' });
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Ctrl+D')).toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
+  });
+
+  it('shows the data sheet of a part: its leads, and what it is rated for', () => {
+    renderLab();
+    dropPart('led', -300, -200);
+    const sheet = screen.getByText(/^Data sheet: LED/);
+    fireEvent.click(sheet);
+    const table = screen.getByRole('table', { name: 'Leads and what they are for' });
+    expect(within(table).getByText('Anode (current goes in here)')).toBeInTheDocument();
+    expect(within(table).getByText('Cathode (current comes out here)')).toBeInTheDocument();
+    expect(screen.getByText(/Rated for 25 mA continuously/)).toBeInTheDocument();
+  });
+
+  it('puts a badge on an object with a warning, and says how many in the status', () => {
+    renderLab();
+    expect(screen.getByText('Nothing on the bench to check')).toBeInTheDocument();
+    act(() => {
+      state().edit({
+        type: 'addWire',
+        a: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+        b: { kind: 'free', x: 0, y: 120 },
+        colour: 'red',
+      });
+    });
+    expect(document.querySelector('[data-badge="wire:w1"]')).not.toBeNull();
+    expect(screen.getByText('1 problem to look at')).toBeInTheDocument();
+  });
+
+  it('does not make a wire across a supply, says why, and makes it when Shift is held', () => {
+    const canvas = renderLab();
+    act(() => {
+      state().edit({ type: 'add', objectType: 'psu', x: -300, y: -200 });
+    });
+    const psu = doc().instruments[0]!;
+    const jack = (name: string) =>
+      seatPoint(doc(), { kind: 'jack', instrumentId: psu.id, jack: name })!;
+    fireEvent.click(screen.getByRole('button', { name: 'Wire (W)' }));
+    const from = jack('POS');
+    const to = jack('NEG');
+    fireEvent.pointerDown(canvas, pointer(from.x, from.y));
+    fireEvent.pointerMove(canvas, pointer(to.x, to.y));
+    fireEvent.pointerUp(canvas, pointer(to.x, to.y));
+    expect(doc().wires).toHaveLength(0);
+    expect(screen.getByRole('alert')).toHaveTextContent(/short across the supply/);
+    fireEvent.pointerDown(canvas, pointer(from.x, from.y));
+    fireEvent.pointerMove(canvas, pointer(to.x, to.y));
+    fireEvent.pointerUp(canvas, pointer(to.x, to.y, { shiftKey: true }));
+    expect(doc().wires).toHaveLength(1);
+  });
+
+  it('draws a wire in one drag from one hole to another', () => {
+    const canvas = renderLab();
+    fireEvent.click(screen.getByRole('button', { name: 'Wire (W)' }));
+    const a = holePoint('a10');
+    const b = holePoint('a20');
+    fireEvent.pointerDown(canvas, pointer(a.x, a.y));
+    fireEvent.pointerMove(canvas, pointer(b.x, b.y));
+    fireEvent.pointerUp(canvas, pointer(b.x, b.y));
+    expect(doc().wires).toHaveLength(1);
+  });
+
+  it('lines up two selected parts from the properties', () => {
+    renderLab();
+    dropPart('resistor', -300, -200);
+    dropPart('led', -200, -150);
+    act(() =>
+      state().send({
+        type: 'select',
+        refs: doc().parts.map((p) => ({ kind: 'part' as const, id: p.id })),
+        additive: false,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Align left' }));
+    const xs = doc().parts.map((p) => p.x);
+    expect(xs[0]).toBe(xs[1]);
+  });
+});

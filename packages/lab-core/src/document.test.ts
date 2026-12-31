@@ -515,3 +515,79 @@ describe('the experiment a bench belongs to', () => {
     assert.equal(applyEdit(doc, { type: 'setAnswer', id: 'q3', text: 'b' }).error, undefined);
   });
 });
+
+describe('lining objects up', () => {
+  // Positions are whole pitches, because a part put on the bench lands on the half-pitch grid.
+  const X = [-50 * PITCH, 10 * PITCH, 80 * PITCH];
+  const Y = [15 * PITCH, -25 * PITCH, 50 * PITCH];
+  const three = (): { doc: BenchDocument; refs: ObjectRef[] } => {
+    let doc = fresh();
+    const refs: ObjectRef[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const r = applyEdit(doc, { type: 'add', objectType: 'resistor', x: X[i]!, y: Y[i]! });
+      doc = r.doc;
+      refs.push(r.created[0]!);
+    }
+    return { doc, refs };
+  };
+  const round = (v: number): number => Math.round(v * 1e6) / 1e6;
+  const xs = (doc: BenchDocument) => doc.parts.map((p) => round(p.x));
+  const ys = (doc: BenchDocument) => doc.parts.map((p) => round(p.y));
+  const same = (v: number): number[] => [round(v), round(v), round(v)];
+
+  it('starts from the positions it was given', () => {
+    const { doc } = three();
+    assert.deepEqual(xs(doc), X.map(round));
+    assert.deepEqual(ys(doc), Y.map(round));
+  });
+
+  it('left and right put every centre at the smallest and the largest x', () => {
+    const { doc, refs } = three();
+    assert.deepEqual(xs(apply(doc, { type: 'align', targets: refs, how: 'left' })), same(-127));
+    assert.deepEqual(xs(apply(doc, { type: 'align', targets: refs, how: 'right' })), same(203.2));
+  });
+
+  it('top, bottom and the centres work the same way on y and on the middle of the group', () => {
+    const { doc, refs } = three();
+    assert.deepEqual(ys(apply(doc, { type: 'align', targets: refs, how: 'top' })), same(-63.5));
+    assert.deepEqual(ys(apply(doc, { type: 'align', targets: refs, how: 'bottom' })), same(127));
+    // The middle of -127 and 203.2 is 38.1. The middle of -63.5 and 127 is 31.75.
+    assert.deepEqual(xs(apply(doc, { type: 'align', targets: refs, how: 'centre-x' })), same(38.1));
+    assert.deepEqual(
+      ys(apply(doc, { type: 'align', targets: refs, how: 'centre-y' })),
+      same(31.75),
+    );
+  });
+
+  it('spreading keeps the two outermost where they are and puts the one between at the middle', () => {
+    const { doc, refs } = three();
+    // x of the three is -127, 25.4 and 203.2, so the middle one goes to 38.1. The list is not in bench order.
+    const spread = apply(doc, {
+      type: 'align',
+      targets: [refs[2]!, refs[0]!, refs[1]!],
+      how: 'spread-x',
+    });
+    assert.deepEqual(xs(spread), [-127, 38.1, 203.2]);
+    assert.deepEqual(ys(spread), ys(doc), 'y is untouched');
+  });
+
+  it('only moves the objects named, and wires in the list are ignored', () => {
+    const { doc, refs } = three();
+    const out = apply(doc, { type: 'align', targets: [refs[0]!, refs[1]!], how: 'right' });
+    assert.deepEqual(xs(out), [25.4, 25.4, 203.2]);
+    const withWire: ObjectRef[] = [...refs.slice(0, 2), { kind: 'wire', id: 'w9' }];
+    assert.deepEqual(
+      xs(apply(doc, { type: 'align', targets: withWire, how: 'right' })),
+      [25.4, 25.4, 203.2],
+    );
+  });
+
+  it('refuses a group too small to line up, and an object that is not there', () => {
+    const { doc, refs } = three();
+    const error = (targets: ObjectRef[], how: 'left' | 'spread-x') =>
+      applyEdit(doc, { type: 'align', targets, how }).error;
+    assert.equal(error([refs[0]!], 'left'), 'bad-value');
+    assert.equal(error([refs[0]!, refs[1]!], 'spread-x'), 'bad-value');
+    assert.equal(error([refs[0]!, { kind: 'part', id: 'p99' }], 'left'), 'unknown-object');
+  });
+});

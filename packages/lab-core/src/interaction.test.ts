@@ -28,6 +28,7 @@ class Bench {
   undone = 0;
   redone = 0;
   fits = 0;
+  blocked: Extract<UiRequest, { kind: 'blocked' }>[] = [];
 
   send(event: UiEvent): UiRequest[] {
     const step = reduce(this.ui, event, this.doc, CANVAS);
@@ -39,6 +40,7 @@ class Bench {
         if (request.select === 'created') this.ui = { ...this.ui, selection: result.created };
       } else if (request.kind === 'undo') this.undone += 1;
       else if (request.kind === 'redo') this.redone += 1;
+      else if (request.kind === 'blocked') this.blocked.push(request);
       else this.fits += 1;
     }
     this.ui = { ...this.ui, selection: pruneSelection(this.doc, this.ui.selection) };
@@ -64,11 +66,12 @@ class Bench {
       client: { x: world.x * VIEW.zoom + VIEW.x, y: world.y * VIEW.zoom + VIEW.y },
     });
   }
-  up(world: Point): void {
+  up(world: Point, shift = false): void {
     this.send({
       type: 'pointerUp',
       world,
       client: { x: world.x * VIEW.zoom + VIEW.x, y: world.y * VIEW.zoom + VIEW.y },
+      shift,
     });
   }
   key(key: string, shift = false, ctrl = false): UiRequest[] {
@@ -700,4 +703,169 @@ function applyAndKeep(b: Bench, edit: Parameters<typeof applyEdit>[1]): void {
   const r = applyEdit(b.doc, edit);
   assert.equal(r.error, undefined, `${edit.type}: ${r.error}`);
   b.doc = r.doc;
+}
+
+describe('drawing a wire by dragging', () => {
+  const at = (b: Bench, hole: string) => holeWorld(b.doc.boards[0]!, hole)!;
+
+  it('press on one hole, drag, and let go over another: one wire, made on release', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    const from = at(b, 't/10/a');
+    const to = at(b, 't/30/e');
+    b.down(from);
+    assert.equal(b.ui.mode.kind, 'wiring');
+    b.move(to);
+    assert.equal(b.doc.wires.length, 0, 'nothing is made while the pointer is down');
+    b.up(to);
+    assert.equal(b.doc.wires.length, 1);
+    assert.deepEqual(
+      [b.doc.wires[0]!.a, b.doc.wires[0]!.b],
+      [
+        { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+        { kind: 'hole', boardId: 'b1', hole: 't/30/e' },
+      ],
+    );
+    assert.equal(b.ui.mode.kind, 'idle');
+  });
+
+  it('let go over empty bench after a drag: the wire goes on, and the next click on a hole ends it', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    b.down(at(b, 't/10/a'));
+    b.move({ x: 300, y: 300 });
+    b.up({ x: 300, y: 300 });
+    assert.equal(b.ui.mode.kind, 'wiring');
+    assert.equal(b.doc.wires.length, 0);
+    const to = at(b, 't/20/a');
+    b.down(to);
+    b.up(to);
+    assert.equal(b.doc.wires.length, 1);
+  });
+
+  it('a release in the hole the wire began in makes nothing', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    const from = at(b, 't/10/a');
+    b.down(from);
+    b.move({ x: from.x + 20, y: from.y });
+    b.up(from);
+    assert.equal(b.doc.wires.length, 0);
+  });
+
+  it('a wire with a bend in it is not ended by a release: only a click on a hole ends it', () => {
+    const b = new Bench();
+    b.send({ type: 'setTool', tool: 'wire' });
+    b.down(at(b, 't/10/a'));
+    b.up(at(b, 't/10/a'));
+    b.down({ x: -30, y: 0 });
+    b.up({ x: -30, y: 0 });
+    const to = at(b, 't/40/a');
+    b.down(to);
+    b.up(to);
+    assert.equal(b.doc.wires.length, 1);
+    assert.equal(b.doc.wires[0]!.route.length, 1);
+  });
+});
+
+describe('a wire that would short a supply', () => {
+  const jack = (jack: string) => ({ kind: 'jack' as const, instrumentId: 'i1', jack });
+  const start = (): Bench => {
+    const b = new Bench();
+    applyAndKeep(b, { type: 'add', objectType: 'psu', x: -300, y: -200 });
+    b.send({ type: 'setTool', tool: 'wire' });
+    return b;
+  };
+  const drag = (b: Bench, from: Point, to: Point, shift = false): void => {
+    b.down(from);
+    b.move(to);
+    b.up(to, shift);
+  };
+
+  it('is not made when it goes from the + jack to the - jack, and the person is told which source', () => {
+    const b = start();
+    drag(b, seatPoint(b.doc, jack('POS'))!, seatPoint(b.doc, jack('NEG'))!);
+    assert.equal(b.doc.wires.length, 0);
+    assert.deepEqual(b.blocked, [
+      { kind: 'blocked', reason: 'supply-short', ref: 'PSU1', terminals: ['POS', 'NEG'] },
+    ]);
+  });
+
+  it('is not made when it joins the two terminals through a breadboard strip', () => {
+    const b = start();
+    applyAndKeep(b, {
+      type: 'addWire',
+      a: jack('POS'),
+      b: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+      colour: 'red',
+    });
+    drag(b, seatPoint(b.doc, jack('NEG'))!, holeWorld(b.doc.boards[0]!, 't/10/d')!);
+    assert.equal(b.doc.wires.length, 1, 'only the first wire exists');
+    assert.equal(b.blocked.length, 1);
+  });
+
+  it('is made when shift is held as it is let go', () => {
+    const b = start();
+    drag(b, seatPoint(b.doc, jack('POS'))!, seatPoint(b.doc, jack('NEG'))!, true);
+    assert.equal(b.doc.wires.length, 1);
+    assert.equal(b.blocked.length, 0);
+  });
+
+  it('is made when the two terminals go to different strips: that is a circuit, not a short', () => {
+    const b = start();
+    applyAndKeep(b, {
+      type: 'addWire',
+      a: jack('POS'),
+      b: { kind: 'hole', boardId: 'b1', hole: 't/10/a' },
+      colour: 'red',
+    });
+    drag(b, seatPoint(b.doc, jack('NEG'))!, holeWorld(b.doc.boards[0]!, 't/20/a')!);
+    assert.equal(b.doc.wires.length, 2);
+    assert.equal(b.blocked.length, 0);
+  });
+
+  it('marks the wire as it is dragged over the seat that would short, and unmarks it over another', () => {
+    const b = start();
+    b.down(seatPoint(b.doc, jack('POS'))!);
+    b.move(seatPoint(b.doc, jack('NEG'))!);
+    assert.equal(b.ui.mode.kind === 'wiring' && b.ui.mode.short, true);
+    b.move(holeWorld(b.doc.boards[0]!, 't/20/a')!);
+    assert.equal(b.ui.mode.kind === 'wiring' && b.ui.mode.short, false);
+  });
+});
+
+describe('snap, grid and pin labels', () => {
+  it('start on: snap and grid on, pin labels off, and the keys g, s and p switch them', () => {
+    const b = new Bench();
+    assert.deepEqual([b.ui.snap, b.ui.grid, b.ui.pinLabels], [true, true, false]);
+    b.key('g');
+    b.key('s');
+    b.key('p');
+    assert.deepEqual([b.ui.snap, b.ui.grid, b.ui.pinLabels], [false, false, true]);
+    b.send({ type: 'toggle', option: 'snap' });
+    assert.equal(b.ui.snap, true);
+  });
+
+  it('with snap off a part is put down where it is dropped, to a tenth of a millimetre', () => {
+    const b = new Bench();
+    b.send({ type: 'toggle', option: 'snap' });
+    b.place('resistor', { x: 100.43, y: -50.26 });
+    assert.equal(b.doc.parts[0]!.x, 100.4);
+    assert.equal(b.doc.parts[0]!.y, -50.3);
+  });
+
+  it('with snap off a drag moves by the pointer, not by half-pitch steps', () => {
+    const b = new Bench();
+    const ref = b.place('resistor', { x: 0, y: -200 });
+    b.send({ type: 'toggle', option: 'snap' });
+    b.down({ x: 0, y: -200 });
+    b.move({ x: 0.9, y: -200 });
+    b.move({ x: 7.3, y: -200 });
+    b.up({ x: 7.3, y: -200 });
+    assert.equal(findX(b, ref), 7.3);
+  });
+});
+
+function findX(b: Bench, ref: ObjectRef): number {
+  return b.doc.parts.find((p) => p.id === ref.id)!.x;
 }
