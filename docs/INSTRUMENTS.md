@@ -206,7 +206,31 @@ The expected values are worked out by hand from the circuit (a divider, a series
 
 ## 7. Results
 
-(Filled in once CI has run on the last commit.)
+CI on `feature/foundation-and-designer`, run 52939933087, commit `b67ffd1` (the last code change; later commits are documents): `verify` and `docker` both green.
+
+| Suite           | Phase 4 (`028f212`)            | Phase 5                           |
+| --------------- | ------------------------------ | --------------------------------- |
+| circuit-engine  | 594                            | 594                               |
+| lab-core        | 803                            | 871                               |
+| lab-experiments | 146                            | 146                               |
+| calculators     | 107                            | 107                               |
+| content         | 28                             | 28                                |
+| schemas         | 75                             | 75                                |
+| api             | 324                            | 324                               |
+| web             | 569                            | 582                               |
+| browser         | 260 passed, 2 skipped, 1 flaky | 270 passed, 2 skipped, none flaky |
+
+The 68 new lab-core tests are 17 (analog meters), 14 (LCR), 17 (analyzer, with the path of a timing diagram), 13 (generator impedance, peak, persistence) and 7 (the benches of the browser spec). The 13 new web tests are the 11 of the instruments of Phase 5 and the two checks that the new panel files (`MeterControls.tsx`, `AnalyzerScreen.tsx`) have no text written in them. The nine new browser tests are in `virtual-lab-instruments.spec.ts` (two tests at both the desktop and the tablet size, five at the desktop size). The browser count rises by ten because the WebKit test that was flaky in Phase 4 passed at its first try this time; it was not changed.
+
+What went wrong on the way:
+
+1. **Number format.** The first web and browser expectations were written with `1.000 kHz`; the shared `formatValue` drops trailing zeros (`1 kHz`, `1 ms`, `200 kΩ`), which broke one web test and one browser test. The expectations now follow the formatter.
+2. **An ambiguous label.** In the browser spec `getByLabel(/^Amplitude/)` matched the generator's "Amplitude is for" list as well as its amplitude field. The spec now asks for the text box.
+3. **A ground loop in a demonstration.** The first analyzer bench put the analyzer's ground clip and the scope's on different columns, and the bench said so (`SCOPE_GROUND_LOOP`). The benches now use one column, and the test of the benches fails if a bench has a finding it should not have.
+4. **A grid that followed a probe capacitance.** The analyzer planned its time grid from every time constant in the circuit, including the 15 pF of a scope on the same wire, and refused the screen. It now ignores instrument capacitances as the scope does for its own. The duty cycle it reads then has the 0.2 percentage points of error described in limitation 10.
+5. **A web test at its time limit.** `says what is wrong with a wire request` has taken longer with every phase (3.4 s, 14.8 s, 18.4 s, 19.1 s at the end of Phase 4) because each query searches the whole page, and the library now has 76 entries. It timed out at 20 s twice. The limit for that test file is now 60 s. The cause (queries that are not scoped to the panel they are about) is not fixed.
+
+The reading each browser test expects is written in the spec's header and in section 4, worked out from the circuit.
 
 ## 8. Commands
 
