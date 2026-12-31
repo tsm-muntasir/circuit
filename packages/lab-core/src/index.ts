@@ -19,3 +19,8 @@ export * from './opamp.ts';
 export * from './ratings.ts';
 export * from './logic.ts';
 export * from './regulator.ts';
+export * from './library/index.ts';
+export * from './library/prefs.ts';
+export * from './components/latch.ts';
+export * from './components/readouts.ts';
+export { SEGMENTS } from './components/models.ts';

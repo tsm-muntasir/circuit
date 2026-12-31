@@ -37,6 +37,15 @@ export const OPAMP_MODELS: Readonly<Record<string, OpAmpModel>> = {
     swingMargin: 1.5,
     quiescentCurrent: 1.7e-3,
   },
+  // The LM324 is four LM358-like amplifiers: 100 V/mV, 1.2 MHz, 0.7 mA for the package, a swing to 1.5 V below the supply.
+  LM324: {
+    openLoopGain: 1e5,
+    gainBandwidth: 1.2e6,
+    inputResistance: 1e6,
+    outputResistance: 50,
+    swingMargin: 1.5,
+    quiescentCurrent: 0.7e-3,
+  },
   LM358: {
     openLoopGain: 1e5,
     gainBandwidth: 1e6,

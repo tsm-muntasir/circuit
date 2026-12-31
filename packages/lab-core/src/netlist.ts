@@ -29,6 +29,8 @@ import {
   UNDEFINED_VOLTS,
 } from './logic.ts';
 import type { Drive } from './logic.ts';
+import { LATCH_MODELS, latchKind } from './components/latch.ts';
+import { STATELESS } from './components/models.ts';
 import { OPAMP_MODELS, opampElements } from './opamp.ts';
 import { REGULATOR_MODELS, regulatorElements } from './regulator.ts';
 import {
@@ -153,6 +155,17 @@ export interface Compiled {
   notModelled: PlacedPart[];
   /** The logic parts in the circuit, with the node of each of their pins. */
   logic: Map<string, LogicWiring>;
+  /** The parts that remember (relays, thyristors, 555s) in the circuit, with the node of each pin. */
+  latches: Map<string, LatchWiring>;
+}
+
+export interface LatchWiring {
+  partId: string;
+  ref: string;
+  kind: string;
+  /** The node of each pin, by pin name. */
+  nodes: Record<string, string>;
+  params: Record<string, number | string | boolean>;
 }
 
 export interface LogicWiring {
@@ -189,6 +202,11 @@ const MODELLED = new Set([
   'transistor-pnp',
   'mosfet-n',
   'regulator',
+  // Phase 4: the component library.
+  ...Object.keys(STATELESS),
+  'relay',
+  'scr',
+  'triac',
 ]);
 /** An IC is in the calculation when it is an op-amp (8 pins) or a logic part (14 pins); the generic one is only a shape. */
 export const isModelled = (
@@ -199,8 +217,9 @@ export const isModelled = (
   const device = params?.['device'];
   if (typeof device !== 'string') return false;
   return (
-    (type === 'ic-dip8' && device in OPAMP_MODELS) ||
-    (type === 'ic-dip14' && device in LOGIC_DEVICES)
+    (type === 'ic-dip8' && (device === 'LM741' || device === 'LM358' || device === 'NE555')) ||
+    (type === 'ic-dip14' && (device in LOGIC_DEVICES || device === 'LM324')) ||
+    (type === 'ic-dip16' && device in LOGIC_DEVICES)
   );
 };
 
@@ -265,6 +284,7 @@ export function compile(
   const notModelled: PlacedPart[] = [];
   const batteries: Compiled['batteries'] = new Map();
   const logic: Compiled['logic'] = new Map();
+  const latches: Compiled['latches'] = new Map();
 
   for (const part of doc.parts) {
     const def = objectDef(part.type);
@@ -287,6 +307,35 @@ export function compile(
       // A part with both leads on one conductor has no effect on the circuit. The check names it.
       if (element.nodes[a] !== element.nodes[b]) elements.push({ element, owner });
     };
+    // The parts that remember are the circuit of their state, and are read again once it is solved.
+    const kind = latchKind(part.type, part.params);
+    if (kind !== undefined) {
+      const text = (key: string, fallback: string): string => {
+        const v = part.params[key];
+        return typeof v === 'string' ? v : fallback;
+      };
+      const memory = state.logic.get(part.id)?.state ?? number('state', 0);
+      for (const element of LATCH_MODELS[kind]!.elements(
+        {
+          ref: part.ref,
+          node,
+          number,
+          text,
+          bool: (key) => part.params[key] === true,
+          analysis: options.analysis ?? 'dc',
+        },
+        memory,
+      ))
+        elements.push({ element, owner });
+      latches.set(part.id, {
+        partId: part.id,
+        ref: part.ref,
+        kind,
+        nodes: Object.fromEntries(def.terminals.map((t) => [t.name, node(t.name)])),
+        params: part.params,
+      });
+      continue;
+    }
     switch (part.type) {
       case 'resistor': {
         const nodes = { A: node('A'), B: node('B') };
@@ -459,7 +508,27 @@ export function compile(
           elements.push({ element, owner });
         break;
       }
-      case 'ic-dip14': {
+      case 'ic-dip14':
+      case 'ic-dip16': {
+        if (part.params['device'] === 'LM324') {
+          const model = OPAMP_MODELS['LM324']!;
+          const common = { vp: node('4'), vn: node('11') };
+          [
+            { suffix: '1', inp: '3', inn: '2', out: '1' },
+            { suffix: '2', inp: '5', inn: '6', out: '7' },
+            { suffix: '3', inp: '10', inn: '9', out: '8' },
+            { suffix: '4', inp: '12', inn: '13', out: '14' },
+          ].forEach((unit, k) => {
+            for (const element of opampElements(
+              `${part.ref}${unit.suffix}`,
+              { ...common, inp: node(unit.inp), inn: node(unit.inn), out: node(unit.out) },
+              model,
+              { dynamic: options.analysis === 'dynamic', supplyCurrent: k === 0 },
+            ))
+              elements.push({ element, owner });
+          });
+          break;
+        }
         const device = LOGIC_DEVICES[String(part.params['device'])];
         if (device === undefined) break;
         const pins = def.terminals.map((t) => t.name);
@@ -523,6 +592,24 @@ export function compile(
         );
         break;
       }
+      default: {
+        const build = STATELESS[part.type];
+        if (build === undefined) break;
+        const text = (key: string, fallback: string): string => {
+          const v = part.params[key];
+          return typeof v === 'string' ? v : fallback;
+        };
+        for (const element of build({
+          ref: part.ref,
+          node,
+          number,
+          text,
+          bool: (key) => part.params[key] === true,
+          analysis: options.analysis ?? 'dc',
+        }))
+          elements.push({ element, owner });
+        break;
+      }
     }
   }
 
@@ -564,7 +651,7 @@ export function compile(
   }
 
   addTestSources(doc, state, elements, meters);
-  return { elements, generators, scopes, batteries, meters, supplies, notModelled, logic };
+  return { elements, generators, scopes, batteries, meters, supplies, notModelled, logic, latches };
 }
 
 function compilePsu(

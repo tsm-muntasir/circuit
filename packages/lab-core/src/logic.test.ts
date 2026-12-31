@@ -123,7 +123,7 @@ describe('the gates of the 74-series', () => {
       assert.equal(new Set(pins).size, pins.length, `${device.name}: a pin is used twice`);
       assert.ok(!pins.includes(device.vcc) && !pins.includes(device.gnd), device.name);
       for (const pin of [...pins, device.vcc, device.gnd]) {
-        assert.ok(Number(pin) >= 1 && Number(pin) <= 14, `${device.name}: pin ${pin}`);
+        assert.ok(Number(pin) >= 1 && Number(pin) <= device.pins, `${device.name}: pin ${pin}`);
       }
     }
   });

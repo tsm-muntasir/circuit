@@ -29,6 +29,9 @@ export interface RegulatorModel {
 export const REGULATOR_MODELS: Readonly<Record<string, RegulatorModel>> = {
   '7805': { outputVoltage: 5, dropout: 2, outputResistance: 0.02, quiescentCurrent: 5e-3 },
   '7812': { outputVoltage: 12, dropout: 2, outputResistance: 0.04, quiescentCurrent: 5e-3 },
+  // The 79xx: the output is below the common pin, and the input has to be at least the dropout below the output.
+  '7905': { outputVoltage: -5, dropout: 2, outputResistance: 0.02, quiescentCurrent: 2e-3 },
+  '7912': { outputVoltage: -12, dropout: 2, outputResistance: 0.04, quiescentCurrent: 2e-3 },
 };
 
 /** The drop of the clamp diode at the microamps that flow in it, by which its source is set beyond the dropout. */
@@ -66,21 +69,39 @@ export function regulatorElements(
   }
   add('Vr', 'dc_voltage', { P: n('ref'), N: nodes.com }, { voltage: model.outputVoltage });
   add('Rg', 'resistor', { A: n('ref'), B: n('cl') }, { resistance: 1e6 });
-  add('Vh', 'dc_voltage', { P: nodes.inp, N: n('hi') }, { voltage: model.dropout + CLAMP_DROP });
-  add(
-    'Dh',
-    'diode',
-    { A: n('cl'), K: n('hi') },
-    { saturationCurrent: 1e-14, emissionCoefficient: 1 },
-  );
-  // Below ground the clamp node cannot go either: with no input there is no output, not a negative one.
-  add('Vl', 'dc_voltage', { P: n('lo'), N: nodes.com }, { voltage: CLAMP_DROP });
-  add(
-    'Dl',
-    'diode',
-    { A: n('lo'), K: n('cl') },
-    { saturationCurrent: 1e-14, emissionCoefficient: 1 },
-  );
+  if (model.outputVoltage >= 0) {
+    add('Vh', 'dc_voltage', { P: nodes.inp, N: n('hi') }, { voltage: model.dropout + CLAMP_DROP });
+    add(
+      'Dh',
+      'diode',
+      { A: n('cl'), K: n('hi') },
+      { saturationCurrent: 1e-14, emissionCoefficient: 1 },
+    );
+    // Below ground the clamp node cannot go either: with no input there is no output, not a negative one.
+    add('Vl', 'dc_voltage', { P: n('lo'), N: nodes.com }, { voltage: CLAMP_DROP });
+    add(
+      'Dl',
+      'diode',
+      { A: n('lo'), K: n('cl') },
+      { saturationCurrent: 1e-14, emissionCoefficient: 1 },
+    );
+  } else {
+    // The same, mirrored about the common pin: the node cannot fall below the input plus the dropout, nor rise above ground.
+    add('Vh', 'dc_voltage', { P: n('hi'), N: nodes.inp }, { voltage: model.dropout + CLAMP_DROP });
+    add(
+      'Dh',
+      'diode',
+      { A: n('hi'), K: n('cl') },
+      { saturationCurrent: 1e-14, emissionCoefficient: 1 },
+    );
+    add('Vl', 'dc_voltage', { P: nodes.com, N: n('lo') }, { voltage: CLAMP_DROP });
+    add(
+      'Dl',
+      'diode',
+      { A: n('cl'), K: n('lo') },
+      { saturationCurrent: 1e-14, emissionCoefficient: 1 },
+    );
+  }
   add('E1', 'vcvs', { P: n('o'), N: nodes.com, CP: n('cl'), CN: nodes.com }, { gain: 1 });
   add('Ro', 'resistor', { A: n('o'), B: nodes.out }, { resistance: model.outputResistance });
   return out;

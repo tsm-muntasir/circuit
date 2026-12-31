@@ -35,6 +35,9 @@ import type { Level, Levels, LogicDevice } from './logic.ts';
 import { REGULATOR_MODELS } from './regulator.ts';
 import { compile, fuseKey, isModelled, islandFor, solveCompiled } from './netlist.ts';
 import type { Compiled, LogicRun, MeterWiring, SimState, Solved } from './netlist.ts';
+import { LATCH_MODELS, NE555, latchKind } from './components/latch.ts';
+import { readProbes, segmentCurrents } from './components/readouts.ts';
+import type { ProbeState } from './components/readouts.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
 import { scopeDisplays } from './scopeSolve.ts';
 import type { ScopeDisplay } from './scope.ts';
@@ -203,6 +206,8 @@ export interface BenchSolution {
   references: Record<string, 'earth' | 'supply' | 'first'>;
   /** The current through each LED that is in the circuit, in amperes into its anode, by part. The drawing's brightness is read from it. */
   leds: Record<string, number>;
+  /** What each logic probe shows, by part. */
+  probes: Record<string, ProbeState>;
   /** What each flip-flop and counter on the bench remembers, by part id: the numbers that `withLogic` writes into the part. */
   logic: Record<string, { state: number; clock: number }>;
 }
@@ -282,11 +287,21 @@ const numberOr = (v: unknown, fallback: number, max: number): number =>
 function initialLogic(doc: BenchDocument): Map<string, LogicRun> {
   const out = new Map<string, LogicRun>();
   for (const part of doc.parts) {
-    if (part.type !== 'ic-dip14') continue;
+    // A relay, a thyristor or a 555 remembers a state, which is kept with the part in the same two numbers.
+    if (latchKind(part.type, part.params) !== undefined) {
+      out.set(part.id, {
+        drives: {},
+        state: numberOr(part.params['state'], 0, 3),
+        clock: 0,
+        mode: 'ok',
+      });
+      continue;
+    }
+    if (part.type !== 'ic-dip14' && part.type !== 'ic-dip16') continue;
     const device = LOGIC_DEVICES[String(part.params['device'])];
     if (device === undefined) continue;
     const memory = {
-      state: numberOr(part.params['state'], 0, 15),
+      state: numberOr(part.params['state'], 0, 255),
       clock: numberOr(part.params['clock'], 0, 31),
     };
     out.set(part.id, { drives: drivesOfMemory(device, memory), ...memory, mode: 'ok' });
@@ -460,9 +475,45 @@ function settleLogic(compiled: Compiled, solved: Solved, s: Settling): boolean {
   return true;
 }
 
+/** The current of an element of the solved circuit, by its id. */
+function currentOf(solved: Solved, id: string): number | undefined {
+  for (const island of solved.islands) {
+    const element = island.elements.get(id);
+    if (element !== undefined) return element.current;
+  }
+  return undefined;
+}
+
+/**
+ * 0b. The parts that remember: a relay, a thyristor, a 555. Each is asked what its next state is from the circuit it was
+ *     just solved in. One that changes is solved again. A circuit that never rests (a relay that cuts off its own coil)
+ *     runs out the passes and is told as not settled, as a ring of gates is.
+ */
+function settleLatches(compiled: Compiled, solved: Solved, s: Settling): boolean {
+  let changed = false;
+  for (const wiring of compiled.latches.values()) {
+    const run = s.state.logic.get(wiring.partId);
+    if (run === undefined) continue;
+    const next = LATCH_MODELS[wiring.kind]!.next(
+      { nodes: wiring.nodes, params: wiring.params, ref: wiring.ref },
+      run.state,
+      {
+        volts: (a, b) => between(solved, a, b),
+        current: (id) => currentOf(solved, id),
+      },
+    );
+    if (next !== run.state) {
+      s.state.logic.set(wiring.partId, { ...run, state: next });
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function settleOnce(doc: BenchDocument, compiled: Compiled, solved: Solved, s: Settling): boolean {
   // 0. Logic settles first, so that nothing below is decided on a circuit whose gates are still on their way.
   if (settleLogic(compiled, solved, s)) return true;
+  if (settleLatches(compiled, solved, s)) return true;
 
   // 1. A supply that would give more than its limit limits instead. A supply that limits and then finds its output
   //    above its setting has two answers, and is held at constant voltage with a note.
@@ -600,19 +651,28 @@ export function partStresses(
       continue;
     const rating = ratingOf(part.type, part.params);
     if (rating === undefined) continue;
+    // A part made of several devices is as stressed as its most stressed one.
+    const ids =
+      part.type === 'bridge-rectifier'
+        ? ['D1', 'D2', 'D3', 'D4'].map((d) => `${part.ref}.${d}`)
+        : [part.ref];
     for (const island of solved.islands) {
-      const r = island.elements.get(part.ref);
-      if (r === undefined) continue;
-      const value =
+      const found = ids.flatMap((id) => {
+        const e = island.elements.get(id);
+        return e === undefined ? [] : [e];
+      });
+      if (found.length === 0) continue;
+      const reading = (r: (typeof found)[number]): number =>
         rating.quantity === 'power'
           ? Math.abs(r.power)
           : Math.abs(
               part.type === 'transistor-npn' || part.type === 'transistor-pnp'
                 ? (r.terminalCurrents['C'] ?? 0)
-                : part.type === 'mosfet-n'
+                : part.type === 'mosfet-n' || part.type === 'mosfet-p'
                   ? (r.terminalCurrents['D'] ?? 0)
                   : r.current,
             );
+      const value = Math.max(...found.map(reading));
       out.push({
         partId: part.id,
         ref: part.ref,
@@ -996,6 +1056,44 @@ export function settleBench(doc: BenchDocument, res: NetResolution = resolveNets
   };
 }
 
+/** A 555 with no supply (under 2.5 V, as for the logic parts), or with one outside its 4.5 to 16 V. */
+function timerFindings(
+  doc: BenchDocument,
+  nets: NetResolution,
+  solved: Solved,
+  compiled: Compiled,
+): SimFinding[] {
+  const out: SimFinding[] = [];
+  for (const wiring of compiled.latches.values()) {
+    if (wiring.kind !== 'ne555') continue;
+    const part = doc.parts.find((p) => p.id === wiring.partId);
+    if (part === undefined) continue;
+    const vcc = nets.netOf.get(terminalVertex(part.id, '8'));
+    const gnd = nets.netOf.get(terminalVertex(part.id, '1'));
+    const supply = vcc === undefined || gnd === undefined ? undefined : between(solved, vcc, gnd);
+    const objects: ObjectRef[] = [{ kind: 'part', id: part.id }];
+    if (supply === undefined || supply < 2.5) {
+      out.push({
+        code:
+          (supply !== undefined && supply < -REVERSED_VOLTS) || reversedOnSupply(compiled, vcc, gnd)
+            ? 'IC_REVERSED'
+            : 'IC_NOT_POWERED',
+        severity: 'warning',
+        objects,
+        params: { ref: part.ref, volts: supply ?? 0 },
+      });
+    } else if (supply < NE555.minSupply || supply > NE555.maxSupply) {
+      out.push({
+        code: 'IC_SUPPLY_OUT_OF_RANGE',
+        severity: 'warning',
+        objects,
+        params: { ref: part.ref, volts: supply, over: supply > NE555.maxSupply ? 1 : 0 },
+      });
+    }
+  }
+  return out;
+}
+
 export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(doc)): BenchSolution {
   const settledBench = settleBench(doc, res);
   const { nets, compiled, solved, first, state, held, damage, partDamage, trips, passes, settled } =
@@ -1147,8 +1245,12 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
   }
   // An op-amp whose supply pins are less than three volts apart is not powered, whatever its other pins are on.
   for (const part of doc.parts) {
-    if (part.type !== 'ic-dip8' || !isModelled(part.type, part.params)) continue;
-    const pins = part.params['device'] === 'LM358' ? ['8', '4'] : ['7', '4'];
+    const quad = part.type === 'ic-dip14' && part.params['device'] === 'LM324';
+    const amplifier =
+      part.type === 'ic-dip8' &&
+      (part.params['device'] === 'LM741' || part.params['device'] === 'LM358');
+    if ((!quad && !amplifier) || !isModelled(part.type, part.params)) continue;
+    const pins = quad ? ['4', '11'] : part.params['device'] === 'LM358' ? ['8', '4'] : ['7', '4'];
     const nodes = pins.map((pin) => nets.netOf.get(terminalVertex(part.id, pin)));
     const high =
       nodes[0] === undefined ? undefined : between(solved, nodes[0], nodes[1] ?? nodes[0]);
@@ -1166,23 +1268,29 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     }
   }
   findings.push(...logicFindings(compiled, solved, state));
+  findings.push(...timerFindings(doc, nets, solved, compiled));
   // A regulator whose input is within its dropout of its output has stopped regulating: its output follows its input down.
   for (const part of doc.parts) {
     const model =
-      part.type === 'regulator' ? REGULATOR_MODELS[String(part.params['model'])] : undefined;
+      part.type === 'regulator' || part.type === 'regulator-neg'
+        ? REGULATOR_MODELS[String(part.params['model'])]
+        : undefined;
     if (model === undefined || part.params['damaged'] === true) continue;
     const [i, c, o] = ['IN', 'COM', 'OUT'].map((pin) =>
       nets.netOf.get(terminalVertex(part.id, pin)),
     );
     if (i === undefined || c === undefined || o === undefined) continue;
+    // A 79xx has its voltages below its common pin: the same test, mirrored.
+    const sign = model.outputVoltage < 0 ? -1 : 1;
+    const nominal = Math.abs(model.outputVoltage);
     const vin = between(solved, i, c);
     const vout = between(solved, o, c);
-    if (vin !== undefined && vout !== undefined && vin > 1 && vout < 0.98 * model.outputVoltage) {
+    if (vin !== undefined && vout !== undefined && sign * vin > 1 && sign * vout < 0.98 * nominal) {
       findings.push({
         code: 'REGULATOR_DROPOUT',
         severity: 'info',
         objects: [{ kind: 'part', id: part.id }],
-        params: { ref: part.ref, vin, vout, nominal: model.outputVoltage },
+        params: { ref: part.ref, vin: sign * vin, vout: sign * vout, nominal },
       });
     }
   }
@@ -1289,12 +1397,23 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
 
   const leds: Record<string, number> = {};
   for (const part of doc.parts) {
-    if (part.type !== 'led') continue;
+    if (part.type !== 'led' && part.type !== 'logic-indicator') continue;
     for (const island of solved.islands) {
       const element = island.elements.get(part.ref);
       if (element !== undefined) leds[part.id] = element.current;
     }
   }
+  Object.assign(
+    leds,
+    segmentCurrents(doc, (id) => {
+      for (const island of solved.islands) {
+        const element = island.elements.get(id);
+        if (element !== undefined) return element.current;
+      }
+      return undefined;
+    }),
+  );
+  const probes = readProbes(doc, nets, (a, b) => between(solved, a, b));
 
   const blown = [...state.blown]
     .map((k) => k.split(':') as [string, 'fuseMa' | 'fuseA'])
@@ -1314,6 +1433,7 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     unverifiedNets,
     references,
     leds,
+    probes,
     logic: Object.fromEntries(
       [...state.logic].map(([id, run]) => [id, { state: run.state, clock: run.clock }]),
     ),

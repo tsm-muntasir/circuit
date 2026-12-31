@@ -17,6 +17,12 @@ const BY_TYPE: Readonly<Record<string, Rating>> = {
   resistor: { quantity: 'power', value: 0.25 },
   led: { quantity: 'current', value: 0.025 },
   zener: { quantity: 'power', value: 0.5 },
+  // Phase 4. A trimmer's track is rated for a half watt, the bridge is a DB107 (1 A), the P-channel MOSFET a BS250
+  // (0.23 A continuous), and a logic indicator is an LED.
+  rheostat: { quantity: 'power', value: 0.5 },
+  'bridge-rectifier': { quantity: 'current', value: 1 },
+  'mosfet-p': { quantity: 'current', value: 0.23 },
+  'logic-indicator': { quantity: 'current', value: 0.025 },
 };
 
 const BY_MODEL: Readonly<Record<string, Rating>> = {
@@ -35,6 +41,13 @@ export function ratingOf(
   type: string,
   params: Record<string, number | string | boolean>,
 ): Rating | undefined {
+  // A fuse is rated for the current its setting says.
+  if (type === 'fuse') {
+    const rating = params['rating'];
+    return typeof rating === 'number' && rating > 0
+      ? { quantity: 'current', value: rating }
+      : undefined;
+  }
   const model = params['model'];
   if (typeof model === 'string' && BY_MODEL[model] !== undefined) return BY_MODEL[model];
   return BY_TYPE[type];
@@ -49,4 +62,9 @@ export const CAN_FAIL: ReadonlySet<string> = new Set([
   'transistor-npn',
   'transistor-pnp',
   'mosfet-n',
+  'mosfet-p',
+  'fuse',
+  'rheostat',
+  'bridge-rectifier',
+  'logic-indicator',
 ]);

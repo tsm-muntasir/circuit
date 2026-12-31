@@ -93,6 +93,8 @@ export interface GateUnit {
 
 interface Common {
   name: string;
+  /** The package: 14 pins, or 16. */
+  pins: 14 | 16;
   /** The supply pins. */
   vcc: string;
   gnd: string;
@@ -103,10 +105,15 @@ interface Common {
   outputs: readonly string[];
 }
 
+/** What a combinational part drives: a level for each of its output pins, from the level of each pin. */
+export type CombinationalFunction = (level: (pin: string) => Level) => Record<string, Level>;
+
 export type LogicDevice =
   | (Common & { kind: 'gates'; op: GateOp; units: readonly GateUnit[] })
   | (Common & { kind: 'dff' })
-  | (Common & { kind: 'counter' });
+  | (Common & { kind: 'counter' })
+  | (Common & { kind: 'shift' })
+  | (Common & { kind: 'comb'; fn: CombinationalFunction });
 
 const QUAD: readonly GateUnit[] = [
   { inputs: ['1', '2'], output: '3' },
@@ -137,6 +144,7 @@ function gates(
 ): LogicDevice {
   return {
     kind: 'gates',
+    pins: 14,
     name,
     op,
     units,
@@ -162,6 +170,145 @@ export const COUNTER_PINS = {
   q: ['12', '9', '8', '11'],
 } as const;
 
+/** The pins of the 74164: two data inputs, the clock, the clear (active low), and the eight outputs QA to QH. */
+export const SHIFT_PINS = {
+  data: ['1', '2'],
+  clock: '8',
+  clear: '9',
+  q: ['3', '4', '5', '6', '10', '11', '12', '13'],
+} as const;
+
+const bitOf = (level: Level): number | undefined => (level === 'X' ? undefined : level);
+const lowOf = (level: Level): Level => not(level);
+
+/**
+ * The combinational parts, by their data sheets. Each is a function of the levels of its pins. An input that is not a
+ * level (between the thresholds) makes the outputs it decides undefined, and the ones it does not decide stay defined.
+ */
+function number3(
+  level: (pin: string) => Level,
+  pins: readonly [string, string, string],
+): number | undefined {
+  const bits = pins.map((p) => bitOf(level(p)));
+  if (bits.some((b) => b === undefined)) return undefined;
+  return (bits[0] as number) + 2 * (bits[1] as number) + 4 * (bits[2] as number);
+}
+
+/** The 74138: outputs low for the selected one when G1 is high and G2A and G2B are low. A, B, C are pins 1, 2, 3. */
+const decoder38: CombinationalFunction = (level) => {
+  const pins = ['15', '14', '13', '12', '11', '10', '9', '7'];
+  const enable = and(level('6'), and(not(level('4')), not(level('5'))));
+  const out: Record<string, Level> = {};
+  if (enable === 0) {
+    for (const p of pins) out[p] = 1;
+    return out;
+  }
+  const n = number3(level, ['1', '2', '3']);
+  pins.forEach((p, i) => {
+    out[p] = n === undefined || enable === 'X' ? 'X' : i === n ? 0 : 1;
+  });
+  return out;
+};
+
+/** The 74139: two decoders of two lines to four, each with an enable that is low. */
+const decoder24: CombinationalFunction = (level) => {
+  const out: Record<string, Level> = {};
+  for (const [g, a, b, ys] of [
+    ['1', '2', '3', ['4', '5', '6', '7']],
+    ['15', '14', '13', ['12', '11', '10', '9']],
+  ] as const) {
+    const enable = not(level(g));
+    const abits = [bitOf(level(a)), bitOf(level(b))];
+    ys.forEach((p, i) => {
+      if (enable === 0) out[p] = 1;
+      else if (enable === 'X' || abits.some((x) => x === undefined)) out[p] = 'X';
+      else out[p] = i === (abits[0] as number) + 2 * (abits[1] as number) ? 0 : 1;
+    });
+  }
+  return out;
+};
+
+/**
+ * The 74148: eight lines to three, with priority to the highest, all active low. Inputs 0 to 7 are pins 10, 11, 12, 13,
+ * 1, 2, 3, 4; EI is pin 5; the outputs A0, A1, A2, GS and EO are pins 9, 7, 6, 14, 15.
+ */
+const encoder83: CombinationalFunction = (level) => {
+  const inputs = ['10', '11', '12', '13', '1', '2', '3', '4'];
+  const ei = level('5');
+  if (ei === 1) return { '9': 1, '7': 1, '6': 1, '14': 1, '15': 1 };
+  if (ei === 'X') return { '9': 'X', '7': 'X', '6': 'X', '14': 'X', '15': 'X' };
+  const levels = inputs.map((p) => level(p));
+  // The highest input that is low wins. A level that is not one, above it, leaves the answer unknown.
+  for (let n = 7; n >= 0; n -= 1) {
+    const l = levels[n]!;
+    if (l === 'X') return { '9': 'X', '7': 'X', '6': 'X', '14': 'X', '15': 'X' };
+    if (l === 0) {
+      const code = 7 - n;
+      return {
+        '9': (code & 1 ? 1 : 0) as Level,
+        '7': (code & 2 ? 1 : 0) as Level,
+        '6': (code & 4 ? 1 : 0) as Level,
+        '14': 0,
+        '15': 1,
+      };
+    }
+  }
+  // No input is low: nothing to encode, and the enable output says so.
+  return { '9': 1, '7': 1, '6': 1, '14': 1, '15': 0 };
+};
+
+/** The 74151: eight to one. D0 to D7 are pins 4, 3, 2, 1, 15, 14, 13, 12; A, B, C are 11, 10, 9; the strobe is pin 7 (low enables). */
+const mux81: CombinationalFunction = (level) => {
+  const data = ['4', '3', '2', '1', '15', '14', '13', '12'];
+  const strobe = level('7');
+  let y: Level;
+  if (strobe === 1) y = 0;
+  else if (strobe === 'X') y = 'X';
+  else {
+    const n = number3(level, ['11', '10', '9']);
+    y = n === undefined ? 'X' : level(data[n]!);
+  }
+  return { '5': y, '6': lowOf(y) };
+};
+
+/** The 74153: two multiplexers of four to one with the select lines A (pin 14) and B (pin 2) in common. */
+const mux41: CombinationalFunction = (level) => {
+  const out: Record<string, Level> = {};
+  const select = [bitOf(level('14')), bitOf(level('2'))];
+  for (const [g, inputs, y] of [
+    ['1', ['6', '5', '4', '3'], '7'],
+    ['15', ['10', '11', '12', '13'], '9'],
+  ] as const) {
+    const strobe = level(g);
+    if (strobe === 1) out[y] = 0;
+    else if (strobe === 'X' || select.some((s) => s === undefined)) out[y] = 'X';
+    else out[y] = level(inputs[(select[0] as number) + 2 * (select[1] as number)]!);
+  }
+  return out;
+};
+
+function combinational(
+  name: string,
+  spec: {
+    inputs: readonly string[];
+    outputs: readonly string[];
+    supplyCurrent: number;
+    fn: CombinationalFunction;
+  },
+): LogicDevice {
+  return {
+    kind: 'comb',
+    pins: 16,
+    name,
+    vcc: '16',
+    gnd: '8',
+    supplyCurrent: spec.supplyCurrent,
+    inputs: spec.inputs,
+    outputs: spec.outputs,
+    fn: spec.fn,
+  };
+}
+
 export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
   '7400': gates('7400', 'NAND', QUAD, 4e-3),
   '7402': gates('7402', 'NOR', QUAD_NOR, 5.4e-3),
@@ -171,6 +318,7 @@ export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
   '7486': gates('7486', 'XOR', QUAD, 10e-3),
   '7474': {
     kind: 'dff',
+    pins: 14,
     name: '7474',
     vcc: '14',
     gnd: '7',
@@ -180,6 +328,7 @@ export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
   },
   '7493': {
     kind: 'counter',
+    pins: 14,
     name: '7493',
     vcc: '5',
     gnd: '10',
@@ -187,9 +336,56 @@ export const LOGIC_DEVICES: Readonly<Record<string, LogicDevice>> = {
     inputs: [COUNTER_PINS.ckA, COUNTER_PINS.ckB, ...COUNTER_PINS.reset],
     outputs: [...COUNTER_PINS.q],
   },
+  '74164': {
+    kind: 'shift',
+    pins: 14,
+    name: '74164',
+    vcc: '14',
+    gnd: '7',
+    supplyCurrent: 17e-3,
+    inputs: [...SHIFT_PINS.data, SHIFT_PINS.clock, SHIFT_PINS.clear],
+    outputs: [...SHIFT_PINS.q],
+  },
+  '74138': combinational('74138', {
+    inputs: ['1', '2', '3', '4', '5', '6'],
+    outputs: ['15', '14', '13', '12', '11', '10', '9', '7'],
+    supplyCurrent: 6e-3,
+    fn: decoder38,
+  }),
+  '74139': combinational('74139', {
+    inputs: ['1', '2', '3', '13', '14', '15'],
+    outputs: ['4', '5', '6', '7', '12', '11', '10', '9'],
+    supplyCurrent: 7e-3,
+    fn: decoder24,
+  }),
+  '74148': combinational('74148', {
+    inputs: ['10', '11', '12', '13', '1', '2', '3', '4', '5'],
+    outputs: ['9', '7', '6', '14', '15'],
+    supplyCurrent: 6e-3,
+    fn: encoder83,
+  }),
+  '74151': combinational('74151', {
+    inputs: ['4', '3', '2', '1', '15', '14', '13', '12', '11', '10', '9', '7'],
+    outputs: ['5', '6'],
+    supplyCurrent: 6e-3,
+    fn: mux81,
+  }),
+  '74153': combinational('74153', {
+    inputs: ['1', '6', '5', '4', '3', '14', '2', '15', '10', '11', '12', '13'],
+    outputs: ['7', '9'],
+    supplyCurrent: 6e-3,
+    fn: mux41,
+  }),
 };
 
 export const LOGIC_DEVICE_NAMES: readonly string[] = Object.keys(LOGIC_DEVICES);
+/** The devices of the 14-pin package, and of the 16-pin one. */
+export const LOGIC_DEVICE_NAMES_14: readonly string[] = LOGIC_DEVICE_NAMES.filter(
+  (n) => LOGIC_DEVICES[n]!.pins === 14,
+);
+export const LOGIC_DEVICE_NAMES_16: readonly string[] = LOGIC_DEVICE_NAMES.filter(
+  (n) => LOGIC_DEVICES[n]!.pins === 16,
+);
 
 export const logicDeviceOf = (device: unknown): LogicDevice | undefined =>
   typeof device === 'string' ? LOGIC_DEVICES[device] : undefined;
@@ -244,6 +440,10 @@ export function drivesOfMemory(device: LogicDevice, memory: Memory): Record<stri
     COUNTER_PINS.q.forEach((pin, n) => {
       out[pin] = (memory.state >> n) & 1 ? 'H' : 'L';
     });
+  } else if (device.kind === 'shift') {
+    SHIFT_PINS.q.forEach((pin, n) => {
+      out[pin] = (memory.state >> n) & 1 ? 'H' : 'L';
+    });
   } else {
     for (const pin of device.outputs) out[pin] = 'Z';
   }
@@ -284,6 +484,18 @@ export function evaluate(
     }
     return { memory, drives };
   }
+  if (device.kind === 'comb') {
+    const result = device.fn(level);
+    const drives: Record<string, Drive> = {};
+    for (const pin of device.outputs) drives[pin] = driveOf(result[pin] ?? 'X');
+    return { memory, drives };
+  }
+  if (device.kind === 'shift') {
+    // The clear is asynchronous and active low. What the register holds at power on is unknown on a real part; here it is
+    // zero, as if it had been cleared.
+    const next = level(SHIFT_PINS.clear) === 0 ? { state: 0, clock: memory.clock } : memory;
+    return { memory: next, drives: drivesOfMemory(device, next) };
+  }
   if (device.kind === 'dff') {
     let state = memory.state;
     const both: boolean[] = [];
@@ -320,10 +532,14 @@ export function clocked(
   levels: Levels,
   mode: PowerMode,
 ): Memory {
-  if (mode !== 'ok' || device.kind === 'gates') return memory;
+  if (mode !== 'ok' || device.kind === 'gates' || device.kind === 'comb') return memory;
   const level = (pin: string): Level => levels[pin] ?? 'X';
   const pins =
-    device.kind === 'dff' ? DFF_UNITS.map((u) => u.clk) : [COUNTER_PINS.ckA, COUNTER_PINS.ckB];
+    device.kind === 'dff'
+      ? DFF_UNITS.map((u) => u.clk)
+      : device.kind === 'shift'
+        ? [SHIFT_PINS.clock]
+        : [COUNTER_PINS.ckA, COUNTER_PINS.ckB];
   let clock = memory.clock;
   let state = memory.state;
   if ((memory.clock & ARMED) === 0) {
@@ -337,7 +553,13 @@ export function clocked(
     if (now === 'X') return;
     const last = bit(memory.clock, n);
     clock = setBit(clock, n, now);
-    if (device.kind === 'dff') {
+    if (device.kind === 'shift') {
+      // On a rise of the clock, with the clear not asserted, every bit moves one place and the data comes in at QA.
+      if (last === 0 && now === 1 && level(SHIFT_PINS.clear) === 1) {
+        const data = and(level(SHIFT_PINS.data[0]), level(SHIFT_PINS.data[1])) === 1 ? 1 : 0;
+        state = ((state << 1) & 0xff) | data;
+      }
+    } else if (device.kind === 'dff') {
       const u = DFF_UNITS[n]!;
       if (last === 0 && now === 1 && level(u.clr) === 1 && level(u.pre) === 1) {
         const d = level(u.d);

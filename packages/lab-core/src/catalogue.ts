@@ -1,5 +1,6 @@
 import { PITCH } from './geometry.ts';
-import { LOGIC_DEVICE_NAMES } from './logic.ts';
+import { LOGIC_DEVICE_NAMES_14 } from './logic.ts';
+import { EXTRA_DEFS } from './components/defs.ts';
 import type { Point, Size } from './geometry.ts';
 
 /**
@@ -29,6 +30,24 @@ export const PART_TYPES = [
   'switch',
   'push-button',
   'battery-9v',
+  // Phase 4: the component library.
+  'rheostat',
+  'transformer',
+  'fuse',
+  'relay',
+  'photodiode',
+  'bridge-rectifier',
+  'mosfet-p',
+  'scr',
+  'triac',
+  'optocoupler',
+  'regulator-neg',
+  'ic-dip16',
+  'switch-spdt',
+  'seven-segment',
+  'logic-probe',
+  'logic-indicator',
+  'clock-source',
 ] as const;
 export type PartType = (typeof PART_TYPES)[number];
 
@@ -296,7 +315,15 @@ const DEFS: readonly ObjectDef[] = [
     size: { w: 10, h: 8.8 },
     terminals: dip(8),
     params: [
-      { key: 'device', kind: 'choice', default: 'generic', choices: ['generic', 'LM741', 'LM358'] },
+      {
+        key: 'device',
+        kind: 'choice',
+        default: 'generic',
+        choices: ['generic', 'LM741', 'LM358', 'NE555'],
+      },
+      // What a 555's flip-flop holds, kept with the bench like what a counter has counted (components/latch.ts).
+      number('state', '', 0, 0, 3),
+      number('clock', '', 0, 0, 31),
     ],
     modelPhase: 8,
     seatable: true,
@@ -313,10 +340,10 @@ const DEFS: readonly ObjectDef[] = [
         key: 'device',
         kind: 'choice',
         default: 'generic',
-        choices: ['generic', ...LOGIC_DEVICE_NAMES],
+        choices: ['generic', ...LOGIC_DEVICE_NAMES_14, 'LM324'],
       },
       // What a flip-flop or a counter remembers, kept here so that it is saved with the bench (logic.ts).
-      { key: 'state', kind: 'number', unit: '', default: 0, min: 0, max: 15 },
+      { key: 'state', kind: 'number', unit: '', default: 0, min: 0, max: 255 },
       { key: 'clock', kind: 'number', unit: '', default: 0, min: 0, max: 31 },
     ],
     modelPhase: 8,
@@ -345,7 +372,7 @@ const DEFS: readonly ObjectDef[] = [
       t('3', -PITCH, 1.5 * PITCH),
       t('4', PITCH, 1.5 * PITCH),
     ],
-    params: [],
+    params: [{ key: 'pressed', kind: 'boolean', default: false }],
     modelPhase: 5,
     seatable: true,
   },
@@ -455,9 +482,10 @@ const DEFS: readonly ObjectDef[] = [
   },
 ];
 
-const BY_TYPE = new Map<string, ObjectDef>(DEFS.map((d) => [d.type, d]));
+const ALL_DEFS: readonly ObjectDef[] = [...DEFS, ...EXTRA_DEFS];
+const BY_TYPE = new Map<string, ObjectDef>(ALL_DEFS.map((d) => [d.type, d]));
 
-export const CATALOGUE: readonly ObjectDef[] = DEFS;
+export const CATALOGUE: readonly ObjectDef[] = ALL_DEFS;
 
 export function objectDef(type: string): ObjectDef | undefined {
   return BY_TYPE.get(type);

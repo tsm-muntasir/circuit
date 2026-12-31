@@ -1,0 +1,278 @@
+import type { ObjectDef } from '../catalogue.ts';
+import { LOGIC_DEVICE_NAMES_16 } from '../logic.ts';
+import { bool, choice, dipPins, number, PITCH, t } from './kit.ts';
+
+/**
+ * The parts added in Phase 4 of the engineering plan (the component library). Each is a definition of the same kind as
+ * the older ones in `catalogue.ts`: a size, terminals on the 0.1 inch grid, and the properties that can be edited. What
+ * the part does electrically is in `models.ts` and `latch.ts`; what a data sheet says about it is in `library/`.
+ */
+
+const damaged = bool('damaged', false);
+
+export const EXTRA_DEFS: readonly ObjectDef[] = [
+  {
+    type: 'rheostat',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'RH',
+    size: { w: 9.5, h: 10 },
+    // Two leads: one end of the track and the wiper. The other end is not brought out.
+    terminals: [t('A', -PITCH / 2, 5), t('W', PITCH / 2, 5)],
+    params: [
+      number('resistance', 'Ω', 10000, 1, 1e8),
+      number('position', '%', 50, 0, 100),
+      damaged,
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'transformer',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'T',
+    size: { w: 16, h: 14 },
+    // Primary on the top row, secondary on the bottom, the dotted ends on the left.
+    terminals: [
+      t('P1', -PITCH, -1.5 * PITCH),
+      t('P2', PITCH, -1.5 * PITCH),
+      t('S1', -PITCH, 1.5 * PITCH),
+      t('S2', PITCH, 1.5 * PITCH),
+    ],
+    params: [
+      number('turnsRatio', '', 2, 0.01, 100),
+      number('primaryInductance', 'H', 0.1, 1e-6, 100),
+      number('coupling', '', 0.98, 0.5, 0.9999),
+      number('primaryResistance', 'Ω', 5, 0, 1e4),
+      number('secondaryResistance', 'Ω', 1.25, 0, 1e4),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'fuse',
+    kind: 'part',
+    category: 'passive',
+    refPrefix: 'F',
+    size: { w: 14, h: 4 },
+    terminals: [t('A', -2 * PITCH, 0), t('B', 2 * PITCH, 0)],
+    params: [number('rating', 'A', 0.5, 0.01, 20), damaged],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'relay',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'K',
+    size: { w: 19, h: 15.5 },
+    terminals: [
+      t('COIL1', -2 * PITCH, 1.5 * PITCH),
+      t('COIL2', 2 * PITCH, 1.5 * PITCH),
+      t('COM', -2 * PITCH, -1.5 * PITCH),
+      t('NO', 0, -1.5 * PITCH),
+      t('NC', 2 * PITCH, -1.5 * PITCH),
+    ],
+    params: [
+      choice('coil', '5V', ['5V', '12V', '24V']),
+      // Whether the armature is pulled in. Kept with the bench, like what a counter has counted.
+      number('state', '', 0, 0, 3),
+      number('clock', '', 0, 0, 31),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'photodiode',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'D',
+    size: { w: 5.4, h: 7 },
+    terminals: [t('A', -PITCH / 2, 3.5), t('K', PITCH / 2, 3.5)],
+    params: [number('irradiance', 'mW/cm²', 1, 0, 10)],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'bridge-rectifier',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'BR',
+    size: { w: 12, h: 9 },
+    // Four pins in a row: AC, plus, AC, minus.
+    terminals: [
+      t('AC1', -1.5 * PITCH, 0),
+      t('+', -0.5 * PITCH, 0),
+      t('AC2', 0.5 * PITCH, 0),
+      t('-', 1.5 * PITCH, 0),
+    ],
+    params: [damaged],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'mosfet-p',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'Q',
+    size: { w: 5.2, h: 8 },
+    terminals: [t('S', -PITCH, 3), t('G', 0, 3), t('D', PITCH, 3)],
+    params: [choice('model', 'BS250', ['BS250']), damaged],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'scr',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'SCR',
+    size: { w: 5.2, h: 8 },
+    terminals: [t('K', -PITCH, 3), t('G', 0, 3), t('A', PITCH, 3)],
+    params: [
+      choice('model', '2N5060', ['2N5060']),
+      number('state', '', 0, 0, 3),
+      number('clock', '', 0, 0, 31),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'triac',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'TR',
+    size: { w: 10, h: 15 },
+    terminals: [t('MT1', -PITCH, 3), t('MT2', 0, 3), t('G', PITCH, 3)],
+    params: [
+      choice('model', 'BT136', ['BT136']),
+      number('state', '', 0, 0, 3),
+      number('clock', '', 0, 0, 31),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'optocoupler',
+    kind: 'part',
+    category: 'semiconductor',
+    refPrefix: 'OC',
+    size: { w: 10, h: 8.8 },
+    // Four-pin DIP: pin 1 anode, 2 cathode (bottom row), 3 emitter, 4 collector (top row).
+    terminals: [
+      t('A', -PITCH / 2, 1.5 * PITCH),
+      t('K', PITCH / 2, 1.5 * PITCH),
+      t('E', PITCH / 2, -1.5 * PITCH),
+      t('C', -PITCH / 2, -1.5 * PITCH),
+    ],
+    params: [number('ctr', '%', 100, 20, 600)],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'regulator-neg',
+    kind: 'part',
+    category: 'ic',
+    refPrefix: 'U',
+    size: { w: 10, h: 15 },
+    // The 79xx has its ground on pin 1 and its input on pin 2, the other way round from the 78xx.
+    terminals: [t('COM', -PITCH, 3), t('IN', 0, 3), t('OUT', PITCH, 3)],
+    params: [choice('model', '7905', ['7905', '7912'])],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'ic-dip16',
+    kind: 'part',
+    category: 'ic',
+    refPrefix: 'U',
+    size: { w: 20.3, h: 8.8 },
+    terminals: dipPins(16),
+    params: [
+      choice('device', 'generic', ['generic', ...LOGIC_DEVICE_NAMES_16]),
+      // What a part of the family that remembers holds, kept with the bench (logic.ts).
+      number('state', '', 0, 0, 255),
+      number('clock', '', 0, 0, 31),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'switch-spdt',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'SW',
+    size: { w: 12, h: 10 },
+    // The slide switch: the common contact in the middle, a throw on each side.
+    terminals: [t('A', -PITCH, 4), t('COM', 0, 4), t('B', PITCH, 4)],
+    params: [choice('position', 'A', ['A', 'B'])],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'seven-segment',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'DS',
+    size: { w: 12.7, h: 19 },
+    // Ten pins, two rows of five, 0.6 inch apart, numbered as a DIP: pin 1 bottom left.
+    terminals: [
+      t('E', -2 * PITCH, 3 * PITCH),
+      t('D', -PITCH, 3 * PITCH),
+      t('COM1', 0, 3 * PITCH),
+      t('C', PITCH, 3 * PITCH),
+      t('DP', 2 * PITCH, 3 * PITCH),
+      t('B', 2 * PITCH, -3 * PITCH),
+      t('A', PITCH, -3 * PITCH),
+      t('COM2', 0, -3 * PITCH),
+      t('F', -PITCH, -3 * PITCH),
+      t('G', -2 * PITCH, -3 * PITCH),
+    ],
+    params: [
+      choice('common', 'cathode', ['cathode', 'anode']),
+      choice('colour', 'red', ['red', 'green', 'yellow']),
+      damaged,
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'logic-probe',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'LP',
+    size: { w: 8, h: 14 },
+    terminals: [t('IN', -PITCH, 3), t('VCC', 0, 3), t('GND', PITCH, 3)],
+    params: [],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'logic-indicator',
+    kind: 'part',
+    category: 'electromechanical',
+    refPrefix: 'LI',
+    size: { w: 6, h: 9 },
+    // An LED with its resistor, to ground: lit when the input is high.
+    terminals: [t('IN', -PITCH / 2, 4), t('GND', PITCH / 2, 4)],
+    params: [choice('colour', 'red', ['red', 'green', 'yellow', 'blue', 'white']), damaged],
+    modelPhase: 4,
+    seatable: true,
+  },
+  {
+    type: 'clock-source',
+    kind: 'part',
+    category: 'source',
+    refPrefix: 'CK',
+    size: { w: 12, h: 8 },
+    terminals: [t('OUT', -PITCH / 2, 3), t('GND', PITCH / 2, 3)],
+    params: [
+      number('voltage', 'V', 5, 0.5, 15),
+      number('frequency', 'Hz', 1000, 0.01, 1e6),
+      number('duty', '%', 50, 5, 95),
+      bool('level', false),
+    ],
+    modelPhase: 4,
+    seatable: true,
+  },
+];

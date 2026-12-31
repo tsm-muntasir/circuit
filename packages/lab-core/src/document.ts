@@ -1,3 +1,4 @@
+import { resolvePlaceable } from './library/index.ts';
 import { findBreadboardModel, boardSize, parseHoleId } from './breadboard.ts';
 import { CATALOGUE, checkParam, defaultParams, objectDef } from './catalogue.ts';
 import type { ObjectDef } from './catalogue.ts';
@@ -622,8 +623,15 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
 
   switch (edit.type) {
     case 'add': {
-      const def = objectDef(edit.objectType);
-      if (def === undefined) return refuse(doc, 'unknown-type');
+      // A name is a library entry (an LM741) or a type of the catalogue. An entry brings the settings it is placed with.
+      const placeable = resolvePlaceable(edit.objectType);
+      const def = placeable === undefined ? undefined : objectDef(placeable.type);
+      if (placeable === undefined || def === undefined) return refuse(doc, 'unknown-type');
+      const preset = Object.fromEntries(
+        Object.entries(placeable.preset).filter(
+          ([key, value]) => checkParam(def, key, value) !== undefined,
+        ),
+      );
       const at = clampToTable({ x: edit.x, y: edit.y });
       const rotation = edit.rotation !== undefined && isRotation(edit.rotation) ? edit.rotation : 0;
       if (def.kind === 'part') {
@@ -635,7 +643,7 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
           x: at.x,
           y: at.y,
           rotation,
-          params: defaultParams(def),
+          params: { ...defaultParams(def), ...preset },
         };
         const next = reseat({ ...doc, parts: [...doc.parts, part] }, part, notices);
         return done(next, [{ kind: 'part', id: part.id }]);
@@ -648,7 +656,7 @@ export function applyEdit(doc: BenchDocument, edit: Edit): EditResult {
         x: at.x,
         y: at.y,
         rotation,
-        panel: defaultParams(def),
+        panel: { ...defaultParams(def), ...preset },
       };
       return done({ ...doc, instruments: [...doc.instruments, instrument] }, [
         { kind: 'instrument', id: instrument.id },
