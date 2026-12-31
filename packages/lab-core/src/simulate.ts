@@ -13,6 +13,7 @@ import {
   PSU_MODEL,
   autoRange,
   dmmPanel,
+  fgenOpenCircuit,
   fgenPanel,
   formatReading,
   ohmTestCurrent,
@@ -33,12 +34,22 @@ import {
 } from './logic.ts';
 import type { Level, Levels, LogicDevice } from './logic.ts';
 import { REGULATOR_MODELS } from './regulator.ts';
-import { compile, fuseKey, isModelled, islandFor, solveCompiled } from './netlist.ts';
+import {
+  between,
+  compile,
+  fuseKey,
+  isModelled,
+  islandFor,
+  other,
+  solveCompiled,
+} from './netlist.ts';
 import type { Compiled, LogicRun, MeterWiring, SimState, Solved } from './netlist.ts';
 import { LATCH_MODELS, NE555, latchKind } from './components/latch.ts';
 import { readProbes, segmentCurrents } from './components/readouts.ts';
 import type { ProbeState } from './components/readouts.ts';
 import { CAN_FAIL, FAILURE_FACTOR, ratingOf } from './ratings.ts';
+import { meterDisplays } from './meters/index.ts';
+import type { MeterDisplay } from './meters/index.ts';
 import { scopeDisplays } from './scopeSolve.ts';
 import type { ScopeDisplay } from './scope.ts';
 
@@ -76,6 +87,10 @@ export type SimFindingCode =
   | 'SCOPE_LIMITED_BY_SAMPLING'
   | 'METER_FREQUENCY_RANGE'
   | 'RANGE_EXCEEDED'
+  | 'ANALOG_REVERSED'
+  | 'LCR_ENERGISED'
+  | 'LCR_OUT_OF_RANGE'
+  | 'LA_NO_GROUND'
   | 'PART_NOT_MODELLED'
   | 'SOLVE_FAILED'
   | 'SOLVE_UNVERIFIED'
@@ -155,9 +170,12 @@ export interface FgenDisplay {
   offset: number;
   duty: number;
   load: 'highz' | '50ohm';
+  /** The output impedance in ohms, and whether the amplitude asked for is more than the generator can make. */
+  outputImpedance: number;
+  limited: boolean;
 }
 
-export type InstrumentDisplay = PsuDisplay | DmmDisplay | FgenDisplay | ScopeDisplay;
+export type InstrumentDisplay = PsuDisplay | DmmDisplay | FgenDisplay | ScopeDisplay | MeterDisplay;
 
 export interface DamageEvent {
   instrumentId: string;
@@ -258,14 +276,6 @@ interface Settling {
 }
 
 const asState = (s: Settling['state']): SimState => s;
-
-/** The voltage between two nodes of one solved island. */
-function between(solved: Solved, a: string, b: string): number | undefined {
-  const island = islandFor(solved, a);
-  const va = island?.voltage.get(a);
-  const vb = island?.voltage.get(b);
-  return va === undefined || vb === undefined ? undefined : va - vb;
-}
 
 function shuntCurrent(solved: Solved, id: string | undefined, node: string): number | undefined {
   if (id === undefined) return undefined;
@@ -953,15 +963,6 @@ function psuDisplay(
 // ---------------------------------------------------------------------------------------------------------------
 // The whole bench
 
-function other(compiled: Compiled, node: string, except: string): Set<string> {
-  const owners = new Set<string>();
-  for (const e of compiled.elements) {
-    if (e.owner.id === except) continue;
-    if (Object.values(e.element.nodes).includes(node)) owners.add(`${e.owner.kind}:${e.owner.id}`);
-  }
-  return owners;
-}
-
 /** A bench with contact resistances keeps each lead and its strip apart, so its nets are not those of the picture. */
 function solvingNets(doc: BenchDocument, res: NetResolution): NetResolution {
   return doc.settings.contactResistance > 0 ? resolveNets(doc, { separateLeads: true }) : res;
@@ -1183,7 +1184,9 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
         output: panel.output,
         shape: panel.shape,
         frequency: panel.frequency,
-        openCircuitPeak: panel.amplitude * (panel.load === '50ohm' ? 2 : 1),
+        openCircuitPeak: fgenOpenCircuit(panel).peak,
+        outputImpedance: panel.outputImpedance,
+        limited: fgenOpenCircuit(panel).limited,
         offset: panel.offset,
         duty: panel.duty,
         load: panel.load,
@@ -1196,6 +1199,9 @@ export function simulate(doc: BenchDocument, res: NetResolution = resolveNets(do
     }
   }
   findings.push(...scopes.loops);
+  const meters = meterDisplays(doc, settledBench);
+  Object.assign(displays, meters.displays);
+  findings.push(...meters.findings);
 
   // A battery with next to nothing across it is in a short circuit as well.
   for (const [partId, battery] of compiled.batteries) {
@@ -1658,6 +1664,9 @@ export const MISTAKE_CODES: ReadonlySet<SimFindingCode> = new Set<SimFindingCode
   'LOGIC_LEVEL_UNDEFINED',
   'OUTPUT_CONTENTION',
   'SCOPE_GROUND_LOOP',
+  'ANALOG_REVERSED',
+  'LCR_ENERGISED',
+  'LA_NO_GROUND',
 ]);
 
 /** The key a finding is noted under: what it is and what it is about, so that the same mistake is counted once. */

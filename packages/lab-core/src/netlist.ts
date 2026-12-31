@@ -6,7 +6,6 @@ import type { NetResolution } from './connectivity.ts';
 import type { BenchDocument, PlacedInstrument, PlacedPart } from './document.ts';
 import {
   DMM_MODEL,
-  FGEN_MODEL,
   PSU_MODEL,
   SCOPE_MODEL,
   dmmPanel,
@@ -30,6 +29,8 @@ import {
 } from './logic.ts';
 import type { Drive } from './logic.ts';
 import { LATCH_MODELS, latchKind } from './components/latch.ts';
+import { compileAnalog, compileAnalyzer, compileLcr } from './meters/compile.ts';
+import type { AnalogWiring, AnalyzerWiring, LcrWiring } from './meters/compile.ts';
 import { STATELESS } from './components/models.ts';
 import { OPAMP_MODELS, opampElements } from './opamp.ts';
 import { REGULATOR_MODELS, regulatorElements } from './regulator.ts';
@@ -157,6 +158,10 @@ export interface Compiled {
   logic: Map<string, LogicWiring>;
   /** The parts that remember (relays, thyristors, 555s) in the circuit, with the node of each pin. */
   latches: Map<string, LatchWiring>;
+  /** The analog meters, the LCR meters and the logic analyzers (Phase 5), by instrument. */
+  analogs: Map<string, AnalogWiring>;
+  lcrs: Map<string, LcrWiring>;
+  analyzers: Map<string, AnalyzerWiring>;
 }
 
 export interface LatchWiring {
@@ -184,6 +189,8 @@ export interface CompileOptions {
   analysis?: 'dc' | 'dynamic';
   /** Leave out the shunt of these multimeters, to see what the points would be without them. */
   withoutShunt?: ReadonlySet<string>;
+  /** The LCR meter that is measuring, and the resistance in series with its test source. No other puts a source in the netlist. */
+  lcr?: { id: string; ohms: number };
 }
 
 /** Part types that have a DC model in this release. */
@@ -634,7 +641,16 @@ export function compile(
   const meters = new Map<string, MeterWiring>();
   const generators = new Map<string, GeneratorWiring>();
   const scopes = new Map<string, ScopeWiring>();
+  const analogs = new Map<string, AnalogWiring>();
+  const lcrs = new Map<string, LcrWiring>();
+  const analyzers = new Map<string, AnalyzerWiring>();
   for (const instrument of doc.instruments) {
+    if (instrument.type === 'avm' || instrument.type === 'aam')
+      analogs.set(instrument.id, compileAnalog(instrument, nodeOf, plugged, options, elements));
+    if (instrument.type === 'lcr')
+      lcrs.set(instrument.id, compileLcr(instrument, nodeOf, plugged, options, elements));
+    if (instrument.type === 'la')
+      analyzers.set(instrument.id, compileAnalyzer(instrument, nodeOf, plugged, elements));
     if (instrument.type === 'psu') compilePsu(instrument, nodeOf, state, elements, supplies);
     if (instrument.type === 'fgen')
       generators.set(
@@ -651,7 +667,20 @@ export function compile(
   }
 
   addTestSources(doc, state, elements, meters);
-  return { elements, generators, scopes, batteries, meters, supplies, notModelled, logic, latches };
+  return {
+    elements,
+    generators,
+    scopes,
+    batteries,
+    meters,
+    supplies,
+    notModelled,
+    logic,
+    latches,
+    analogs,
+    lcrs,
+    analyzers,
+  };
 }
 
 function compilePsu(
@@ -741,7 +770,7 @@ function compileFgen(
             },
       owner,
     },
-    resistor(`${instrument.ref}.Rout`, internal, out, FGEN_MODEL.outputResistance, owner),
+    resistor(`${instrument.ref}.Rout`, internal, out, panel.outputImpedance, owner),
   );
   return wiring;
 }
@@ -1117,6 +1146,24 @@ export function islandFor(solved: Solved, node: string): IslandSolution | undefi
   const index = solved.islandOf.get(node);
   const island = index === undefined ? undefined : solved.islands[index];
   return island !== undefined && island.result.status === 'ok' ? island : undefined;
+}
+
+/** The voltage between two nodes of one solved island. */
+export function between(solved: Solved, a: string, b: string): number | undefined {
+  const island = islandFor(solved, a);
+  const va = island?.voltage.get(a);
+  const vb = island?.voltage.get(b);
+  return va === undefined || vb === undefined ? undefined : va - vb;
+}
+
+/** The owners, other than one instrument, that have an element on a node: what a meter's probe point is connected to. */
+export function other(compiled: Compiled, node: string, except: string): Set<string> {
+  const owners = new Set<string>();
+  for (const e of compiled.elements) {
+    if (e.owner.id === except) continue;
+    if (Object.values(e.element.nodes).includes(node)) owners.add(`${e.owner.kind}:${e.owner.id}`);
+  }
+  return owners;
 }
 
 export type { Diagnostic };

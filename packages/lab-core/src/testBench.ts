@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { InstrumentType } from './catalogue.ts';
 import { applyEdit, createBench } from './document.ts';
 import type { BenchDocument, Edit, Seat } from './document.ts';
 import { simulate } from './simulate.ts';
@@ -44,7 +45,7 @@ export class Bench {
     return id;
   }
 
-  instrument(type: 'psu' | 'dmm' | 'scope' | 'fgen', x: number, panel: Panel = {}): string {
+  instrument(type: InstrumentType, x: number, panel: Panel = {}): string {
     this.doc = apply(this.doc, { type: 'add', objectType: type, x, y: -250 });
     const id = this.doc.instruments.at(-1)!.id;
     for (const [key, value] of Object.entries(panel)) this.set('instrument', id, key, value);
@@ -62,6 +63,19 @@ export class Bench {
   }
   fgen(panel: Panel = {}): string {
     return this.instrument('fgen', 450, { output: true, ...panel });
+  }
+
+  avm(panel: Panel = {}): string {
+    return this.instrument('avm', -250, panel);
+  }
+  aam(panel: Panel = {}): string {
+    return this.instrument('aam', -50, panel);
+  }
+  lcr(panel: Panel = {}): string {
+    return this.instrument('lcr', 250, panel);
+  }
+  la(panel: Panel = {}): string {
+    return this.instrument('la', 350, panel);
   }
 
   lead(instrumentId: string, jack: string, to: string): void {

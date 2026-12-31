@@ -20,6 +20,8 @@ export const SCREEN_POINTS = SCOPE_MODEL.horizontalDivisions * SCOPE_MODEL.sampl
 export interface Measurements {
   max: number;
   min: number;
+  /** The largest excursion from zero in either direction: the greater of max and -min. */
+  peak: number;
   /** Peak to peak: max - min. */
   vpp: number;
   /** Over whole periods, from the first rising crossing of the 50 % level to the last. Absent with fewer than two. */
@@ -92,6 +94,14 @@ export interface ScopeDisplay {
   grid?: ScopeGrid;
   /** The solve passed the engine's checks. */
   verified: boolean;
+  /** The screens before this one that persistence keeps drawn, oldest first. Added by the page, not by the solve. */
+  ghosts?: ScopeGhost[];
+}
+
+/** One earlier screen, as the volts of each channel at the points of the screen. */
+export interface ScopeGhost {
+  timeDiv: number;
+  channels: [(number | null)[] | null, (number | null)[] | null];
 }
 
 export interface ScopeGrid {
@@ -243,7 +253,13 @@ export function measure(
     if (v > max) max = v;
     if (v < min) min = v;
   }
-  const out: Measurements = { max, min, vpp: max - min, needsFullPeriod: true };
+  const out: Measurements = {
+    max,
+    min,
+    peak: Math.max(Math.abs(max), Math.abs(min)),
+    vpp: max - min,
+    needsFullPeriod: true,
+  };
   if (max - min < 1e-12) return out;
 
   const mid = (max + min) / 2;
@@ -462,11 +478,18 @@ const round3 = (v: number): string => String(Math.round(v * 1000) / 1000);
  */
 export function tracePath(display: ScopeDisplay, index: 0 | 1, panel: ScopePanel): string {
   const channel = display.channels[index];
-  const setting = panel.channels[index];
   if (!channel.on) return '';
+  return samplesPath(channel.samples, panel.channels[index]);
+}
+
+/** The path of a trace of samples (volts) as the setting of its channel draws it. */
+export function samplesPath(
+  samples: readonly (number | null)[],
+  setting: Pick<ScopePanel['channels'][number], 'scale' | 'position'>,
+): string {
   let path = '';
   let down = false;
-  channel.samples.forEach((v, i) => {
+  samples.forEach((v, i) => {
     if (v === null) {
       down = false;
       return;
@@ -477,6 +500,63 @@ export function tracePath(display: ScopeDisplay, index: 0 | 1, panel: ScopePanel
     down = true;
   });
   return path;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Persistence: the earlier screens that stay drawn, faint
+
+/** How many earlier screens each setting keeps. */
+export const PERSISTENCE_DEPTH: Readonly<Record<ScopePanel['persistence'], number>> = {
+  off: 0,
+  short: 4,
+  long: 12,
+};
+
+const sameTrace = (
+  a: readonly (number | null)[] | null,
+  b: readonly (number | null)[] | null,
+): boolean =>
+  a === b || (a !== null && b !== null && a.length === b.length && a.every((v, i) => v === b[i]));
+
+/**
+ * The screens a scope has shown, with this one last. A screen is kept when it differs from the one before: the bench is solved
+ * again only when something electrical changed, so the earlier screens are the circuit as it was before it was changed, and
+ * turning a knob leaves a trail of them. The trail is dropped when the time base changes (the screens would not line up) and
+ * when persistence is off. At most `depth` earlier screens are kept besides this one.
+ */
+export function keepScreens(
+  frames: readonly ScopeGhost[],
+  live: ScopeDisplay,
+  persistence: ScopePanel['persistence'],
+): ScopeGhost[] {
+  const depth = PERSISTENCE_DEPTH[persistence];
+  if (depth === 0 || live.state !== 'ok') return [];
+  const frame: ScopeGhost = {
+    timeDiv: live.screen.timeDiv,
+    channels: [
+      live.channels[0].connected ? live.channels[0].samples : null,
+      live.channels[1].connected ? live.channels[1].samples : null,
+    ],
+  };
+  const last = frames[frames.length - 1];
+  const kept =
+    last !== undefined && last.timeDiv !== frame.timeDiv
+      ? []
+      : frames.filter((f) => f.timeDiv === frame.timeDiv);
+  if (
+    last !== undefined &&
+    last.timeDiv === frame.timeDiv &&
+    sameTrace(last.channels[0], frame.channels[0]) &&
+    sameTrace(last.channels[1], frame.channels[1])
+  )
+    return [...kept];
+  return [...kept, frame].slice(-(depth + 1));
+}
+
+/** The screen with the earlier ones from `keepScreens` as its ghosts: all but the last, which is this screen itself. */
+export function withGhosts(live: ScopeDisplay, frames: readonly ScopeGhost[]): ScopeDisplay {
+  const ghosts = frames.slice(0, -1);
+  return ghosts.length === 0 ? live : { ...live, ghosts };
 }
 
 /**

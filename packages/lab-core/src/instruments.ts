@@ -103,7 +103,7 @@ export interface DmmPanel {
   fuseA: 'ok' | 'blown';
 }
 
-function valueOf<T extends number | string | boolean>(
+export function valueOf<T extends number | string | boolean>(
   instrument: PlacedInstrument,
   key: string,
   fallback: T,
@@ -209,8 +209,12 @@ export function formatReading(
 // Function generator and oscilloscope (docs/virtual-lab/03 sections 3 and 4)
 
 export const FGEN_MODEL = {
-  /** The output impedance, in series with the source. */
+  /** The output impedance, in series with the source, unless the panel says another. */
   outputResistance: 50,
+  /** The most the open circuit can be, in volts peak: an amplitude set for a load that needs more than this is limited. */
+  maxOpenCircuit: 20,
+  /** The load a generator set to a load of 50 ohm takes its amplitude for. */
+  matchedLoad: 50,
   /** The most the amplitude and the offset can be, and the range of the frequency. */
   maxAmplitude: 5,
   maxOffset: 5,
@@ -228,7 +232,11 @@ export interface FgenPanel {
   /** Percent of the cycle. */
   duty: number;
   load: 'highz' | '50ohm';
+  /** The resistance in series with the source, in ohms. */
+  outputImpedance: number;
 }
+
+const FGEN_IMPEDANCE_OHMS: Readonly<Record<string, number>> = { '50': 50, '75': 75, '600': 600 };
 
 export function fgenPanel(instrument: PlacedInstrument): FgenPanel {
   const shape = valueOf<string>(instrument, 'shape', 'sine');
@@ -241,6 +249,25 @@ export function fgenPanel(instrument: PlacedInstrument): FgenPanel {
     offset: valueOf(instrument, 'offset', 0),
     duty: valueOf(instrument, 'duty', 50),
     load: load === '50ohm' ? '50ohm' : 'highz',
+    outputImpedance:
+      FGEN_IMPEDANCE_OHMS[valueOf<string>(instrument, 'outputImpedance', '50')] ?? 50,
+  };
+}
+
+/**
+ * The peak of the open circuit. The amplitude is what is set, for the load the panel says: into a high impedance it is the
+ * open circuit itself, and into 50 ohm the generator makes the open circuit that gives the amplitude across that load through
+ * its own output impedance, (Rout + 50) / 50 times as much. What the generator cannot make is limited, and says so.
+ */
+export function fgenOpenCircuit(panel: FgenPanel): { peak: number; limited: boolean } {
+  const wanted =
+    panel.amplitude *
+    (panel.load === '50ohm'
+      ? (panel.outputImpedance + FGEN_MODEL.matchedLoad) / FGEN_MODEL.matchedLoad
+      : 1);
+  return {
+    peak: Math.min(wanted, FGEN_MODEL.maxOpenCircuit),
+    limited: wanted > FGEN_MODEL.maxOpenCircuit,
   };
 }
 
@@ -261,7 +288,7 @@ export function fgenSource(panel: FgenPanel): {
   const phase = { sine: -90, triangle: -90, sawtooth: 180, square: 0, pulse: 0 }[panel.shape];
   return {
     shape: panel.shape,
-    amplitude: panel.amplitude * (panel.load === '50ohm' ? 2 : 1),
+    amplitude: fgenOpenCircuit(panel).peak,
     frequency: panel.frequency,
     phase,
     dcOffset: panel.offset,
@@ -319,6 +346,7 @@ export interface ScopePanel {
   trigSlope: 'rising' | 'falling';
   trigLevel: number;
   trigMode: 'auto' | 'normal' | 'single';
+  persistence: 'off' | 'short' | 'long';
   cursors: boolean;
   cursorSource: ScopeChannelKey;
   cursorA: number;
@@ -349,6 +377,9 @@ export function scopePanel(instrument: PlacedInstrument): ScopePanel {
     trigSlope: slope === 'falling' ? 'falling' : 'rising',
     trigLevel: valueOf(instrument, 'trigLevel', 0),
     trigMode: mode === 'normal' || mode === 'single' ? mode : 'auto',
+    persistence: ((p: string) => (p === 'short' || p === 'long' ? p : 'off'))(
+      valueOf<string>(instrument, 'persistence', 'off'),
+    ),
     cursors: valueOf(instrument, 'cursors', false),
     cursorSource: source('cursorSource'),
     cursorA: valueOf(instrument, 'cursorA', 3),

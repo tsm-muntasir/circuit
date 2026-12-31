@@ -10,6 +10,9 @@ import { bool, choice, dipPins, number, PITCH, t } from './kit.ts';
 
 const damaged = bool('damaged', false);
 
+/** The jacks of an instrument are in millimetres from its middle, like those of the older instruments. */
+const earthJack = (name: string, x: number, y: number) => ({ name, at: { x, y }, earth: true });
+
 export const EXTRA_DEFS: readonly ObjectDef[] = [
   {
     type: 'rheostat',
@@ -274,5 +277,68 @@ export const EXTRA_DEFS: readonly ObjectDef[] = [
     ],
     modelPhase: 4,
     seatable: true,
+  },
+  {
+    type: 'avm',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'AV',
+    size: { w: 150, h: 115 },
+    terminals: [t('+', -22, 46), t('-', 22, 46)],
+    params: [
+      choice('range', '10', ['0.3', '1', '3', '10', '30', '100', '300']),
+      choice('sensitivity', '20k', ['1k', '20k']),
+    ],
+    modelPhase: 5,
+    seatable: false,
+  },
+  {
+    type: 'aam',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'AA',
+    size: { w: 150, h: 115 },
+    terminals: [t('+', -22, 46), t('-', 22, 46)],
+    params: [choice('range', '0.1', ['0.0001', '0.001', '0.01', '0.1', '1'])],
+    modelPhase: 5,
+    seatable: false,
+  },
+  {
+    type: 'lcr',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'LCR',
+    size: { w: 170, h: 100 },
+    terminals: [t('HI', -22, 36), t('LO', 22, 36)],
+    params: [
+      choice('frequency', '1000', ['100', '1000', '10000', '100000']),
+      choice('function', 'auto', ['auto', 'L', 'C', 'R']),
+      choice('circuit', 'series', ['series', 'parallel']),
+    ],
+    modelPhase: 5,
+    seatable: false,
+  },
+  {
+    type: 'la',
+    kind: 'instrument',
+    category: 'instrument',
+    refPrefix: 'LA',
+    size: { w: 250, h: 110 },
+    // Eight inputs in a row and the ground clip, which is on the chassis.
+    terminals: [
+      ...Array.from({ length: 8 }, (_, i) => t(`CH${i}`, -84 + i * 24, 38)),
+      earthJack('GND', 112, 38),
+    ],
+    params: [
+      choice('mode', 'timing', ['timing', 'state']),
+      number('timeDiv', 's', 1e-3, 1e-7, 1),
+      number('lowThreshold', 'V', 0.8, 0, 30),
+      number('highThreshold', 'V', 2, 0, 30),
+      choice('trigChannel', 'off', ['off', '0', '1', '2', '3', '4', '5', '6', '7']),
+      choice('trigSlope', 'rising', ['rising', 'falling']),
+      bool('run', true),
+    ],
+    modelPhase: 5,
+    seatable: false,
   },
 ];

@@ -51,7 +51,7 @@ export const PART_TYPES = [
 ] as const;
 export type PartType = (typeof PART_TYPES)[number];
 
-export const INSTRUMENT_TYPES = ['psu', 'dmm', 'scope', 'fgen'] as const;
+export const INSTRUMENT_TYPES = ['psu', 'dmm', 'scope', 'fgen', 'avm', 'aam', 'lcr', 'la'] as const;
 export type InstrumentType = (typeof INSTRUMENT_TYPES)[number];
 
 export type ObjectType = PartType | InstrumentType;
@@ -114,11 +114,15 @@ export const FGEN_SHAPES = ['sine', 'square', 'triangle', 'sawtooth', 'pulse'] a
 export type FgenShape = (typeof FGEN_SHAPES)[number];
 /** What the generator's amplitude is calibrated for: an open output, or a 50 ohm load (docs/virtual-lab/03 section 3). */
 export const FGEN_LOADS = ['highz', '50ohm'] as const;
+/** The output impedance of the generator, in ohms: a bench generator is 50, a video one 75 and an audio one 600. */
+export const FGEN_IMPEDANCES = ['50', '75', '600'] as const;
 export const SCOPE_COUPLINGS = ['dc', 'ac', 'gnd'] as const;
 export const SCOPE_PROBES = ['1x', '10x'] as const;
 export const SCOPE_CHANNELS = ['ch1', 'ch2'] as const;
 export const SCOPE_SLOPES = ['rising', 'falling'] as const;
 export const SCOPE_TRIGGER_MODES = ['auto', 'normal', 'single'] as const;
+/** How many of the screens before the present one stay drawn, faint: none, a few, many. */
+export const SCOPE_PERSISTENCE = ['off', 'short', 'long'] as const;
 
 const t = (name: string, x: number, y: number): TerminalDef => ({ name, at: { x, y } });
 const earthJack = (name: string, x: number, y: number): TerminalDef => ({
@@ -452,6 +456,7 @@ const DEFS: readonly ObjectDef[] = [
       { key: 'trigSlope', kind: 'choice', default: 'rising', choices: SCOPE_SLOPES },
       number('trigLevel', 'V', 0, -1000, 1000),
       { key: 'trigMode', kind: 'choice', default: 'auto', choices: SCOPE_TRIGGER_MODES },
+      { key: 'persistence', kind: 'choice', default: 'off', choices: SCOPE_PERSISTENCE },
       { key: 'cursors', kind: 'boolean', default: false },
       { key: 'cursorSource', kind: 'choice', default: 'ch1', choices: SCOPE_CHANNELS },
       number('cursorA', 'div', 3, 0, 10),
@@ -476,6 +481,7 @@ const DEFS: readonly ObjectDef[] = [
       number('offset', 'V', 0, -5, 5),
       number('duty', '%', 50, 5, 95),
       { key: 'load', kind: 'choice', default: 'highz', choices: FGEN_LOADS },
+      { key: 'outputImpedance', kind: 'choice', default: '50', choices: FGEN_IMPEDANCES },
     ],
     modelPhase: 7,
     seatable: false,
