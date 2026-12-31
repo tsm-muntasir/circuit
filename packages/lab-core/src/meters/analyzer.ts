@@ -1,4 +1,6 @@
 import { islandFor } from '../netlist.ts';
+import { digitalStudy } from '../digital/bench.ts';
+import type { Change } from '../digital/kernel.ts';
 import type { BenchDocument, PlacedInstrument } from '../document.ts';
 import {
   dynamicBench,
@@ -107,7 +109,18 @@ export function appendState(
 
 interface Transition {
   time: number;
-  level: 'L' | 'H';
+  level: AnalyzerLevel;
+}
+
+/** The changes of a net in the event-driven simulator as the levels and transitions of an analyzer input: an unknown level is X. */
+function transitionsOf(trace: readonly Change[]): { initial: AnalyzerLevel; events: Transition[] } {
+  const levelOf = (v: Change['v']): AnalyzerLevel => (v === 1 ? 'H' : v === 0 ? 'L' : 'X');
+  const first = trace[0];
+  if (first === undefined) return { initial: 'X', events: [] };
+  return {
+    initial: levelOf(first.v),
+    events: trace.slice(1).map((c) => ({ time: c.t / 1e12, level: levelOf(c.v) })),
+  };
 }
 
 /** The levels a record goes through, with the time of each change: the time the voltage crosses the threshold it changes at. */
@@ -261,11 +274,27 @@ export function analyzerDisplay(
   };
   if (panel.mode === 'state') return finish(emptyDisplay(panel, channels, 'ok'));
 
-  // Timing: the islands the inputs are on are solved from switch-on on a grid chosen from the time base.
+  // Timing. An input on a net of the logic is read from the event-driven simulation of the logic, with the delays of the parts
+  // and the clocks of the bench: the analog solve holds the outputs of a logic part at the level the bench settled to, and a
+  // counter would not count in it. An input on any other net is solved in time on a grid chosen from the time base.
+  const digital =
+    settled.compiled.logic.size > 0
+      ? digitalStudy(doc, { settled, durationNs: panel.timeDiv * 20 * 1e9 })
+      : undefined;
+  if (digital?.ok === true && digital.truncated) {
+    return finish({
+      ...emptyDisplay(panel, channels, 'refused'),
+      refusal: { cause: 'timebase', steps: 5_000_000, max: 5_000_000 },
+    });
+  }
+  const covered = new Set<number>();
+  if (digital?.ok === true)
+    for (const c of wiring.channels.map((w, i) => ({ ...w, i })))
+      if (c.connected && digital.byNode.has(c.node)) covered.add(c.i);
   const bench = dynamicBench(doc, settled);
   const indices = new Set<number>();
-  for (const c of wiring.channels) {
-    if (!c.connected) continue;
+  for (const [i, c] of wiring.channels.entries()) {
+    if (!c.connected || covered.has(i)) continue;
     const index = bench.islandOf.get(c.node);
     if (index !== undefined) indices.add(index);
   }
@@ -276,24 +305,29 @@ export function analyzerDisplay(
       .filter((e) => e.owner.kind === 'instrument' && e.element.type === 'capacitor')
       .map((e) => e.element.id),
   );
-  const plan = planGrid({
-    timeDiv: panel.timeDiv,
-    hPosition: 0,
-    circuits,
-    ignore,
-    loads: measuringLoads(bench.compiled),
-  });
-  if (!plan.ok) {
+  const plan =
+    indices.size === 0
+      ? undefined
+      : planGrid({
+          timeDiv: panel.timeDiv,
+          hPosition: 0,
+          circuits,
+          ignore,
+          loads: measuringLoads(bench.compiled),
+        });
+  if (plan !== undefined && !plan.ok) {
     return finish({
       ...emptyDisplay(panel, channels, 'refused'),
       refusal: { cause: plan.cause, steps: plan.steps, max: plan.max },
     });
   }
   const solved = new Map(
-    [...indices].map((i) => [
-      i,
-      solveWindow(bench.islands[i]!.circuit, plan.stopTime, plan.grid.step),
-    ]),
+    plan === undefined || !plan.ok
+      ? []
+      : [...indices].map((i) => [
+          i,
+          solveWindow(bench.islands[i]!.circuit, plan.stopTime, plan.grid.step),
+        ]),
   );
   const failed = [...solved.values()].find((o) => !o.ok);
   if (failed !== undefined && !failed.ok) {
@@ -304,9 +338,15 @@ export function analyzerDisplay(
   }
   const jumps = [...solved.values()].flatMap((o) => (o.ok ? o.jumps : [])).sort((a, b) => a - b);
   let verified = true;
-  const found = new Map<number, ReturnType<typeof transitions> & { start: number; end: number }>();
+  const found = new Map<number, { initial: AnalyzerLevel; events: Transition[]; start: number; end: number }>();
+  if (digital?.ok === true) {
+    for (const i of covered) {
+      const trace = digital.byNode.get(wiring.channels[i]!.node)!;
+      found.set(i, { ...transitionsOf(trace), start: 0, end: digital.durationPs / 1e12 });
+    }
+  }
   for (const c of wiring.channels.map((w, i) => ({ ...w, i }))) {
-    if (!c.connected) continue;
+    if (!c.connected || covered.has(c.i)) continue;
     const index = bench.islandOf.get(c.node);
     const outcome = index === undefined ? undefined : solved.get(index);
     if (outcome === undefined || !outcome.ok) continue;
