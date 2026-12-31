@@ -15,6 +15,11 @@ import { opampInverting } from './experiments/opamp-inverting.ts';
 import { opampNonInverting } from './experiments/opamp-non-inverting.ts';
 import { opampIntegrator } from './experiments/opamp-integrator.ts';
 import { ceAmplifier } from './experiments/ce-amplifier.ts';
+import { logicGates } from './experiments/logic-gates.ts';
+import { universalGates } from './experiments/universal-gates.ts';
+import { fullAdder } from './experiments/full-adder.ts';
+import { multiplexer } from './experiments/multiplexer.ts';
+import { decoder } from './experiments/decoder.ts';
 import { opampDifferentiator } from './experiments/opamp-differentiator.ts';
 import { binaryCounter } from './experiments/binary-counter.ts';
 import { colourCode } from './experiments/colour-code.ts';
@@ -70,6 +75,11 @@ export const EXPERIMENTS: readonly Experiment[] = [
   opampIntegrator,
   opampDifferentiator,
   ceAmplifier,
+  logicGates,
+  universalGates,
+  fullAdder,
+  multiplexer,
+  decoder,
 ];
 
 export const findExperiment = (slug: string): Experiment | undefined =>

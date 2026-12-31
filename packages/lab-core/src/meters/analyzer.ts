@@ -41,6 +41,9 @@ export interface AnalyzerChannel {
   period?: number;
   /** The share of the period at the high level, in percent. */
   duty?: number;
+  /** Timing mode: the instants of the rising and of the falling edges on the screen, in seconds from its left edge. */
+  riseTimes?: number[];
+  fallTimes?: number[];
 }
 
 export interface AnalyzerDisplay {
@@ -178,10 +181,18 @@ function edgesOn(
   events: readonly Transition[],
   from: number,
   to: number,
-): Pick<AnalyzerChannel, 'edges' | 'rising' | 'frequency' | 'period' | 'duty'> {
+): Pick<
+  AnalyzerChannel,
+  'edges' | 'rising' | 'frequency' | 'period' | 'duty' | 'riseTimes' | 'fallTimes'
+> {
   const inside = events.filter((e) => e.time >= from - 1e-12 && e.time <= to + 1e-12);
   const rises = inside.filter((e) => e.level === 'H');
-  const out: ReturnType<typeof edgesOn> = { edges: inside.length, rising: rises.length };
+  const out: ReturnType<typeof edgesOn> = {
+    edges: inside.length,
+    rising: rises.length,
+    riseTimes: rises.map((e) => e.time - from),
+    fallTimes: inside.filter((e) => e.level === 'L').map((e) => e.time - from),
+  };
   if (rises.length >= 2) {
     const first = rises[0]!.time;
     const last = rises[rises.length - 1]!.time;
@@ -338,7 +349,10 @@ export function analyzerDisplay(
   }
   const jumps = [...solved.values()].flatMap((o) => (o.ok ? o.jumps : [])).sort((a, b) => a - b);
   let verified = true;
-  const found = new Map<number, { initial: AnalyzerLevel; events: Transition[]; start: number; end: number }>();
+  const found = new Map<
+    number,
+    { initial: AnalyzerLevel; events: Transition[]; start: number; end: number }
+  >();
   if (digital?.ok === true) {
     for (const i of covered) {
       const trace = digital.byNode.get(wiring.channels[i]!.node)!;

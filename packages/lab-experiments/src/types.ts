@@ -84,7 +84,31 @@ export type Measure =
    */
   | { kind: 'waveform'; channel: 'ch1' | 'ch2'; at: string; ground: string; quantity: WaveQuantity }
   /** The two channels at once: channel 1 at `input`, channel 2 at `output`: the gain (peak to peak over peak to peak), or the phase of 2 ahead of 1. */
-  | { kind: 'transfer'; input: string; output: string; ground: string; quantity: 'gain' | 'phase' };
+  | { kind: 'transfer'; input: string; output: string; ground: string; quantity: 'gain' | 'phase' }
+  /**
+   * The levels of inputs of a logic analyzer read as one number: channel n is the bit of weight 2^n, high is 1. Each channel is on
+   * the point named, the ground clip on `ground`. The reading is a whole number; a level that is neither high nor low is no reading.
+   */
+  | { kind: 'word'; channels: readonly { channel: number; at: string }[]; ground: string }
+  /**
+   * What the analyzer in timing mode shows of one input: its frequency, period or duty, or the time from a rising (or falling)
+   * edge of the input `from` to the next such edge of this one, the delay of what is between them.
+   */
+  | {
+      kind: 'timing';
+      channel: number;
+      at: string;
+      ground: string;
+      quantity: LogicQuantity;
+      from?: { channel: number; at: string };
+    };
+
+/**
+ * `riseDelay`: from a rise of `from` to the next rise of the input; `fallDelay` from a fall to a fall; `fallRiseDelay` from a fall of
+ * `from` to the next rise of the input (a flip-flop that acts on the falling edge); `riseFallDelay` from a rise to a fall.
+ */
+export type LogicQuantity =
+  'frequency' | 'period' | 'duty' | 'riseDelay' | 'fallDelay' | 'fallRiseDelay' | 'riseFallDelay';
 
 /** The measurements of the scope that a task can ask for. */
 export type WaveQuantity =
@@ -167,7 +191,7 @@ export type SolutionStep =
   | { do: 'seat'; ref: string; at: string }
   | {
       do: 'instrument';
-      type: 'psu' | 'dmm' | 'fgen' | 'scope' | 'mains';
+      type: 'psu' | 'dmm' | 'fgen' | 'scope' | 'mains' | 'la';
       ref: string;
       x?: number;
       y?: number;

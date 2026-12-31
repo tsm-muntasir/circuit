@@ -1,9 +1,16 @@
 import { dmmPanel, objectDef } from '@eee/lab-core';
-import type { BenchDocument, DmmDisplay, Observation, ScopeDisplay } from '@eee/lab-core';
+import type {
+  AnalyzerDisplay,
+  BenchDocument,
+  DmmDisplay,
+  Observation,
+  ScopeDisplay,
+} from '@eee/lab-core';
 import { formatValue } from '@eee/circuit-engine';
 import type { DCSolved } from '@eee/circuit-engine';
 import { acFns } from './acFns.ts';
 import { analogFns } from './analogFns.ts';
+import { digitalFns } from './digitalFns.ts';
 import { check, joined, scopeQuantity } from './checks.ts';
 import type { Context } from './checks.ts';
 import { compareWithReference } from './compare.ts';
@@ -40,6 +47,8 @@ const MODES: Record<Task['measure']['kind'], readonly string[]> = {
   acVoltage: ['vac'],
   waveform: [],
   transfer: [],
+  word: [],
+  timing: [],
 };
 
 /** The readings that are of a waveform or of AC volts: expected from the closed forms of the experiment, and not from the solved reference. */
@@ -47,11 +56,14 @@ const FORMULA_KINDS: ReadonlySet<Task['measure']['kind']> = new Set([
   'acVoltage',
   'waveform',
   'transfer',
+  'word',
+  'timing',
 ]);
 
 const FORMULA_FNS = {
   ...acFns,
   ...analogFns,
+  ...digitalFns,
   abs: (x: number | string) => Math.abs(Number(x)),
   sqrt: (x: number | string) => Math.sqrt(Number(x)),
   min: (a: number | string, b: number | string) => Math.min(Number(a), Number(b)),
@@ -188,8 +200,88 @@ function readWaveform(task: Task, ctx: Context): Read {
   };
 }
 
+/** What a task of a logic analyzer reads: the word of the levels of its inputs, or the timing of one input (or of two). */
+function readLogic(task: Task, ctx: Context): Read {
+  const analyzer = ctx.doc.instruments.find((i) => i.ref === task.instrument);
+  if (analyzer === undefined || analyzer.type !== 'la')
+    return { ok: false, reason: 'no-instrument' };
+  const m = task.measure;
+  if (m.kind !== 'word' && m.kind !== 'timing') return { ok: false, reason: 'wrong-place' };
+  const ref = analyzer.ref;
+  const at = (jack: string, where: string): boolean => joined(ctx, `${ref}.${jack}`, where);
+  const probes =
+    m.kind === 'word'
+      ? m.channels
+      : [{ channel: m.channel, at: m.at }, ...(m.from === undefined ? [] : [m.from])];
+  if (!probes.every((p) => at(`CH${p.channel}`, p.at)) || !at('GND', m.ground))
+    return { ok: false, reason: 'wrong-place' };
+  if (!(task.requires ?? []).every((c) => check(ctx, c)))
+    return {
+      ok: false,
+      reason: 'not-ready',
+      ...(task.setup !== undefined && { detail: task.setup }),
+    };
+  const display = ctx.solution().displays[analyzer.id] as AnalyzerDisplay | undefined;
+  if (display === undefined || display.state !== 'ok') return { ok: false, reason: 'no-reading' };
+  let value: number | undefined;
+  if (m.kind === 'word') {
+    value = 0;
+    for (const p of m.channels) {
+      const level = display.channels[p.channel]?.level;
+      if (level !== 'H' && level !== 'L') {
+        value = undefined;
+        break;
+      }
+      if (level === 'H') value += 2 ** p.channel;
+    }
+  } else {
+    if (display.mode !== 'timing')
+      return {
+        ok: false,
+        reason: 'not-ready',
+        detail: `${ref} has to be in timing mode.`,
+      };
+    const c = display.channels[m.channel];
+    if (m.quantity === 'frequency') value = c?.frequency;
+    else if (m.quantity === 'period') value = c?.period;
+    else if (m.quantity === 'duty') value = c?.duty;
+    else {
+      const source = m.from === undefined ? undefined : display.channels[m.from.channel];
+      // The edge of the source it starts from, and the edge of this input it ends at.
+      const [start, end] = {
+        riseDelay: ['rise', 'rise'],
+        fallDelay: ['fall', 'fall'],
+        fallRiseDelay: ['fall', 'rise'],
+        riseFallDelay: ['rise', 'fall'],
+      }[m.quantity] as ['rise' | 'fall', 'rise' | 'fall'];
+      const a = start === 'rise' ? source?.riseTimes : source?.fallTimes;
+      const b = end === 'rise' ? c?.riseTimes : c?.fallTimes;
+      const from = a?.[0];
+      const to = from === undefined ? undefined : b?.find((t) => t >= from);
+      value = from === undefined || to === undefined ? undefined : to - from;
+    }
+  }
+  if (value === undefined || !Number.isFinite(value))
+    return {
+      ok: false,
+      reason: 'no-reading',
+      detail: `${ref} has nothing to read here: the inputs are not at levels, or the time base shows too few edges.`,
+    };
+  return {
+    ok: true,
+    observation: {
+      task: task.id,
+      value,
+      text: formatValue(value, task.unit, { digits: 4 }),
+      unit: task.unit,
+      instrument: ref,
+    },
+  };
+}
+
 /** Whether a task can be read now, and if it can, what the reading is. */
 export function readTask(task: Task, ctx: Context): Read {
+  if (task.measure.kind === 'word' || task.measure.kind === 'timing') return readLogic(task, ctx);
   if (task.measure.kind === 'waveform' || task.measure.kind === 'transfer')
     return readWaveform(task, ctx);
   const meter = ctx.doc.instruments.find((i) => i.ref === task.instrument);

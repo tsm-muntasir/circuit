@@ -30,3 +30,4 @@ export { SEGMENTS } from './components/models.ts';
 export * from './waveforms.ts';
 export * as analog from './analog/index.ts';
 export * from './response.ts';
+export * as digital from './digital/index.ts';

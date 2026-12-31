@@ -5,6 +5,7 @@ import type { BenchDocument } from '@eee/lab-core';
 import { contextOf } from './checks.ts';
 import { AC_FUNCTION_NAMES } from './acFns.ts';
 import { ANALOG_FUNCTION_NAMES } from './analogFns.ts';
+import { DIGITAL_FUNCTION_NAMES } from './digitalFns.ts';
 import { namesIn, parse, stringsIn } from './expr.ts';
 import type { Node } from './expr.ts';
 import { evaluateProgress, expectedValue } from './progress.ts';
@@ -75,6 +76,7 @@ const FN_EXPECTED = new Set(['v', 'i', 'r', 'abs', 'sqrt', 'min', 'max']);
 const FN_FORMULA = new Set([
   ...AC_FUNCTION_NAMES,
   ...ANALOG_FUNCTION_NAMES,
+  ...DIGITAL_FUNCTION_NAMES,
   'part',
   'abs',
   'sqrt',
@@ -83,7 +85,7 @@ const FN_FORMULA = new Set([
 ]);
 const FN_TABLE = new Set(['t', 'e', 'ln', 'hypot', ...FN_FORMULA]);
 const isFormula = (kind: string, topology: boolean): boolean =>
-  topology || ['acVoltage', 'waveform', 'transfer'].includes(kind);
+  topology || ['acVoltage', 'waveform', 'transfer', 'word', 'timing'].includes(kind);
 
 describe('every experiment', () => {
   it('is listed once, with a name that is a slug and ids that are its own', () => {
@@ -185,7 +187,11 @@ describe('every experiment', () => {
                   ? [m.a, m.b]
                   : m.kind === 'waveform'
                     ? [m.at, m.ground]
-                    : [m.input, m.output, m.ground]),
+                    : m.kind === 'word'
+                      ? [...m.channels.map((c) => c.at), m.ground]
+                      : m.kind === 'timing'
+                        ? [m.at, m.ground, ...(m.from === undefined ? [] : [m.from.at])]
+                        : [m.input, m.output, m.ground]),
           );
           const node = parse(task.expected);
           const used = namesIn(node);

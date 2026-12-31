@@ -538,7 +538,12 @@ function propagateLogic(
       }
       const mode = powerMode(r.supply);
       const ev = evaluate(r.device, run, levels, mode);
-      const next: LogicRun = { drives: ev.drives, state: ev.memory.state, clock: ev.memory.clock, mode };
+      const next: LogicRun = {
+        drives: ev.drives,
+        state: ev.memory.state,
+        clock: ev.memory.clock,
+        mode,
+      };
       if (!sameRun(run, next)) changes.push([r.partId, next]);
     }
     if (changes.length === 0) return local;
