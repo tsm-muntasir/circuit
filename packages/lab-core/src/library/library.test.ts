@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { COMPONENT_TYPES } from '@eee/circuit-engine';
 import { CATALOGUE, checkParam, defaultParams, objectDef } from '../catalogue.ts';
 import { structuralFindings, resolveNets, terminalVertex } from '../connectivity.ts';
 import { applyEdit, createBench } from '../document.ts';
@@ -92,6 +93,18 @@ describe('the library as a whole', () => {
         `${e.id}: failure ${String(e.failure.supported)}, bench ${String(can)}`,
       );
     }
+  });
+
+  it('names, for each symbol it gives, an element type that the Designer draws', () => {
+    for (const e of LIBRARY) {
+      if (e.symbol !== null)
+        assert.ok(
+          (COMPONENT_TYPES as readonly string[]).includes(e.symbol),
+          `${e.id}: ${e.symbol}`,
+        );
+    }
+    assert.equal(libraryEntry('resistor')!.symbol, 'resistor');
+    assert.equal(libraryEntry('ne555')!.symbol, null, 'an IC has no schematic symbol yet');
   });
 
   it('resolves an entry to its type and settings, and a type to itself', () => {

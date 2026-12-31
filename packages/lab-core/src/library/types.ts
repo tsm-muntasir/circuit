@@ -71,6 +71,11 @@ export interface LibraryEntry {
   /** The settings it is placed with, over the defaults of the type. */
   preset: Readonly<Record<string, number | string | boolean>>;
   summary: string;
+  /**
+   * The element type of the Designer whose schematic symbol is this part's, or null where the Designer has none (an IC
+   * is drawn as a picture on the bench and has no symbol yet).
+   */
+  symbol: string | null;
   package: string;
   pins: readonly PinSpec[];
   /** The limits of the real part, as its data sheet gives them. */

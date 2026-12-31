@@ -17,7 +17,6 @@ import { en } from '../../i18n/en';
 import { api } from '../../services/apiClient';
 import { useAuthStore } from '../../stores/authStore';
 import { InstrumentArt } from './bench/art/InstrumentArt';
-import { PartArt } from './bench/art/PartArt';
 import { WireView } from './bench/WireView';
 import { DRAG_TYPE } from './bench/BenchCanvas';
 import { CATEGORY_NAME, OBJECT_NAME, PARAM_NAME } from './names';
@@ -1402,7 +1401,7 @@ describe('the workspace: menu, aids, status and data sheet', () => {
 
 describe('the component library', () => {
   const list = () => document.querySelector('.vlab-tray') as HTMLElement;
-  const buttonNamed = (name: string) => within(list()).getByRole('button', { name, exact: true });
+  const buttonNamed = (name: string) => within(list()).getByRole('button', { name });
   const type = (text: string) =>
     fireEvent.change(screen.getByPlaceholderText('Search the library'), {
       target: { value: text },
@@ -1424,7 +1423,7 @@ describe('the component library', () => {
       'LM324 quad operational amplifier',
     ])
       expect(buttonNamed(name)).toBeInTheDocument();
-    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    expect(within(list()).queryByRole('button', { name: 'Resistor' })).toBeNull();
     type('discharge');
     expect(buttonNamed('NE555 timer')).toBeInTheDocument();
     type('zzz');
@@ -1434,12 +1433,12 @@ describe('the component library', () => {
   it('narrows by group and by how the part is modelled, from the filters', () => {
     renderLab();
     fireEvent.change(screen.getByLabelText('All groups'), { target: { value: 'logic-ic' } });
-    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    expect(within(list()).queryByRole('button', { name: 'Resistor' })).toBeNull();
     expect(buttonNamed('7400 quad 2-input NAND')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('All groups'), { target: { value: 'all' } });
     fireEvent.click(screen.getByLabelText('Not complete'));
     expect(buttonNamed('NE555 timer')).toBeInTheDocument();
-    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    expect(within(list()).queryByRole('button', { name: 'Resistor' })).toBeNull();
   });
 
   it('keeps favourites: a star, a view of the starred, and the star kept in the browser', () => {
@@ -1451,7 +1450,7 @@ describe('the component library', () => {
     ]);
     fireEvent.click(within(list()).getByRole('button', { name: 'Favourites' }));
     expect(buttonNamed('NE555 timer')).toBeInTheDocument();
-    expect(within(list()).queryByRole('button', { name: 'Resistor', exact: true })).toBeNull();
+    expect(within(list()).queryByRole('button', { name: 'Resistor' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Remove the star from NE555 timer' }));
     expect(within(list()).getByText(/Nothing starred yet/)).toBeInTheDocument();
   });

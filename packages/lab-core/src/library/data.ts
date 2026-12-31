@@ -23,6 +23,30 @@ const numbered = (list: readonly (readonly [string, string, string])[]): PinSpec
 
 const fig = (label: string, value: string): Figure => ({ label, value });
 
+/** The Designer's element type for the parts that it has a schematic symbol for. */
+const SYMBOLS: Readonly<Record<string, string>> = {
+  resistor: 'resistor',
+  capacitor: 'capacitor',
+  'capacitor-electrolytic': 'capacitor',
+  inductor: 'inductor',
+  transformer: 'coupled_inductors',
+  switch: 'switch',
+  'switch-spdt': 'switch',
+  relay: 'relay',
+  diode: 'diode',
+  zener: 'zener',
+  led: 'led',
+  'logic-indicator': 'led',
+  'transistor-npn': 'bjt_npn',
+  'transistor-pnp': 'bjt_pnp',
+  'mosfet-n': 'mosfet_n',
+  'mosfet-p': 'mosfet_p',
+  'battery-9v': 'dc_voltage',
+  psu: 'dc_voltage',
+  fgen: 'ac_voltage',
+  'clock-source': 'ac_voltage',
+};
+
 interface Spec {
   id: string;
   name: string;
@@ -54,6 +78,7 @@ function entry(s: Spec): LibraryEntry {
     type: s.type,
     preset: s.preset ?? {},
     summary: s.summary,
+    symbol: SYMBOLS[s.type] ?? null,
     package: s.package,
     pins: s.pins,
     limits: s.limits,
