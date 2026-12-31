@@ -187,7 +187,7 @@ describe('the Virtual Lab page', () => {
     renderLab();
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in (+)' }));
     expect(state().ui.view.zoom).toBeCloseTo(1.25);
-    fireEvent.click(screen.getByRole('button', { name: /show the whole table/ }));
+    fireEvent.click(screen.getByRole('button', { name: /fit the bench to the window/ }));
     expect(state().ui.view.zoom).not.toBeCloseTo(1.25);
   });
 

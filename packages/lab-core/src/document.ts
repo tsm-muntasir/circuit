@@ -2,7 +2,7 @@ import { findBreadboardModel, boardSize, parseHoleId } from './breadboard.ts';
 import { CATALOGUE, checkParam, defaultParams, objectDef } from './catalogue.ts';
 import type { ObjectDef } from './catalogue.ts';
 import { boundsOf, isRotation, rectContains, rotateVector, turn } from './geometry.ts';
-import type { Point, Rect, Rotation } from './geometry.ts';
+import type { Point, Rect, Rotation, Size } from './geometry.ts';
 import {
   boardModelOf,
   distanceToPolyline,
@@ -244,6 +244,41 @@ export function sizeOf(doc: BenchDocument, ref: ObjectRef): { w: number; h: numb
 }
 
 /** The box an object covers on the bench. */
+/** The smallest view of the bench that `contentRect` gives, in millimetres. */
+export const MIN_VIEW: Size = { w: 360, h: 240 };
+
+/**
+ * The part of the table to show when the bench is fitted to the window: everything that is on it, with a margin,
+ * and never less than `minimum`, so that a bench with a single breadboard is shown large and not as a speck. It is
+ * kept on the table.
+ */
+export function contentRect(doc: BenchDocument, minimum: Size = MIN_VIEW, margin = 30): Rect {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const ref of allRefs(doc)) {
+    if (ref.kind === 'wire') continue;
+    const b = boundsOfRef(doc, ref);
+    if (b === undefined) continue;
+    left = Math.min(left, b.x);
+    top = Math.min(top, b.y);
+    right = Math.max(right, b.x + b.w);
+    bottom = Math.max(bottom, b.y + b.h);
+  }
+  if (left === Infinity) {
+    left = -minimum.w / 2;
+    top = -minimum.h / 2;
+    right = minimum.w / 2;
+    bottom = minimum.h / 2;
+  }
+  const w = Math.min(TABLE.w, Math.max(minimum.w, right - left + 2 * margin));
+  const h = Math.min(TABLE.h, Math.max(minimum.h, bottom - top + 2 * margin));
+  const x = Math.min(TABLE.x + TABLE.w - w, Math.max(TABLE.x, (left + right) / 2 - w / 2));
+  const y = Math.min(TABLE.y + TABLE.h - h, Math.max(TABLE.y, (top + bottom) / 2 - h / 2));
+  return { x, y, w, h };
+}
+
 export function boundsOfRef(doc: BenchDocument, ref: ObjectRef): Rect | undefined {
   const o = findObject(doc, ref);
   if (o === undefined) return undefined;

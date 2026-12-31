@@ -22,6 +22,8 @@ interface Entry {
   id: string;
   label: string;
   hint?: string;
+  /** The same shortcut for assistive technology, in the form aria-keyshortcuts takes. */
+  keys?: string;
   run: () => void;
   swatch?: string;
   checked?: boolean;
@@ -82,7 +84,13 @@ export function ContextMenu({
   }
   if (selection.length === 0) {
     entries.push(
-      { id: 'select-all', label: t('vlab.menu.selectAll'), hint: 'Ctrl+A', run: key('a', true) },
+      {
+        id: 'select-all',
+        label: t('vlab.menu.selectAll'),
+        hint: 'Ctrl+A',
+        keys: 'Control+A',
+        run: key('a', true),
+      },
       { id: 'fit', label: t('vlab.toolbar.fitTitle'), run: fit },
     );
   }
@@ -164,6 +172,7 @@ export function ContextMenu({
           role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
           aria-checked={entry.checked}
           className="vlab-menu__item"
+          aria-keyshortcuts={entry.keys}
           onClick={() => {
             onClose();
             entry.run();
@@ -183,7 +192,7 @@ export function ContextMenu({
             />
           )}
           <span>{entry.label}</span>
-          {entry.hint !== undefined && <kbd>{entry.hint}</kbd>}
+          {entry.hint !== undefined && <kbd aria-hidden="true">{entry.hint}</kbd>}
         </button>
       ))}
     </div>

@@ -16,6 +16,17 @@ async function seeded(page: Page, parts = 10, wires = 6): Promise<void> {
   );
 }
 
+/** The page scrolls inside the app shell, so a full-page capture does not see below the first screen. */
+async function scrollEverythingDown(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('*')) {
+      if (el.scrollHeight > el.clientHeight + 20 && getComputedStyle(el).overflowY !== 'visible') {
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+  });
+}
+
 const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'tablet', width: 820, height: 1180 },
@@ -29,7 +40,7 @@ for (const size of SIZES) {
     test('empty bench and bench with parts', async ({ page }) => {
       await page.goto('/virtual-lab');
       await page.getByRole('application', { name: /Laboratory bench/ }).waitFor();
-      await page.screenshot({ path: `${DIR}/vlab-${size.name}-empty.png`, fullPage: true });
+      await page.screenshot({ path: `${DIR}/vlab-${size.name}-empty.png` });
     });
 
     test('bench with parts and wires', async ({ page }) => {
@@ -37,7 +48,9 @@ for (const size of SIZES) {
       await page.goto('/virtual-lab');
       await page.getByRole('application', { name: /Laboratory bench/ }).waitFor();
       await page.waitForTimeout(500);
-      await page.screenshot({ path: `${DIR}/vlab-${size.name}-parts.png`, fullPage: true });
+      await page.screenshot({ path: `${DIR}/vlab-${size.name}-parts.png` });
+      await scrollEverythingDown(page);
+      await page.screenshot({ path: `${DIR}/vlab-${size.name}-parts-below.png` });
     });
   });
 }

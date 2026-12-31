@@ -1,9 +1,9 @@
 import {
-  TABLE,
   applyEdit,
   canRedo,
   canUndo,
   commit,
+  contentRect,
   createBench,
   createHistory,
   electricalKey,
@@ -142,9 +142,6 @@ export function newId(): string {
 export const newBench = (name: string): BenchDocument =>
   createBench(newId(), name, new Date().toISOString());
 
-/** The whole table, as the view should show it when the page opens. */
-export const START_RECT = { x: TABLE.x + 150, y: TABLE.y + 60, w: TABLE.w - 300, h: TABLE.h - 120 };
-
 let logCounter = 0;
 const entry = (level: LogEntry['level'], key: MessageKey, params?: Params): LogEntry => ({
   id: (logCounter += 1),
@@ -160,7 +157,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
   const doc = newBench('Untitled bench');
   return {
     history: createHistory(doc),
-    ui: initialUi(fitView(START_RECT, FALLBACK_CANVAS)),
+    ui: initialUi(fitView(contentRect(doc), FALLBACK_CANVAS)),
     canvas: FALLBACK_CANVAS,
     log: [],
     notice: null,
@@ -298,7 +295,13 @@ export const useBenchStore = create<BenchState>()((set, get) => {
       const { ui } = get();
       set({
         history: reset(doc),
-        ui: { ...ui, selection: [], armed: null, mode: { kind: 'idle' } },
+        ui: {
+          ...ui,
+          selection: [],
+          armed: null,
+          mode: { kind: 'idle' },
+          view: fitView(contentRect(doc), get().canvas),
+        },
         session,
         accountStatus: session === null ? 'none' : 'saved',
         conflictRevision: null,
@@ -326,7 +329,7 @@ export const useBenchStore = create<BenchState>()((set, get) => {
 
     fit: () => {
       const { ui, canvas } = get();
-      set({ ui: { ...ui, view: fitView(START_RECT, canvas) } });
+      set({ ui: { ...ui, view: fitView(contentRect(get().history.present), canvas) } });
     },
 
     setSession: (session) => set({ session }),

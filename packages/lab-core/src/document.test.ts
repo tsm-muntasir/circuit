@@ -6,7 +6,9 @@ import {
   TABLE,
   allRefs,
   applyEdit,
+  MIN_VIEW,
   boundsOfRef,
+  contentRect,
   createBench,
   findObject,
   hitTest,
@@ -589,5 +591,32 @@ describe('lining objects up', () => {
     assert.equal(error([refs[0]!], 'left'), 'bad-value');
     assert.equal(error([refs[0]!, refs[1]!], 'spread-x'), 'bad-value');
     assert.equal(error([refs[0]!, { kind: 'part', id: 'p99' }], 'left'), 'unknown-object');
+  });
+});
+
+describe('the part of the table that is shown when the bench is fitted', () => {
+  it('is the board with a margin, and never smaller than the least view, on a new bench', () => {
+    const r = contentRect(fresh());
+    assert.equal(r.w, MIN_VIEW.w);
+    assert.equal(r.h, MIN_VIEW.h);
+    // The board is 167.64 by 55.88 mm at (0, 38.1): its middle is the middle of the view.
+    assert.ok(Math.abs(r.x + r.w / 2 - 0) < 1e-9);
+    assert.ok(Math.abs(r.y + r.h / 2 - 38.1) < 1e-9);
+  });
+
+  it('grows to take in an instrument that is far from the board, with the margin round it', () => {
+    const doc = apply(fresh(), { type: 'add', objectType: 'psu', x: -400, y: -250 });
+    const r = contentRect(doc);
+    // The supply is 230 by 105 mm, so its left edge is at -515 and the board's right edge at 83.82.
+    assert.ok(r.x <= -515 - 30 + 1e-9);
+    assert.ok(r.x + r.w >= 83.82 + 30 - 1e-9);
+    assert.ok(r.y <= -250 - 52.5 - 30 + 1e-9);
+  });
+
+  it('stays on the table', () => {
+    const doc = apply(fresh(), { type: 'add', objectType: 'psu', x: -590, y: -340 });
+    const r = contentRect(doc);
+    assert.ok(r.x >= TABLE.x && r.y >= TABLE.y);
+    assert.ok(r.x + r.w <= TABLE.x + TABLE.w && r.y + r.h <= TABLE.y + TABLE.h);
   });
 });
